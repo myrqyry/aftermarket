@@ -55,6 +55,7 @@ static void probe(){
  dock=mainWindow->findChild<QDockWidget*>("mixerDock");
  auto *host=dock?dock->findChild<QWidget*>("hVolumeWidgets"):nullptr;
  box=host?qobject_cast<QBoxLayout*>(host->layout()):nullptr;
+ if(!qEnvironmentVariableIsEmpty("ROTARY_MATERIAL_FILE"))check("soft_touch_theme_loaded",qApp->styleSheet().contains("/* colorway-soft-touch-v1:"));
  check("native_mixer",dock&&box&&box->parentWidget()->objectName()=="hVolumeWidgets");
  if(!dock||!box){mainWindow->close();return;}
  auto *ss=obs_frontend_get_current_scene();scene=obs_scene_from_source(ss);

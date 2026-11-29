@@ -77,6 +77,21 @@ int main(int argc,char **argv) {
  s.setEnabled(true);s.setValue(40);
  REQUIRE(c.setMotionEnabled(false));
  const auto plainKnob=s.grab().toImage();
+ // The opt-in Colorway material must alter the actual rotary face without
+ // changing the underlying slider or its geometry, and be reversible.
+ const auto beforeMaterial=s.grab().toImage();
+ const auto beforeSize=s.size();
+ app.setStyleSheet("/* colorway-soft-touch-v1: material */");
+ app.processEvents();
+ const auto tactile=s.grab().toImage();
+ REQUIRE(tactile!=beforeMaterial&&s.value()==40&&s.size()==beforeSize);
+ send(QEvent::MouseButtonPress,point,Qt::LeftButton,Qt::LeftButton);app.processEvents();
+ REQUIRE(s.grab().toImage()!=tactile&&s.value()==40&&s.isSliderDown());
+ send(QEvent::MouseButtonRelease,point,Qt::LeftButton,Qt::NoButton);app.processEvents();
+ REQUIRE(!s.isSliderDown()&&s.value()==40&&s.grab().toImage()==tactile);
+ app.setStyleSheet(QString());app.processEvents();
+ REQUIRE(s.grab().toImage()==beforeMaterial);
+
  for(const auto &pattern:QStringList{"flow","orbit","nebula","vortex","ripple"}){
     REQUIRE(c.setGradientSettings({{"knobs",true},{"enabled",true},{"pattern",pattern},{"knobSources",QJsonArray{"Music"}},{"colors",QJsonArray{"#ff00ff","#00ffff","#ff8800"}}}));
     app.processEvents();

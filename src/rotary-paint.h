@@ -1,5 +1,7 @@
 #pragma once
 #include <QPainter>
+#include <QApplication>
+#include <QPainterPath>
 #include <QPalette>
 #include <QVector>
 #include <cmath>
@@ -27,6 +29,55 @@ inline QRectF rotarySquare(const QRectF &available,qreal maximum,qreal inset){
 }
 inline double rotaryDragDistance(const QPointF &delta){return delta.x()-delta.y();}
 
+// Colorway advertises this optional material in its resolved QSS. Keep
+// ordinary OBS themes unchanged. QString shares the stylesheet storage,
+// so the unchanged paint path doesn't rescan the full stylesheet.
+inline bool softTouchMaterialEnabled(){
+    static QString previous;
+    static bool enabled=false;
+    if(!qApp)return false;
+    const auto current=qApp->styleSheet();
+    if(current!=previous){
+        previous=current;
+        enabled=current.contains(QStringLiteral("/* colorway-soft-touch-v1:"));
+    }
+    return enabled;
+}
+inline QColor materialMix(const QColor &a,const QColor &b,qreal amount){
+    return QColor::fromRgbF(a.redF()*(1-amount)+b.redF()*amount,
+        a.greenF()*(1-amount)+b.greenF()*amount,a.blueF()*(1-amount)+b.blueF()*amount);
+}
+// Compact, antialiased directional relief. No effects, extra widgets,
+// offscreen buffers, or timers: paint entirely within the existing dial.
+inline void paintSoftRotarySurface(QPainter &p,const QRectF &face,const QColor &surface,bool pressed){
+    const bool dark=surface.lightnessF()<.5;
+    const auto high=materialMix(surface,Qt::white,dark?.18:.48);
+    const auto low=materialMix(surface,Qt::black,dark?.38:.19);
+    const qreal diameter=face.width();
+    const qreal edge=qBound(.6,diameter*.065,1.7);
+    QLinearGradient rim(face.topLeft(),face.bottomRight());
+    rim.setColorAt(0,pressed?low:high);
+    rim.setColorAt(.48,surface);
+    rim.setColorAt(1,pressed?high:low);
+    p.save();p.setPen(Qt::NoPen);p.setBrush(rim);p.drawEllipse(face);
+    const auto inner=face.adjusted(edge,edge,-edge,-edge);
+    if(inner.isValid()){
+        QPainterPath clip;clip.addEllipse(inner);
+        p.setClipPath(clip,Qt::IntersectClip);
+        p.fillRect(inner,surface);
+        const auto diffuse=[&](QPointF center,QColor tone,qreal intensity){
+            QRadialGradient light(center,diameter*.94);
+            for(const auto &stop:{QPair<qreal,qreal>{0,1}, {.333,.607}, {.667,.135}, {1,.011}}){
+                auto color=tone;color.setAlphaF(intensity*stop.second);light.setColorAt(stop.first,color);
+            }
+            p.fillRect(inner,light);
+        };
+        diffuse(inner.topLeft(),pressed?low:high,pressed?.62:.50);
+        diffuse(inner.bottomRight(),pressed?high:low,pressed?.42:.48);
+    }
+    p.restore();
+}
+
 // Shared gain, balance and encoder visual vocabulary. Geometry is relative
 // to the available diameter; the caller supplies the value semantics and
 // accent brush (which may be the existing animated gain gradient).
@@ -34,15 +85,20 @@ inline void paintRotaryFace(QPainter &p,const QRectF &ring,const QRectF &face,
                             const QPalette &palette,QPalette::ColorGroup group,
                             const QBrush &accent,double start,double sweep,
                             double activeStart,double activeSweep,double pointer,
-                            double scale=1.0,bool compact=false,bool showPointer=true){
+                            double scale=1.0,bool compact=false,bool showPointer=true,bool pressed=false){
     p.setBrush(Qt::NoBrush);
     p.setPen(QPen(palette.color(group,QPalette::Mid),qMax(1.,3.*scale),Qt::SolidLine,Qt::RoundCap));
     p.drawArc(ring,qRound(start*16),qRound(sweep*16));
     p.setPen(QPen(accent,qMax(1.5,3.5*scale),Qt::SolidLine,Qt::RoundCap));
     if(std::abs(activeSweep)>.01)p.drawArc(ring,qRound(activeStart*16),qRound(activeSweep*16));
     if(!face.isValid())return;
-    p.setPen(QPen(palette.color(group,QPalette::Mid),qMax(.65,scale)));
-    p.setBrush(palette.color(group,QPalette::Button));p.drawEllipse(face);
+    if(softTouchMaterialEnabled())
+        paintSoftRotarySurface(p,face,materialMix(palette.color(group,QPalette::Window),
+            palette.color(group,QPalette::Button),.25),pressed);
+    else {
+        p.setPen(QPen(palette.color(group,QPalette::Mid),qMax(.65,scale)));
+        p.setBrush(palette.color(group,QPalette::Button));p.drawEllipse(face);
+    }
     if(!showPointer)return;
     constexpr double pi=3.141592653589793;
     const auto rad=pointer*pi/180.;

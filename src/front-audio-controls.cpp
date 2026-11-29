@@ -68,12 +68,12 @@ protected:
         const QBrush brush(rotaryThemeGradient(outer.center(),pal,group));
         if(endless_){
             const double angle=90.-((value()%360+360)%360);
-            paintRotaryFace(p,ring,face,dialPalette,group,brush,90,-360,angle+68,-68,angle,.8,true,false);
+            paintRotaryFace(p,ring,face,dialPalette,group,brush,90,-360,angle+68,-68,angle,.8,true,false,isSliderDown());
         }else{
             const double span=double(maximum())-minimum();
             const double fraction=span>0?qBound(0.,(sliderPosition()-double(minimum()))/span,1.):.5;
             const double angle=225.-270.*(invertedAppearance()?1.-fraction:fraction);
-            paintRotaryFace(p,ring,face,dialPalette,group,brush,225,-270,90,angle-90,angle,.8,true);
+            paintRotaryFace(p,ring,face,dialPalette,group,brush,225,-270,90,angle-90,angle,.8,true,true,isSliderDown());
             p.setPen(QPen(pal.color(group,QPalette::ButtonText),1.,Qt::SolidLine,Qt::RoundCap));
             p.drawLine(QPointF(outer.center().x(),outer.top()-.4),QPointF(outer.center().x(),outer.top()+1.8));
         }
