@@ -1,5 +1,6 @@
 #pragma once
 #include "visual-polish.h"
+#include "rotary-paint.h"
 #include <QToolButton>
 #include <QPainter>
 #include <QPainterPath>
@@ -68,7 +69,12 @@ protected:
         const QColor base=pal.color(group,QPalette::Button);
         const bool active=isCheckable()&&isChecked();
         const int feedback=qRound(feedbackAmount());
-        if(active||feedback>0){
+        if(softTouchMaterialEnabled()){
+            const auto face=QRectF(rect()).adjusted(1.2,1.2,-1.2,-1.2);
+            const auto material=materialMix(pal.color(group,QPalette::Window),base,.25);
+            paintSoftSurface(painter,face,material,isDown()||active,5.);
+            if(isEnabled())paintBuriedLight(painter,face,accent,active?1.:feedback/36.,5.);
+        }else if(active||feedback>0){
             painter.setPen(QPen(active?accent:pal.color(group,QPalette::Mid),
                                 active?1.0:0.7));
             painter.setBrush(paletteBlend(base,accent,feedback));

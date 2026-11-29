@@ -47,6 +47,18 @@ int main(int argc,char **argv) {
  header.hide();REQUIRE(!feedback->isActive());
  header.show();app.processEvents();allowed=false;
  header.setChecked(false);REQUIRE(!feedback->isActive());
+ const auto standard=header.grab().toImage();
+ const auto originalSize=header.size();
+ app.setStyleSheet("/* colorway-soft-touch-v1: material */");app.processEvents();
+ const auto raised=header.grab().toImage();
+ REQUIRE(raised!=standard&&header.size()==originalSize&&!header.isChecked());
+ header.setDown(true);app.processEvents();const auto recessed=header.grab().toImage();
+ REQUIRE(recessed!=raised&&!header.isChecked()&&!feedback->isActive());
+ header.setDown(false);header.setChecked(true);app.processEvents();
+ REQUIRE(header.grab().toImage()!=recessed&&header.size()==originalSize);
+ header.setChecked(false);app.setStyleSheet(QString());app.processEvents();
+ REQUIRE(header.grab().toImage()==standard);
+
  QTemporaryDir temp;
  auto path=temp.filePath("rules.json");
  QFile f(path);REQUIRE(f.open(QIODevice::WriteOnly));

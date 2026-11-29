@@ -11,6 +11,7 @@
 #include <QEvent>
 #include <functional>
 #include "motion.h"
+#include "rotary-paint.h"
 
 namespace augment {
 // Reserved for Aftermarket-owned text-only toggle controls. Native OBS
@@ -97,9 +98,15 @@ protected:
         const auto foreground=pal.color(isEnabled()?QPalette::Active:QPalette::Disabled,
                                         QPalette::ButtonText);
         const auto border=checked?accent:pal.color(QPalette::Mid);
-        painter.setBrush(paletteBlend(base,accent,qRound(feedbackAmount())));
-        painter.setPen(QPen(border,checked?1.0:0.7));
-        painter.drawRoundedRect(QRectF(rect()).adjusted(1,1,-1,-1),5,5);
+        const auto face=QRectF(rect()).adjusted(1,1,-1,-1);
+        if(softTouchMaterialEnabled()){
+            paintSoftSurface(painter,face,materialMix(pal.color(QPalette::Window),base,.25),isDown()||checked,5.);
+            if(isEnabled())paintBuriedLight(painter,face,accent,checked?1.:feedbackAmount()/36.,5.);
+        }else{
+            painter.setBrush(paletteBlend(base,accent,qRound(feedbackAmount())));
+            painter.setPen(QPen(border,checked?1.0:0.7));
+            painter.drawRoundedRect(face,5,5);
+        }
         painter.setFont(font());
         painter.setPen(foreground);
         painter.drawText(rect(),Qt::AlignCenter,text());

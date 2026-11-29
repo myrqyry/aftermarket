@@ -34,6 +34,7 @@ static void next(){
    break;
  case 2:
    hovered=pixels();
+   dock->grab().save(qEnvironmentVariable("PRESET_ROOT")+"/"+dock->objectName()+"-hover.png");
    verify("header_hover",!idle.isNull()&&hovered!=idle);
    verify("stable_title_geometry",button->geometry()==geometry&&dock->windowTitle()==title&&button->isVisible());
    QCursor::setPos(button->mapToGlobal(button->rect().center()));
@@ -61,8 +62,15 @@ static void next(){
    if(dock->objectName()=="sourcesDock"){
      dock=mainWindow->findChild<QDockWidget*>("mixerDock");
      button=dock?dock->findChild<QToolButton*>("aftermarket-mixer-more",Qt::FindDirectChildrenOnly):nullptr;
-     if(!button){check("mixer_specialized",false);mainWindow->close();return;}
-     check("mixer_specialized",button->isVisible()&&button->menu());
+     // An empty mixer can use the generic native-title overflow instead
+     // of the specialized channel menu. In the material probe test the
+     // actual visible control, retaining the original default probe.
+     if(!qEnvironmentVariableIsEmpty("HOVER_THEME_FILE")){
+       if(!button||!button->isVisible())
+         button=dock?dock->findChild<QToolButton*>("aftermarket-dock-more",Qt::FindDirectChildrenOnly):nullptr;
+       check("mixer_visible_overflow",button&&button->isVisible()&&button->menu());
+     }else check("mixer_specialized",button&&button->isVisible()&&button->menu());
+     if(!button){mainWindow->close();return;}
      stage=0;
    }else{mainWindow->close();return;}
    break;
@@ -70,6 +78,7 @@ static void next(){
  QTimer::singleShot(250,qApp,next);
 }
 static void start(){
+ if(!qEnvironmentVariableIsEmpty("HOVER_THEME_FILE"))check("soft_touch_theme_loaded",qApp->styleSheet().contains("/* colorway-soft-touch-v1:"));
  mainWindow=static_cast<QMainWindow*>(obs_frontend_get_main_window());
  dock=mainWindow->findChild<QDockWidget*>("sourcesDock");
  if(dock){dock->show();dock->raise();button=dock->findChild<QToolButton*>("aftermarket-dock-more",Qt::FindDirectChildrenOnly);}

@@ -49,20 +49,23 @@ inline QColor materialMix(const QColor &a,const QColor &b,qreal amount){
 }
 // Compact, antialiased directional relief. No effects, extra widgets,
 // offscreen buffers, or timers: paint entirely within the existing dial.
-inline void paintSoftRotarySurface(QPainter &p,const QRectF &face,const QColor &surface,bool pressed){
+inline void paintSoftSurface(QPainter &p,const QRectF &face,const QColor &surface,bool pressed,qreal radius=-1){
     const bool dark=surface.lightnessF()<.5;
     const auto high=materialMix(surface,Qt::white,dark?.18:.48);
     const auto low=materialMix(surface,Qt::black,dark?.38:.19);
-    const qreal diameter=face.width();
+    const qreal diameter=qMin(face.width(),face.height());
     const qreal edge=qBound(.6,diameter*.065,1.7);
     QLinearGradient rim(face.topLeft(),face.bottomRight());
     rim.setColorAt(0,pressed?low:high);
     rim.setColorAt(.48,surface);
     rim.setColorAt(1,pressed?high:low);
-    p.save();p.setPen(Qt::NoPen);p.setBrush(rim);p.drawEllipse(face);
+    p.save();p.setPen(Qt::NoPen);p.setBrush(rim);
+    if(radius<0)p.drawEllipse(face);else p.drawRoundedRect(face,radius,radius);
     const auto inner=face.adjusted(edge,edge,-edge,-edge);
     if(inner.isValid()){
-        QPainterPath clip;clip.addEllipse(inner);
+        QPainterPath clip;
+        if(radius<0)clip.addEllipse(inner);
+        else clip.addRoundedRect(inner,qMax(0.,radius-edge),qMax(0.,radius-edge));
         p.setClipPath(clip,Qt::IntersectClip);
         p.fillRect(inner,surface);
         const auto diffuse=[&](QPointF center,QColor tone,qreal intensity){
@@ -76,6 +79,17 @@ inline void paintSoftRotarySurface(QPainter &p,const QRectF &face,const QColor &
         diffuse(inner.bottomRight(),pressed?high:low,pressed?.42:.48);
     }
     p.restore();
+}
+
+// Light diffused within a molded face, not a glow outside the widget.
+inline void paintBuriedLight(QPainter &p,const QRectF &face,const QColor &accent,qreal strength,qreal radius){
+    if(strength<=0||!face.isValid())return;
+    p.save();QPainterPath shape;shape.addRoundedRect(face,radius,radius);p.setClipPath(shape,Qt::IntersectClip);
+    QRadialGradient light(face.center(),qMin(face.width(),face.height())*.69);
+    auto tint=accent;tint.setAlphaF(qBound(0.,strength,1.)*.34);light.setColorAt(0,tint);
+    tint.setAlphaF(qBound(0.,strength,1.)*.15);light.setColorAt(.48,tint);
+    tint.setAlpha(0);light.setColorAt(1,tint);
+    p.fillRect(face,light);p.restore();
 }
 
 // Shared gain, balance and encoder visual vocabulary. Geometry is relative
@@ -93,7 +107,7 @@ inline void paintRotaryFace(QPainter &p,const QRectF &ring,const QRectF &face,
     if(std::abs(activeSweep)>.01)p.drawArc(ring,qRound(activeStart*16),qRound(activeSweep*16));
     if(!face.isValid())return;
     if(softTouchMaterialEnabled())
-        paintSoftRotarySurface(p,face,materialMix(palette.color(group,QPalette::Window),
+        paintSoftSurface(p,face,materialMix(palette.color(group,QPalette::Window),
             palette.color(group,QPalette::Button),.25),pressed);
     else {
         p.setPen(QPen(palette.color(group,QPalette::Mid),qMax(.65,scale)));

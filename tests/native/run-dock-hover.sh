@@ -8,7 +8,8 @@ cfg="$root/home/.config/obs-studio"
 mkdir -p "$cfg/plugins/aftermarket/bin/64bit" "$cfg/plugins/dock-hover/bin/64bit" "$cfg/plugin_config/aftermarket"
 cp "$module" "$cfg/plugins/aftermarket/bin/64bit/aftermarket.so"
 cp -a "$HOME/.config/obs-studio/themes" "$cfg/"
-printf '[General]\nFirstRun=true\nConfirmOnExit=false\n[Appearance]\nTheme=com.myrqyry.Colorway.DarkHorizon\nFontScale=10\nDensity=-2\n' >"$cfg/user.ini"
+if [[ -n "${HOVER_THEME_FILE:-}" ]]; then cp "$HOVER_THEME_FILE" "$cfg/themes/"; fi
+printf '[General]\nFirstRun=true\nConfirmOnExit=false\n[Appearance]\nTheme=%s\nFontScale=10\nDensity=-2\n' "${HOVER_THEME_ID:-com.myrqyry.Colorway.DarkHorizon}" >"$cfg/user.ini"
 printf '{"enabled":true,"motion":false,"rules":[],"mixerBackside":true}\n' >"$cfg/plugin_config/aftermarket/rules.json"
 g++ -std=c++17 -fPIC -shared "$repo/tests/native/dock-hover-probe.cpp" -o "$cfg/plugins/dock-hover/bin/64bit/dock-hover.so" $(pkg-config --cflags --libs Qt6Widgets) -I/usr/include/obs -lobs -lobs-frontend-api
 set +e
@@ -18,5 +19,7 @@ set -e
 echo "OBS_EXIT=$rc"
 grep HOVERCHECK "$root/obs.log" || true
 [[ "$rc" == 0 ]]
-[[ $(grep -c 'HOVERCHECK .*=[1]$' "$root/obs.log") == 16 ]]
+expected_material=0
+[[ -z "${HOVER_THEME_FILE:-}" ]] || expected_material=1
+[[ $(grep -c 'HOVERCHECK .*=[1]$' "$root/obs.log") == $((16 + expected_material)) ]]
 ! grep -q 'HOVERCHECK .*=[0]$' "$root/obs.log"
