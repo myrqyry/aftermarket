@@ -149,7 +149,9 @@ restores the original form. Sliders, spinboxes, checkboxes, combo boxes and
 recognized native color picker rows are packed in original row-major order
 when their minimum sizes fit. Compact blocks within each form share a
 label-width budget and equal editor-column minimums, so controls align
-across columns and separate blocks. Labels are right-aligned beside their
+across columns and separate blocks. Subtle theme-aware horizontal hairlines
+separate visual rows within compact multi-column blocks; native single-column
+forms and full-width rows are unchanged. Labels are right-aligned beside their
 controls; unusually long labels retain native full-width rows rather than
 squeezing every compact field. Adjacent compact groups can share a row;
 each native section independently reflows its internal compact rows using

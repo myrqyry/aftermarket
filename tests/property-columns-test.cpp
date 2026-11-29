@@ -16,6 +16,8 @@
 #include <QLineEdit>
 #include <QGroupBox>
 #include <QGridLayout>
+#include <QImage>
+#include <QPainter>
 #include <iostream>
 class OBSPropertiesView:public QScrollArea{
  Q_OBJECT
@@ -44,23 +46,42 @@ int main(int argc,char **argv){
  view->setWidget(container);
  augment::PropertyColumns columns;
  auto settle=[&]{for(int i=0;i<8;++i)app.processEvents();};
+ auto dividers=[&](QWidget *w){return w->findChildren<QWidget*>("aftermarket-property-row-divider");};
  dialog.resize(470,480);dialog.show();settle();
- REQUIRE(form->rowCount()==8);
+ REQUIRE(form->rowCount()==8&&dividers(container).isEmpty());
  // Earlier Auto breakpoints: a compact native form should not wait for
  // 680/1020 usable pixels to use a second/third column.
  dialog.resize(620,480);settle();
  REQUIRE(spins[0]->y()==spins[1]->y()&&spins[0]->x()<spins[1]->x());
  REQUIRE(spins[2]->y()>spins[0]->y());
+ REQUIRE(dividers(container).size()==2);
+ for(auto *line:dividers(container)){
+  REQUIRE(line->height()==1&&line->isVisible()&&line->focusPolicy()==Qt::NoFocus);
+  REQUIRE(line->testAttribute(Qt::WA_TransparentForMouseEvents));
+  REQUIRE(line->width()>container->width()/2);
+ }
+ auto *line=dividers(container).first();
+ auto sample=[&](QColor ink){
+  auto pal=container->palette();pal.setColor(QPalette::WindowText,ink);container->setPalette(pal);settle();
+  QImage image(line->size(),QImage::Format_ARGB32_Premultiplied);image.fill(Qt::transparent);
+  QPainter painter(&image);line->render(&painter,QPoint(),QRegion(),QWidget::DrawChildren);painter.end();
+  return image.pixelColor(line->width()/2,0);
+ };
+ const auto originalPalette=container->palette();
+ auto lightInk=sample(Qt::white),darkInk=sample(Qt::black);
+ REQUIRE(lightInk.alpha()>=20&&lightInk.alpha()<=45&&darkInk.alpha()==lightInk.alpha());
+ REQUIRE(lightInk.red()>220&&darkInk.red()<30);
+ container->setPalette(originalPalette);settle();
  REQUIRE(view->horizontalScrollBar()->maximum()==0);
  dialog.resize(910,480);settle();
  REQUIRE(spins[0]->y()==spins[1]->y()&&spins[1]->y()==spins[2]->y());
  REQUIRE(spins[0]->x()<spins[1]->x()&&spins[1]->x()<spins[2]->x());
- REQUIRE(spins[3]->y()>spins[0]->y());
+ REQUIRE(spins[3]->y()>spins[0]->y()&&dividers(container).size()==1);
  REQUIRE(view->horizontalScrollBar()->maximum()==0);
  dialog.resize(620,480);settle();
  REQUIRE(spins[2]->y()>spins[0]->y()&&spins[0]->y()==spins[1]->y());
  dialog.resize(470,480);settle();
- REQUIRE(form->rowCount()==8&&spins[0]->y()<spins[1]->y());
+ REQUIRE(form->rowCount()==8&&spins[0]->y()<spins[1]->y()&&dividers(container).isEmpty());
  dialog.resize(1050,480);settle();
  REQUIRE(spins[0]->y()==spins[1]->y()&&spins[0]->x()<spins[1]->x());
  REQUIRE(path->y()>spins[5]->y()&&hidden->isHidden());
@@ -124,8 +145,9 @@ int main(int argc,char **argv){
  auto *cameraToggle=camera->findChild<QToolButton*>("aftermarket-group-toggle");REQUIRE(cameraToggle);
  cameraToggle->click();settle();
  for(auto *spin:cameraSpins)REQUIRE(spin->isHidden());
+ REQUIRE(dividers(camera).size()==2);for(auto *line:dividers(camera))REQUIRE(line->isHidden());
  columns.setMode(1);settle();
- REQUIRE(cameraForm->rowCount()==7);
+ REQUIRE(cameraForm->rowCount()==7&&dividers(camera).isEmpty());
  for(auto *spin:cameraSpins)REQUIRE(spin->isHidden());
  cameraToggle->click();settle();
  for(int i=0;i<6;++i)REQUIRE(cameraSpins[i]->isVisible()&&cameraSpins[i]->value()==i+20);

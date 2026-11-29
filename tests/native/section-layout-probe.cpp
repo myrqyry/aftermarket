@@ -50,6 +50,10 @@ static void wide(){
     blog(LOG_INFO,"SECTIONDETAIL label widths=%d,%d editor widths=%d,%d",grid->cellRect(0,0).width(),grid->cellRect(0,2).width(),grid->cellRect(0,1).width(),grid->cellRect(0,3).width());
   }
   check("equal_label_editor_columns",aligned);
+  const auto dividers=group->findChildren<QWidget*>("aftermarket-property-row-divider");
+  bool lines=dividers.size()==2;
+  for(auto *line:dividers)lines&=line->height()==1&&line->isVisible()&&line->width()>group->width()/2;
+  check("native_row_dividers",lines);
   auto *more=dlg->findChild<QToolButton*>("aftermarket-preset-more");
   auto *combo=dlg->findChild<QComboBox*>("aftermarket-preset-select");
   bool dots=false;
@@ -77,6 +81,7 @@ static void wide(){
    QTimer::singleShot(500,qApp,[]{
     bool narrow=fields.size()==6&&fields[0]->y()<fields[1]->y();for(auto *w:fields)narrow&=w->isVisible();
     check("narrow_expand_restores",narrow);
+    check("narrow_dividers_removed",group->findChildren<QWidget*>("aftermarket-property-row-divider").isEmpty());
     dlg->grab().save(qEnvironmentVariable("PRESET_ROOT")+"/narrow.png");
     dlg->close();obs_source_release(source);static_cast<QMainWindow*>(obs_frontend_get_main_window())->close();
    });

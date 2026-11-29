@@ -12,6 +12,7 @@
 #include <QLabel>
 #include <QPushButton>
 #include <QColor>
+#include <QPainter>
 #include <QPointer>
 #include <QTimer>
 #include <QHash>
@@ -24,6 +25,29 @@ using Role=QFormLayout::ItemRole;
 // spacing. Actual native label/editor minimums still gate every row.
 constexpr int compactColumnWidth=280;
 enum class Kind { Wide, Compact, Group };
+// Paint with the current effective palette, including live theme changes.
+// The hairline is purely decorative, with no input or focus participation.
+class RowDivider final : public QWidget {
+public:
+    explicit RowDivider(QWidget *parent):QWidget(parent) {
+        setObjectName("aftermarket-property-row-divider");
+        setFixedHeight(1);
+        setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Fixed);
+        setFocusPolicy(Qt::NoFocus);
+        setAttribute(Qt::WA_TransparentForMouseEvents);
+    }
+protected:
+    void paintEvent(QPaintEvent *) override {
+        auto ink=palette().color(QPalette::WindowText);
+        ink.setAlphaF(ink.alphaF()*0.12);
+        QPainter painter(this);
+        painter.fillRect(rect(),ink);
+    }
+    void changeEvent(QEvent *event) override {
+        QWidget::changeEvent(event);
+        if(event->type()==QEvent::PaletteChange||event->type()==QEvent::StyleChange)update();
+    }
+};
 struct Row {
     bool label=false,spanning=false;
     Qt::Alignment labelAlignment,fieldAlignment;
@@ -31,6 +55,7 @@ struct Row {
 struct Run {
     QPointer<QGridLayout> grid;
     QList<Row> rows;
+    QList<QPointer<QWidget>> dividers;
 };
 struct Entry {
     QPointer<QFormLayout> form;
@@ -103,6 +128,12 @@ void restore(Entry &entry){
         if(at<0)continue;
         auto taken=form->takeRow(grid);
         Q_UNUSED(taken);
+        // Remove only the layout-owned decoration before recovering the
+        // native items in their original insertion order.
+        for(auto &divider:run.dividers)if(divider){
+            grid->removeWidget(divider);
+            delete divider.data();
+        }
         // QGridLayout preserves insertion order; widgets/layouts are the
         // same objects, no parenting change and no value/visibility writes.
         for(const auto &row:run.rows){
@@ -157,7 +188,9 @@ void adapt(Entry &entry,int columns,int cellWidth){
         grid->setObjectName("aftermarket-property-columns");
         grid->setContentsMargins(0,0,0,0);
         grid->setHorizontalSpacing(spacing);
-        grid->setVerticalSpacing(qMax(4,form->verticalSpacing()));
+        const bool divide=type==Kind::Compact&&count>columns;
+        const int rowSpacing=qMax(4,form->verticalSpacing());
+        grid->setVerticalSpacing(divide?qMax(1,(rowSpacing-1)/2):rowSpacing);
         Run run;run.grid=grid;
         for(int n=0;n<count;++n){
             const bool spanning=form->itemAt(i,Role::SpanningRole)!=nullptr;
@@ -167,7 +200,13 @@ void adapt(Entry &entry,int columns,int cellWidth){
             if(!right){right=left;left=nullptr;}
             Row row{bool(left),spanning,left?left->alignment():Qt::Alignment{},right->alignment()};
             run.rows.append(row);
-            const int r=n/columns,c=(n%columns)*2;
+            const int band=n/columns,c=(n%columns)*2;
+            const int r=divide?band*2:band;
+            if(divide&&band>0&&n%columns==0){
+                auto *line=new RowDivider(form->parentWidget());
+                grid->addWidget(line,r-1,0,1,columns*2);
+                run.dividers.append(line);
+            }
             if(left){
                 addGridItem(grid,left,r,c,1,Qt::AlignRight|Qt::AlignVCenter);
                 addGridItem(grid,right,r,c+1,1);
@@ -181,6 +220,7 @@ void adapt(Entry &entry,int columns,int cellWidth){
             grid->setColumnStretch(c*2+1,1);
         }
         form->insertRow(i,grid);
+        for(auto &line:run.dividers)if(line)line->show();
         entry.runs.append(run);
         ++i;
     }
@@ -228,8 +268,15 @@ void PropertyColumns::scan(){
     if(state->mode==1)return;
     for(auto it=state->entries.begin();it!=state->entries.end();)
         if(!it->form)it=state->entries.erase(it);else ++it;
-    for(auto *w:QApplication::allWidgets()){
-        if(!w->isVisible())continue;
+    // Reflow destroys its owned divider widgets. Snapshot only potential
+    // form owners, with guarded pointers, before mutating any layout.
+    QList<QPointer<QWidget>> candidates;
+    for(auto *w:QApplication::allWidgets())
+        if(w->objectName()=="PropertiesContainer"||qobject_cast<QGroupBox*>(w))
+            candidates.append(w);
+    for(const auto &candidate:candidates){
+        auto *w=candidate.data();
+        if(!w||!w->isVisible())continue;
         auto *container=w;
         const bool nested=qobject_cast<QGroupBox*>(w)!=nullptr;
         if(nested){
