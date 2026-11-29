@@ -591,8 +591,50 @@ void DockTitleIcons::applyTabIcons(QTabBar *bar){
     }
     for(auto id:entry.icons.keys())if(!live.contains(id))entry.icons.remove(id);
 }
+void DockTitleIcons::applyTabOverflow(QTabBar *bar){
+    for(int i=0;i<bar->count();++i){
+        auto *dock=tabDock(bar,i);
+        auto *existing=bar->tabButton(i,QTabBar::RightSide);
+        auto *source=dock?moreButton(dock):nullptr;
+        // The native generic menu also links to the mixer's specialized menu
+        // while tabified. Resolve the owned menu, not a transient alias.
+        auto *menu=source?source->findChild<QMenu*>("aftermarket-dock-menu",Qt::FindDirectChildrenOnly):nullptr;
+        if(existing){
+            if(existing->objectName()!="aftermarket-tab-more")continue;
+            auto *button=dynamic_cast<DockHeaderButton*>(existing);
+            if(button&&button->menu()==menu&&menu)continue;
+            bar->setTabButton(i,QTabBar::RightSide,nullptr);
+            existing->deleteLater();
+        }
+        if(!menu)continue;
+        auto *button=new DockHeaderButton(DockHeaderGlyph::More,bar);
+        button->setObjectName("aftermarket-tab-more");
+        button->setAccessibleName("Dock options");
+        button->setToolTip("Dock options");
+        button->setMotionProvider([panels=panels_]{return panels&&panels->motionAllowed();});
+        button->setMenu(menu);button->setPopupMode(QToolButton::InstantPopup);
+        button->setDockHoverReveal(true);
+        // Keep the widget in the native tab layout even when not painting.
+        // Qt handles tab order, text spacing and scrolling around the slot.
+        bar->setTabButton(i,QTabBar::RightSide,button);
+    }
+}
+void DockTitleIcons::updateTabHover(QTabBar *bar,int index){
+    for(int i=0;i<bar->count();++i)
+        if(auto *button=dynamic_cast<DockHeaderButton*>(bar->tabButton(i,QTabBar::RightSide));
+           button&&button->objectName()=="aftermarket-tab-more")
+            button->setHeaderHovered(i==index);
+}
 void DockTitleIcons::restoreTabStyle(QTabBar *bar){
     const auto entry=tabStyles_.take(bar);
+    bar->setAttribute(Qt::WA_Hover,entry.originalHover);
+    for(int i=0;i<bar->count();++i){
+        auto *button=bar->tabButton(i,QTabBar::RightSide);
+        if(button&&button->objectName()=="aftermarket-tab-more"){
+            bar->setTabButton(i,QTabBar::RightSide,nullptr);
+            button->deleteLater();
+        }
+    }
     for(int i=0;i<bar->count();++i){
         const auto id=quintptr(bar->tabData(i).toULongLong());
         if(entry.icons.contains(id)){
@@ -652,11 +694,13 @@ void DockTitleIcons::refreshTabs(){
         disconnect(bar,&QObject::destroyed,this,nullptr);
     }
     for(auto *bar:bars)if(!tabBars_.contains(bar)){
+        tabStyles_[bar].originalHover=bar->testAttribute(Qt::WA_Hover);
+        bar->setAttribute(Qt::WA_Hover,true);
         bar->installEventFilter(this);
         connect(bar,&QObject::destroyed,this,[this,bar]{tabBars_.remove(bar);tabStyles_.remove(bar);scheduleRefresh();});
     }
     tabBars_=bars;
-    for(auto *bar:bars){applyTabStyle(bar,styleDocks.value(bar));applyTabIcons(bar);}
+    for(auto *bar:bars){applyTabStyle(bar,styleDocks.value(bar));applyTabIcons(bar);applyTabOverflow(bar);}
     for(auto *dock:wanted){
         restoreTitle(dock);restoreNativeButtons(dock);
         if(tabTitles_.contains(dock))continue;
@@ -684,6 +728,10 @@ void DockTitleIcons::setHeaderHovered(QDockWidget *dock,bool hovered){
 bool DockTitleIcons::eventFilter(QObject *watched,QEvent *event){
     if(auto *bar=qobject_cast<QTabBar*>(watched);bar&&tabBars_.contains(bar)){
         switch(event->type()){
+        case QEvent::HoverEnter:case QEvent::HoverMove:
+            updateTabHover(bar,bar->tabAt(static_cast<QHoverEvent*>(event)->position().toPoint()));break;
+        case QEvent::HoverLeave:case QEvent::Leave:
+            updateTabHover(bar,-1);break;
         case QEvent::PaletteChange:case QEvent::StyleChange:case QEvent::ScreenChangeInternal:
         case QEvent::FontChange:case QEvent::LayoutRequest:scheduleRefresh();break;
         default:break;

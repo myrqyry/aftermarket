@@ -10,6 +10,7 @@
 #include <QTimer>
 #include <QTest>
 #include <QLabel>
+#include <QCursor>
 OBS_DECLARE_MODULE()
 static QMainWindow *mainWindow;
 static QDockWidget *a,*b;
@@ -58,12 +59,44 @@ static void verify(){
  bool animated=false;
  if(layer){const auto initial=layer->grab().toImage();for(int i=0;i<4&&!animated;++i){QTest::qWait(100);animated=initial!=layer->grab().toImage();}}
  check("gradient_motion",animated);
+ auto *moreA=qobject_cast<QToolButton*>(t->tabButton(idx(t,a),QTabBar::RightSide));
+ auto *moreB=qobject_cast<QToolButton*>(t->tabButton(idx(t,b),QTabBar::RightSide));
+ check("tab_overflow_slots",moreA&&moreB&&moreA->objectName()=="aftermarket-tab-more"&&moreB->objectName()=="aftermarket-tab-more");
+ bool reveal=false,conceal=false,correct=false,stable=false;
+ if(moreA&&moreB){
+    const auto rA=t->tabRect(idx(t,a)),rB=t->tabRect(idx(t,b));
+    QCursor::setPos(b->widget()->mapToGlobal(b->widget()->rect().center()));QTest::qWait(120);
+    const auto resting=moreA->grab().toImage();
+    QCursor::setPos(t->mapToGlobal(rA.center()));QTest::qWait(180);
+    reveal=moreA->grab().toImage()!=resting;
+    stable=t->tabRect(idx(t,a))==rA&&t->tabRect(idx(t,b))==rB;
+    t->grab().save(qEnvironmentVariable("PRESET_ROOT")+"/tab-hover-overflow.png");
+    const int selected=t->currentIndex();
+    QTimer::singleShot(100,t,[&]{
+        auto *popup=qobject_cast<QMenu*>(QApplication::activePopupWidget());
+        auto *owned=a->findChild<QToolButton*>("aftermarket-dock-more",Qt::FindDirectChildrenOnly);
+        correct=popup&&owned&&popup==owned->menu()&&popup->findChild<QAction*>("aftermarket-dock-popout-action");
+        if(popup)popup->hide();
+    });
+    QTest::mouseClick(moreA,Qt::LeftButton);QTest::qWait(100);
+    correct=correct&&t->currentIndex()==selected;
+    QCursor::setPos(b->widget()->mapToGlobal(b->widget()->rect().center()));QTest::qWait(180);
+    conceal=moreA->grab().toImage()==resting;
+ }
+ check("tab_hover_reveal",reveal);
+ check("tab_hover_conceal",conceal);
+ check("tab_geometry_stable",stable);
+ check("tab_inactive_menu",correct);
+
 
  mainWindow->grab().save(qEnvironmentVariable("PRESET_ROOT")+"/title-tabs.png");
  QTest::mouseClick(t,Qt::LeftButton,Qt::NoModifier,t->tabRect(idx(t,a)).center());QTest::qWait(150);
  check("switch_tab",t->currentIndex()==idx(t,a)&&a->widget()->geometry().top()==0);
  t->moveTab(idx(t,a),1-idx(t,a));QTest::qWait(150);
  check("reorder_native",t->currentIndex()==idx(t,a)&&mainWindow->tabifiedDockWidgets(a).contains(b));
+ auto *reordered=qobject_cast<QToolButton*>(t->tabButton(idx(t,a),QTabBar::RightSide));
+ auto *original=a->findChild<QToolButton*>("aftermarket-dock-more",Qt::FindDirectChildrenOnly);
+ check("overflow_follows_dock",reordered&&original&&reordered->menu()==original->menu());
  const auto pos=t->tabRect(idx(t,a)).center();
  QContextMenuEvent context(QContextMenuEvent::Mouse,pos,t->mapToGlobal(pos));QApplication::sendEvent(t,&context);QTest::qWait(150);
  auto*menu=qobject_cast<QMenu*>(QApplication::activePopupWidget());auto*toggle=menu?menu->findChild<QAction*>("aftermarket-tabs-in-titlebar"):nullptr;
@@ -72,6 +105,10 @@ static void verify(){
  if(menu)menu->hide();
  b->setFloating(true);QTest::qWait(300);
  check("restored_on_float",b->isFloating()&&!b->titleBarWidget()&&!a->titleBarWidget());
+ bool noTabOverflow=true;
+ for(auto *tab:mainWindow->findChildren<QTabBar*>(QString(),Qt::FindDirectChildrenOnly))
+  if(idx(tab,a)>=0&&idx(tab,b)<0){auto *button=tab->tabButton(idx(tab,a),QTabBar::RightSide);noTabOverflow&=!button||button->objectName()!="aftermarket-tab-more";}
+ check("overflow_restored_after_float",noTabOverflow);
  bool noTabLayer=true;
  for(auto *tab:mainWindow->findChildren<QTabBar*>(QString(),Qt::FindDirectChildrenOnly))
   if(idx(tab,a)>=0&&idx(tab,b)<0)noTabLayer&=!tab->findChild<QWidget*>("aftermarket-title-gradient");

@@ -491,6 +491,29 @@ int main(int argc,char **argv){
     auto *bar=window.findChild<QTabBar*>();
     REQUIRE(bar&&bar->count()==2&&bar->isVisible()&&bar->isMovable());
     REQUIRE(bar->property("aftermarket-title-tabs").toBool());
+    auto *firstMore=qobject_cast<QToolButton*>(bar->tabButton(0,QTabBar::RightSide));
+    auto *secondMore=qobject_cast<QToolButton*>(bar->tabButton(1,QTabBar::RightSide));
+    REQUIRE(firstMore&&secondMore&&firstMore->objectName()=="aftermarket-tab-more");
+    REQUIRE(firstMore->menu()==titles.moreButton(a)->menu()&&secondMore->menu()==titles.moreButton(b)->menu());
+    const auto tabGeometry=bar->tabRect(0);
+    QEvent leave(QEvent::HoverLeave);QApplication::sendEvent(bar,&leave);settle();
+    const auto resting=firstMore->grab().toImage();
+    QHoverEvent hover(QEvent::HoverMove,tabGeometry.center(),bar->mapToGlobal(tabGeometry.center()),QPointF(-1,-1));
+    QApplication::sendEvent(bar,&hover);settle();
+    REQUIRE(firstMore->grab().toImage()!=resting);
+    REQUIRE(bar->tabRect(0)==tabGeometry);
+    QApplication::sendEvent(bar,&leave);settle();
+    REQUIRE(firstMore->grab().toImage()==resting);
+    const int previous=bar->currentIndex();
+    bool correctMenu=false;
+    QTimer::singleShot(0,&window,[&]{
+        auto *popup=qobject_cast<QMenu*>(QApplication::activePopupWidget());
+        correctMenu=popup&&popup==titles.moreButton(a)->menu()&&popup->findChild<QAction*>("aftermarket-dock-popout-action");
+        if(popup)popup->hide();
+    });
+    firstMore->showMenu();settle();
+    REQUIRE(correctMenu&&bar->currentIndex()==previous);
+
     REQUIRE(!bar->tabIcon(0).isNull()&&!bar->tabIcon(1).isNull());
     REQUIRE(bar->iconSize()==QSize(14,14));
     const auto sceneIcon=bar->tabIcon(0).pixmap(QSize(14,14)).toImage();
@@ -504,6 +527,7 @@ int main(int argc,char **argv){
     REQUIRE(bar->tabIcon(0).pixmap(QSize(14,14)).toImage()!=sceneIcon);
     bar->moveTab(0,1);settle();
     REQUIRE(bar->tabText(1)=="Scenes");
+    REQUIRE(qobject_cast<QToolButton*>(bar->tabButton(1,QTabBar::RightSide))->menu()==titles.moreButton(a)->menu());
     REQUIRE(!bar->tabIcon(1).isNull());
     bar->moveTab(1,0);settle();
 
@@ -530,6 +554,7 @@ int main(int argc,char **argv){
     REQUIRE(!a->titleBarWidget()&&!b->titleBarWidget());
     REQUIRE(!bar->property("aftermarket-title-tabs").toBool()&&bar->font().pixelSize()==nativeBarFont.pixelSize());
     REQUIRE(bar->tabIcon(0).isNull()&&bar->tabIcon(1).isNull());
+    REQUIRE(!bar->tabButton(0,QTabBar::RightSide)&&!bar->tabButton(1,QTabBar::RightSide));
     REQUIRE(window.tabPosition(Qt::LeftDockWidgetArea)==original);
     REQUIRE(!QSettings(tmp.filePath("tabs.ini"),QSettings::IniFormat).value("title/tabsInTitlebar").toBool());
     auto *nativeMenu=titles.moreButton(a)->menu();

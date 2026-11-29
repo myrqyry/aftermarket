@@ -142,8 +142,8 @@ richer visual editors. The Workspace uses the active theme palette without patte
 ### Dock tabs in the titlebar
 
 Tabified dock groups use their original Qt tab strip at the top of the
-group, in place of the duplicate native dock title. Right-click a tab for
-its dock options (including the mixer's specialized options), or toggle
+group, in place of the duplicate native dock title. Hover a tab to reveal its three-dot dock options button, or right-click it for
+the same dock options (including the mixer's specialized options), or toggle
 **Tabs in titlebar** to return to the ordinary layout. The preference is
 remembered. Floating or ungrouped docks regain their regular titlebar.
 The native tabs, selection, order and dock capabilities are preserved. The titlebar tabs inherit native dock-title typography, including theme font scaling, and use the existing dock-header gradient and accent options with the shared motion clock. Titlebar tabs also reuse the ordinary dock glyphs, including Colorway plugin glyphs, at 14 logical pixels. Existing native icons take precedence. Regular application tabs are unaffected.

@@ -64,12 +64,15 @@ private:
     struct TabStyle {
         QString original,applied;QStringList themeSheets;QFont font;
         QSize originalIconSize;bool iconSizeCaptured=false;
+        bool originalHover=false;
         QHash<quintptr,TabIcon> icons;
     };
     QHash<QTabBar*,TabStyle> tabStyles_;
     void applyTabStyle(QTabBar *bar,QDockWidget *dock);
     void restoreTabStyle(QTabBar *bar);
     void applyTabIcons(QTabBar *bar);
+    void applyTabOverflow(QTabBar *bar);
+    void updateTabHover(QTabBar *bar,int index);
     QHash<Qt::DockWidgetArea,QTabWidget::TabPosition> originalTabPositions_;
     QPointer<QMainWindow> window_;
     QPointer<Panels> panels_;
