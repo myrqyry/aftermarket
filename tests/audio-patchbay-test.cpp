@@ -313,6 +313,25 @@ int main(int argc,char **argv){
          if(dayImage.pixel(x,y)!=nightImage.pixel(x,y))++themeBorderPixels;
  }
  REQUIRE(themePixels>45&&themeBorderPixels>0);
+ // OBS's Text palette role describes Base, not necessarily Button.
+ // A near-identical Button/Text pair must still paint legible labels.
+ auto collision=originalPalette;
+ collision.setColor(QPalette::Window,QColor("#eeeeee"));
+ collision.setColor(QPalette::Base,QColor("#eeeeee"));
+ collision.setColor(QPalette::Button,QColor("#242424"));
+ collision.setColor(QPalette::Text,QColor("#242424"));
+ collision.setColor(QPalette::Mid,QColor("#242424"));
+ collision.setColor(QPalette::Highlight,QColor("#242424"));
+ collision.setColor(QPalette::Link,QColor("#242424"));
+ canvas->setPalette(collision);app.processEvents();
+ sendMouse(canvas,QEvent::MouseMove,QPoint(0,0),Qt::NoButton,Qt::NoButton);
+ const auto collisionImage=canvas->grab().toImage();
+ int readableLabelPixels=0;
+ for(int y=38;y<48;++y)for(int x=30;x<90;++x){
+     auto pixel=collisionImage.pixelColor(x,y);
+     if(pixel.red()>125&&pixel.green()>125&&pixel.blue()>125)++readableLabelPixels;
+ }
+ REQUIRE(readableLabelPixels>10);
  canvas->setPalette(originalPalette);app.processEvents();
  REQUIRE(bay.sourceSignal("voice"));
  REQUIRE(bay.sourceActivity("voice")==augment::AudioPatchbay::ActivityState::Active);

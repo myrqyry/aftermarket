@@ -53,6 +53,27 @@ AudioPatchbay::ActivityState AudioPatchbay::activityForSource(const RouteSource 
     return src.signalActive?ActivityState::Active:ActivityState::Silent;
 }
 namespace {
+double luminance(const QColor &c){
+    auto linear=[](double v){return v<=.04045?v/12.92:std::pow((v+.055)/1.055,2.4);};
+    return .2126*linear(c.redF())+.7152*linear(c.greenF())+.0722*linear(c.blueF());
+}
+double contrastRatio(const QColor &a,const QColor &b){
+    auto x=luminance(a),y=luminance(b);
+    return (qMax(x,y)+.05)/(qMin(x,y)+.05);
+}
+// Keep the host palette hue when possible; repair only the actual painted
+// foreground. QColor's raw Text role need not contrast with Button.
+QColor routeInk(const QColor &seed,const QColor &surface,double minimum){
+    if(contrastRatio(seed,surface)>=minimum)return seed;
+    const QColor target=contrastRatio(Qt::white,surface)>contrastRatio(Qt::black,surface)?Qt::white:Qt::black;
+    int lo=0,hi=100;
+    while(lo<hi){
+        const int mid=(lo+hi)/2;
+        if(contrastRatio(paletteBlend(seed,target,mid),surface)>=minimum)hi=mid;
+        else lo=mid+1;
+    }
+    return paletteBlend(seed,target,hi);
+}
 QColor activeOutlineColor(const QPalette &theme){
     QColor active=theme.color(QPalette::Highlight);
     const QColor selected=theme.color(QPalette::Link);
@@ -299,8 +320,9 @@ protected:
         const auto accent=palette().color(QPalette::Highlight);
         const auto activeColor=activeOutlineColor(palette());
         const auto muted=palette().color(QPalette::Mid);
-        const auto caption=paletteBlend(muted,fg,60); // readable on dark and light themes
-        const auto base=palette().color(QPalette::Button);
+        const auto background=materialBackingColor(this,QPalette::Active,QPalette::Window);
+        const auto caption=routeInk(paletteBlend(muted,fg,60),background,4.5);
+        const auto base=materialBackingColor(this,QPalette::Active,QPalette::Button);
         const qreal feedback=hoverAmount();
         const QFont bodyFont=font();
         QFont captionFont=bodyFont;
@@ -326,9 +348,10 @@ protected:
             const QColor inactive=paletteBlend(muted,fg,43);
             const QColor hovered=paletteBlend(muted,fg,68);
             const qreal emphasis=hoveredTarget==t?feedback:0.;
-            p.setPen(QPen(live?activeColor:(emphasis>0?hovered:inactive),
+            const auto fill=paletteBlend(connected?paletteBlend(base,accent,13):base,fg,int(24*emphasis));
+            p.setPen(QPen(routeInk(live?activeColor:(emphasis>0?hovered:inactive),fill,3),
                           (live?1.85:0.95)+emphasis*1.1));
-            p.setBrush(paletteBlend(connected?paletteBlend(base,accent,13):base,fg,int(24*emphasis)));
+            p.setBrush(fill);
             if(t>monitorTarget)p.drawRoundedRect(rect,4,4);
             else {
                 // Keep the outer silhouette fixed as the hover stroke thickens.
@@ -337,10 +360,11 @@ protected:
                 p.drawEllipse(QRectF(rect).adjusted(inset,inset,-inset,-inset));
             }
             p.setFont(bodyFont);
-            p.setPen(fg);
+            const auto labelInk=routeInk(fg,fill,4.5);
+            p.setPen(labelInk);
             if(t==monitorTarget) {
                 const QPointF centre=rect.center();
-                p.setPen(QPen(fg,1.45,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
+                p.setPen(QPen(labelInk,1.45,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
                 p.setBrush(Qt::NoBrush);
                 p.drawArc(QRectF(centre.x()-6.6,centre.y()-7.2,13.2,14.4),20*16,140*16);
                 p.drawRoundedRect(QRectF(centre.x()-7.6,centre.y(),3.2,6.2),1.1,1.1);
@@ -414,20 +438,21 @@ protected:
             const QColor hovered=paletteBlend(muted,fg,68);
             const QColor border=current?selection:(live?activeColor:(focused?hovered:inactive));
             const qreal emphasis=hoveredSource==src.id?feedback:0.;
-            p.setPen(QPen(border,(current?1.8:(live?1.65:(focused?1.0:0.75)))+emphasis*.9));
-            p.setBrush(paletteBlend(current?paletteBlend(base,accent,18):base,fg,int(22*emphasis)));
+            const auto fill=paletteBlend(current?paletteBlend(base,accent,18):base,fg,int(22*emphasis));
+            p.setPen(QPen(routeInk(border,fill,3),(current?1.8:(live?1.65:(focused?1.0:0.75)))+emphasis*.9));
+            p.setBrush(fill);
             p.drawRoundedRect(rect,shapeRadius(rect,shapeMedium),shapeRadius(rect,shapeMedium));
             QFont sourceFont=bodyFont;
             sourceFont.setWeight(current?QFont::Medium:QFont::Normal);
             p.setFont(sourceFont);
-            p.setPen(fg);
+            p.setPen(routeInk(fg,fill,4.5));
             const QRect textRect=rect.adjusted(22,0,-7,0);
             const QString name=p.fontMetrics().elidedText(
                 src.name,AppTextElision::currentCustomMode(),textRect.width()-2);
             p.drawText(textRect,Qt::AlignVCenter|Qt::AlignLeft,name);
             // Palette-derived source-type pictogram at the left of the label.
             const QRectF icon(rect.left()+6,rect.center().y()-5,10,10);
-            p.setPen(QPen(caption,1.15,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
+            p.setPen(QPen(routeInk(paletteBlend(muted,fg,60),fill,3),1.15,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
             p.setBrush(Qt::NoBrush);
             switch(AudioPatchbay::iconForType(src.sourceType)){
               case SourceIcon::Browser:

@@ -1,5 +1,19 @@
 # Active work
 
+## 2026-11-29 AudioBus surface-aware color correction
+
+The custom routing canvas now resolves actual button backing colors and
+fits source/output text, node outlines and type pictograms against the
+painted node fill, including selected and hovered tints. Canvas captions
+are fitted against the window backing. Preserve palette hue where possible
+and existing routing semantics/geometry. RED raster fixture reproduced
+invisible labels with colliding Qt palette roles; GREEN focused test and
+49/49 full local CTests, including module build. No production install or
+push. Remaining: native OBS theme-switch acceptance, cable/port contrast,
+rotary material pointer and arc contrast, other custom-painted widgets.
+Pre-existing untracked Python cache left alone.
+
+
 ## Current handoff — 2026-11-25
 
 Implementation checkpoint: `f111fbe` (native scene/source notes), installed
