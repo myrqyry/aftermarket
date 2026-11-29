@@ -48,6 +48,15 @@ static void verify(){
  check("single_title_row",collapsed(a)&&collapsed(b)&&b->widget()->geometry().top()==0);
  check("top_strip",mainWindow->tabPosition(Qt::RightDockWidgetArea)==QTabWidget::North&&t->mapToGlobal(t->rect().bottomLeft()).y()<b->widget()->mapToGlobal(QPoint()).y());
  check("full_native_names",t->tabText(idx(t,a))=="Tab fixture A"&&t->tabText(idx(t,b))=="Tab fixture B");
+ const bool fill=qEnvironmentVariable("TAB_TITLE_FILL")=="true";
+ auto *layer=t->findChild<QWidget*>("aftermarket-title-gradient");
+ blog(LOG_INFO,"TABDETAIL font tab=%f dock=%f pixel=%d/%d weight=%d layer=%d",t->font().pointSizeF(),b->font().pointSizeF(),t->font().pixelSize(),b->font().pixelSize(),int(t->font().weight()),bool(layer));
+ check("matching_title_font",t->font().pixelSize()==b->font().pixelSize()&&qAbs(t->font().pointSizeF()-b->font().pointSizeF())<.1&&t->font().bold());
+ check("gradient_title_layer",layer&&layer->isVisible()&&layer->testAttribute(Qt::WA_TransparentForMouseEvents)&&(fill?layer->geometry()==t->rect():layer->height()==2));
+ bool animated=false;
+ if(layer){const auto initial=layer->grab().toImage();for(int i=0;i<4&&!animated;++i){QTest::qWait(100);animated=initial!=layer->grab().toImage();}}
+ check("gradient_motion",animated);
+
  mainWindow->grab().save(qEnvironmentVariable("PRESET_ROOT")+"/title-tabs.png");
  QTest::mouseClick(t,Qt::LeftButton,Qt::NoModifier,t->tabRect(idx(t,a)).center());QTest::qWait(150);
  check("switch_tab",t->currentIndex()==idx(t,a)&&a->widget()->geometry().top()==0);
@@ -61,8 +70,14 @@ static void verify(){
  if(menu)menu->hide();
  b->setFloating(true);QTest::qWait(300);
  check("restored_on_float",b->isFloating()&&!b->titleBarWidget()&&!a->titleBarWidget());
+ bool noTabLayer=true;
+ for(auto *tab:mainWindow->findChildren<QTabBar*>(QString(),Qt::FindDirectChildrenOnly))
+  if(idx(tab,a)>=0&&idx(tab,b)<0)noTabLayer&=!tab->findChild<QWidget*>("aftermarket-title-gradient");
+ check("gradient_restored_after_float",noTabLayer&&!a->property("aftermarket-title-tabs").toBool());
  b->setFloating(false);mainWindow->tabifyDockWidget(a,b);b->raise();QTest::qWait(400);
  check("retabify",collapsed(a)&&collapsed(b)&&bar());
+ auto *restoredBar=bar();auto *restoredLayer=restoredBar?restoredBar->findChild<QWidget*>("aftermarket-title-gradient"):nullptr;
+ check("retabify_gradient",restoredLayer&&restoredLayer->isVisible());
  verifyBuiltins();
 }
 static void start(){

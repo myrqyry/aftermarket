@@ -3,6 +3,7 @@
 #include <QApplication>
 #include <QSlider>
 #include <QDockWidget>
+#include <QTabBar>
 #include <QMainWindow>
 #include <QLabel>
 #include <QProgressBar>
@@ -228,6 +229,37 @@ int main(int argc,char **argv) {
         if(plain.pixelColor(x,y)!=QColor("#282828"))REQUIRE(plain.pixelColor(x,y)==spatial.pixelColor(x,y));
     spec["titlebarFill"]=false;REQUIRE(controller.setGradientSettings(spec));wait(40);
     REQUIRE(!dock->findChild<QWidget*>("aftermarket-title-gradient"));
+    // A title-tab strip shares the same gradient controller and clock.
+    QTabBar tabHeader(&main);tabHeader.addTab("Sources");tabHeader.addTab("Scenes");
+    tabHeader.setStyleSheet("QTabBar::tab { background:#282828; color:#ffffff; padding:4px 12px; }");
+    tabHeader.resize(240,32);tabHeader.move(280,0);tabHeader.show();wait(40);
+    auto nativeTabs=tabHeader.grab().toImage();
+    tabHeader.setProperty("aftermarket-title-tabs",true);
+    spec["titlebars"]=true;spec["pattern"]="static";
+    REQUIRE(controller.setGradientSettings(spec));wait(50);
+    auto *tabStripe=tabHeader.findChild<QWidget*>("aftermarket-title-gradient");
+    REQUIRE(tabStripe&&tabStripe->isVisible()&&tabStripe->height()==2);
+    REQUIRE(tabStripe->testAttribute(Qt::WA_TransparentForMouseEvents));
+    spec["titlebarFill"]=true;REQUIRE(controller.setGradientSettings(spec));wait(50);
+    REQUIRE(tabStripe->geometry()==tabHeader.rect());
+    const auto tintedTabs=tabHeader.grab().toImage();
+    int tabChanged=0,tabInk=0,tabDamaged=0;
+    for(int y=0;y<nativeTabs.height();++y)for(int x=0;x<nativeTabs.width();++x){
+        auto before=nativeTabs.pixelColor(x,y),after=tintedTabs.pixelColor(x,y);
+        if(before!=after)++tabChanged;
+        if((tabHeader.tabRect(0).contains(x,y)||tabHeader.tabRect(1).contains(x,y))&&
+           before.red()>200&&before.green()>200&&before.blue()>200){++tabInk;if(before!=after)++tabDamaged;}
+    }
+    std::cerr<<"tab changed="<<tabChanged<<" ink="<<tabInk<<" damaged="<<tabDamaged<<"\n";
+    REQUIRE(tabChanged>100&&tabInk>5&&tabDamaged==0);
+    const auto originalTabMask=tabStripe->grab().toImage();
+    tabHeader.setTabText(0,"Changed");
+    wait(40);
+    REQUIRE(tabStripe->grab().toImage()!=originalTabMask);
+    tabHeader.setCurrentIndex(1);wait(40);
+    REQUIRE(tabStripe->isVisible()&&tabHeader.currentIndex()==1);
+    tabHeader.setProperty("aftermarket-title-tabs",false);wait(40);
+    REQUIRE(!tabHeader.findChild<QWidget*>("aftermarket-title-gradient"));
     REQUIRE(controller.setGradientSettings(QJsonObject{{"enabled",false}}));wait(40);
     REQUIRE(!slider->findChild<QWidget*>("aftermarket-gradient"));
     REQUIRE(!progress->findChild<QWidget*>("aftermarket-gradient"));

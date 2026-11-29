@@ -2,6 +2,8 @@
 #include "rotary-paint.h"
 #include <QApplication>
 #include <QDockWidget>
+#include <QTabBar>
+#include <QDynamicPropertyChangeEvent>
 #include <QSlider>
 #include <QProgressBar>
 #include <QStyleOption>
@@ -135,12 +137,16 @@ bool knobTarget(const QWidget *w,const GradientSpec &spec) {
     }
     return false;
 }
+bool titleTabs(const QWidget *w){
+    return qobject_cast<const QTabBar*>(w)&&w->property("aftermarket-title-tabs").toBool();
+}
+bool titleSurface(const QWidget *w){return qobject_cast<const QDockWidget*>(w)||titleTabs(w);}
 bool eligible(const QWidget *w,const GradientSpec &spec) {
     if((!spec.enabled&&!spec.knobs)||!w)return false;
     for(auto *p=w;p;p=p->parentWidget())
         if(p->objectName()=="aftermarket-overlay"||p->objectName()=="aftermarket-gradient"||
            p->objectName()=="aftermarket-inspector"||p->objectName()=="aftermarket-panels")return false;
-    return knobTarget(w,spec)||(spec.enabled&&(((spec.titlebars||spec.titlebarFill)&&qobject_cast<const QDockWidget*>(w))||(spec.sliders&&qobject_cast<const QSlider*>(w))||(spec.progress&&qobject_cast<const QProgressBar*>(w))));
+    return knobTarget(w,spec)||(spec.enabled&&(((spec.titlebars||spec.titlebarFill)&&titleSurface(w))||(spec.sliders&&qobject_cast<const QSlider*>(w))||(spec.progress&&qobject_cast<const QProgressBar*>(w))));
 }
 }
 namespace {
@@ -467,6 +473,7 @@ void setScaledRingStops(QConicalGradient &g,const QVector<QColor>&colors,const Q
 QRect gradientFill(const QWidget *w) {
     if(!w||!w->isEnabled())return {};
     if(auto *dock=qobject_cast<const QDockWidget*>(w))return titleAccent(dock);
+    if(titleTabs(w))return QRect(0,qMax(0,w->height()-2),w->width(),2).intersected(w->rect());
     if(auto *s=qobject_cast<const QSlider*>(w))return sliderTrack(s).fill;
     if(auto *p=qobject_cast<const QProgressBar*>(w)) {
         if(p->maximum()<=p->minimum()||p->value()<=p->minimum())return {};
@@ -754,7 +761,7 @@ public:
         }
     }
     explicit Layer(QWidget *w):QWidget(w) {
-        setObjectName(qobject_cast<QDockWidget*>(w)?"aftermarket-title-gradient":"aftermarket-gradient");
+        setObjectName(titleSurface(w)?"aftermarket-title-gradient":"aftermarket-gradient");
         setAttribute(Qt::WA_TransparentForMouseEvents);
         setAttribute(Qt::WA_NoSystemBackground);
         setFocusPolicy(Qt::NoFocus);
@@ -816,6 +823,69 @@ public:
          layer.setOpacity(1);layer.setCompositionMode(QPainter::CompositionMode_DestinationIn);layer.drawImage(QPoint(0,0),titleMask);}
         p.drawImage(QPoint(0,0),tint);
     }
+    QString tabMaskKey;
+    QString tabStateKey(QTabBar *bar) const{
+        const int hovered=bar->tabAt(bar->mapFromGlobal(QCursor::pos()));
+        QString key=QString::number(bar->currentIndex())+":"+QString::number(hovered)+
+            ":"+QString::number(bar->hasFocus())+":"+QString::number(bar->shape())+":"+QString::number(bar->underMouse());
+        for(int i=0;i<bar->count();++i){
+            const auto r=bar->tabRect(i);
+            key+=QString("|%1,%2,%3,%4:%5:%6:%7").arg(r.x()).arg(r.y()).arg(r.width()).arg(r.height())
+                .arg(bar->tabText(i)).arg(bar->tabIcon(i).cacheKey()).arg(bar->isTabEnabled(i));
+        }
+        return key;
+    }
+    void paintTabBackground(QPainter &p,QTabBar *bar,const QBrush &gradient){
+        // Cache native-label coverage; keep the original Qt text and icons
+        // untouched. The native tab bar remains the only interactive widget.
+        const qreal dpr=devicePixelRatioF();
+        const QSize physical(qCeil(width()*dpr),qCeil(height()*dpr));
+        if(physical.isEmpty()||physical.width()>8192||physical.height()>192)return;
+        const int hovered=bar->tabAt(bar->mapFromGlobal(QCursor::pos()));
+        const auto key=tabStateKey(bar);
+        if(titleMask.isNull()||tabMaskKey!=key||titleMaskGeometry!=geometry()||
+           titleMaskFont!=bar->font()||titleMaskPalette!=bar->palette()||
+           titleMaskStyle!=bar->style()||titleMaskDpr!=dpr||titleMaskDirection!=bar->layoutDirection()){
+            tabMaskKey=key;titleMaskGeometry=geometry();titleMaskFont=bar->font();titleMaskPalette=bar->palette();
+            titleMaskStyle=bar->style();titleMaskDpr=dpr;titleMaskDirection=bar->layoutDirection();
+            QImage ink(physical,QImage::Format_ARGB32_Premultiplied),blank(physical,QImage::Format_ARGB32_Premultiplied);
+            for(auto *im:{&ink,&blank}){im->setDevicePixelRatio(dpr);im->fill(Qt::transparent);}
+            auto render=[&](QImage &im,bool text){
+                QPainter painter(&im);painter.setFont(bar->font());
+                for(int i=0;i<bar->count();++i){
+                    QStyleOptionTab opt;opt.initFrom(bar);opt.rect=bar->tabRect(i);opt.shape=bar->shape();
+                    opt.tabIndex=i;opt.documentMode=bar->documentMode();
+                    opt.position=i==0?QStyleOptionTab::Beginning:i==bar->count()-1?QStyleOptionTab::End:QStyleOptionTab::Middle;
+                    opt.selectedPosition=i==bar->currentIndex()+1?QStyleOptionTab::PreviousIsSelected:
+                        i==bar->currentIndex()-1?QStyleOptionTab::NextIsSelected:QStyleOptionTab::NotAdjacent;
+                    opt.state.setFlag(QStyle::State_Selected,i==bar->currentIndex());
+                    opt.state.setFlag(QStyle::State_MouseOver,i==hovered&&bar->underMouse());
+                    opt.state.setFlag(QStyle::State_Enabled,bar->isEnabled()&&bar->isTabEnabled(i));
+                    opt.state.setFlag(QStyle::State_HasFocus,i==bar->currentIndex()&&bar->hasFocus());
+                    opt.icon=bar->tabIcon(i);opt.iconSize=bar->iconSize();
+                    if(auto *button=bar->tabButton(i,QTabBar::LeftSide))opt.leftButtonSize=button->size();
+                    if(auto *button=bar->tabButton(i,QTabBar::RightSide))opt.rightButtonSize=button->size();
+                    const auto textRect=bar->style()->subElementRect(QStyle::SE_TabBarTabText,&opt,bar);
+                    opt.text=text?bar->fontMetrics().elidedText(bar->tabText(i),bar->elideMode(),qMax(0,textRect.width())):QString();
+                    if(!text)opt.icon=QIcon();
+                    bar->style()->drawControl(QStyle::CE_TabBarTabLabel,&opt,&painter,bar);
+                }
+            };
+            render(ink,true);render(blank,false);
+            titleMask=QImage(physical,QImage::Format_ARGB32_Premultiplied);
+            titleMask.setDevicePixelRatio(dpr);titleMask.fill(Qt::white);
+            for(int y=0;y<physical.height();++y)for(int x=0;x<physical.width();++x)
+                if(ink.pixel(x,y)!=blank.pixel(x,y))
+                    for(int yy=qMax(0,y-1);yy<=qMin(physical.height()-1,y+1);++yy)
+                        for(int xx=qMax(0,x-1);xx<=qMin(physical.width()-1,x+1);++xx)
+                            titleMask.setPixel(xx,yy,0);
+
+        }
+        QImage tint(physical,QImage::Format_ARGB32_Premultiplied);tint.setDevicePixelRatio(dpr);tint.fill(Qt::transparent);
+        {QPainter layer(&tint);layer.setOpacity(.22);layer.fillRect(rect(),gradient);
+         layer.setOpacity(1);layer.setCompositionMode(QPainter::CompositionMode_DestinationIn);layer.drawImage(QPoint(),titleMask);}
+        p.drawImage(QPoint(),tint);
+    }
     void paintEvent(QPaintEvent *) override {
         if(!parentWidget())return;
         QPainter painter(this);painter.setRenderHint(QPainter::Antialiasing);painter.setRenderHint(QPainter::SmoothPixmapTransform);
@@ -834,6 +904,9 @@ public:
         gradient.setSpread(QGradient::RepeatSpread);
         setPatternStops(gradient,colors,spec.pattern,phase);
         const bool spatial=isSpatialGradient(spec.pattern);
+        if(auto *bar=qobject_cast<QTabBar*>(parentWidget());bar&&spec.titlebarFill){
+            paintTabBackground(painter,bar,spatial?spatialGradientBrush(colors,spec.pattern,phase,rect(),spec.scale):QBrush(gradient));return;
+        }
         if(auto *dock=qobject_cast<QDockWidget*>(parentWidget());dock&&spec.titlebarFill){
             paintTitleBackground(painter,dock,spatial?spatialGradientBrush(colors,spec.pattern,phase,rect(),spec.scale):QBrush(gradient));return;
         }
@@ -959,6 +1032,11 @@ void GradientController::reconcile(QWidget *w) {
                 QTimer::singleShot(0,this,[this,safe]{if(safe){sync(safe);refreshClock();}});
             });
         }
+        if(auto *bar=qobject_cast<QTabBar*>(w)){
+            auto repaint=[this,w]{if(auto l=state->layers.value(w)){l->titleMask=QImage{};l->update();}};
+            connect(bar,&QTabBar::currentChanged,this,repaint);
+            connect(bar,&QTabBar::tabMoved,this,repaint);
+        }
         if(auto *s=qobject_cast<QSlider*>(w)) {
             connect(s,&QSlider::valueChanged,this,[this,w]{sync(w);if(auto l=state->layers.value(w);l&&l->knob)l->update();refreshClock();});
             connect(s,&QSlider::sliderMoved,this,[this,w]{sync(w);if(auto l=state->layers.value(w);l&&l->knob)l->update();refreshClock();});
@@ -976,8 +1054,11 @@ void GradientController::sync(QWidget *w,bool frame) {
     if(!state->meterProvider||!l->knob||!state->spec.knobMeters)l->restoreMeter();
     if(l->knob)l->syncKnobBounds();
     auto fill=l->knob?w->rect():gradientFill(w);
-    const bool fullTitle=state->spec.titlebarFill&&qobject_cast<QDockWidget*>(w);
-    if(fullTitle&&w->isEnabled())fill=titleBackground(qobject_cast<QDockWidget*>(w));
+    const bool fullTitle=state->spec.titlebarFill&&titleSurface(w);
+    if(fullTitle&&w->isEnabled()){
+        if(auto *dock=qobject_cast<QDockWidget*>(w))fill=titleBackground(dock);
+        else fill=w->rect();
+    }
 
     if(!w->isVisible()||!fill.isValid()) {if(l->isVisible())l->hide();return;}
     if(frame||!state->meterProvider||!l->knob||!state->spec.knobMeters) {
@@ -988,8 +1069,10 @@ void GradientController::sync(QWidget *w,bool frame) {
     const bool changed=l->geometry()!=fill;
     if(changed)l->setGeometry(fill);
     const bool newlyVisible=!l->isVisible();
-    if(newlyVisible){if(fullTitle)l->lower();else l->raise();l->show();}
-    if(fullTitle&&changed)l->lower();
+    if(newlyVisible){if(fullTitle||titleTabs(w))l->lower();else l->raise();l->show();}
+    if((fullTitle||titleTabs(w))&&changed)l->lower();
+    if(fullTitle)if(auto *bar=qobject_cast<QTabBar*>(w))
+        if(l->tabMaskKey!=l->tabStateKey(bar))l->update();
     // Only the shared clock advances the phase. A parent paint must not
     // schedule another animated paint (which would create a busy loop).
     double phase=l->phase;
@@ -1055,9 +1138,15 @@ void GradientController::refreshClock() {
 }
 bool GradientController::eventFilter(QObject *o,QEvent *e) {
     if(!state->spec.enabled&&!state->spec.knobs)return false;
+    if(e->type()==QEvent::DynamicPropertyChange&&
+       static_cast<QDynamicPropertyChangeEvent*>(e)->propertyName()=="aftermarket-title-tabs"){
+        QPointer<QWidget> safe(qobject_cast<QTabBar*>(o));
+        if(safe)QTimer::singleShot(0,this,[this,safe]{if(safe){reconcile(safe);refreshClock();}});
+        return false;
+    }
     switch(e->type()) {
     case QEvent::Show:case QEvent::Hide:case QEvent::Resize:case QEvent::EnabledChange:
-    case QEvent::LayoutRequest:case QEvent::LayoutDirectionChange:case QEvent::StyleChange:case QEvent::PaletteChange:case QEvent::Paint:
+    case QEvent::LayoutRequest:case QEvent::LayoutDirectionChange:case QEvent::StyleChange:case QEvent::PaletteChange:case QEvent::FontChange:case QEvent::Paint:
     case QEvent::ContextMenu:
     case QEvent::MouseButtonPress:case QEvent::MouseButtonDblClick:case QEvent::MouseMove:case QEvent::MouseButtonRelease:
     case QEvent::UngrabMouse:case QEvent::WindowDeactivate:case QEvent::FocusIn:case QEvent::FocusOut:break;
@@ -1101,7 +1190,7 @@ bool GradientController::eventFilter(QObject *o,QEvent *e) {
         // unchanged static layer from this path.
         if(state->layers.contains(w)) {
             sync(w);
-            if(e->type()==QEvent::PaletteChange||e->type()==QEvent::StyleChange||e->type()==QEvent::EnabledChange)
+            if(e->type()==QEvent::PaletteChange||e->type()==QEvent::StyleChange||e->type()==QEvent::FontChange||e->type()==QEvent::EnabledChange)
                 if(auto l=state->layers.value(w)){l->invalidateThumb();l->titleMask=QImage{};l->update();}
             refreshClock();
         }

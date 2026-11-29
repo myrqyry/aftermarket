@@ -146,7 +146,7 @@ group, in place of the duplicate native dock title. Right-click a tab for
 its dock options (including the mixer's specialized options), or toggle
 **Tabs in titlebar** to return to the ordinary layout. The preference is
 remembered. Floating or ungrouped docks regain their regular titlebar.
-The native tabs, selection, order and dock capabilities are preserved.
+The native tabs, selection, order and dock capabilities are preserved. The titlebar tabs inherit native dock-title typography, including theme font scaling, and use the existing dock-header gradient and accent options with the shared motion clock. Regular application tabs are unaffected.
 Custom titlebars, vertical tab layouts and unrecognized native tab
 implementations fall back to the existing dock layout. Qt places tabs
 per dock area, so other groups in the same area may also move to the top.

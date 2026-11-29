@@ -480,14 +480,23 @@ int main(int argc,char **argv){
    a->setObjectName("scenesDock");b->setObjectName("sourcesDock");
    a->setWidget(new QLabel("Scene content"));b->setWidget(new QLabel("Source content"));
    window.addDockWidget(Qt::LeftDockWidgetArea,a);window.addDockWidget(Qt::LeftDockWidgetArea,b);
+   window.setStyleSheet("QDockWidget { font-size: 16px; } QDockWidget::title { font-size: 16px; font-weight: bold; } QTabBar { font-size: 10px; }");
    window.tabifyDockWidget(a,b);window.resize(800,550);window.show();b->raise();
    auto settle=[&]{for(int i=0;i<10;++i)app.processEvents();};
    settle();const auto original=window.tabPosition(Qt::LeftDockWidgetArea);
    const auto features=b->features();
+   const auto nativeBarFont=window.findChild<QTabBar*>()->font();
    {
     augment::DockTitleIcons titles(&window,nullptr,tmp.filePath("tabs.ini"));settle();
     auto *bar=window.findChild<QTabBar*>();
     REQUIRE(bar&&bar->count()==2&&bar->isVisible()&&bar->isMovable());
+    REQUIRE(bar->property("aftermarket-title-tabs").toBool());
+    REQUIRE(bar->font().pixelSize()==b->font().pixelSize());
+    REQUIRE(bar->font().bold());
+    window.setStyleSheet("QDockWidget { font-size: 19px; } QDockWidget::title { font-size: 19px; font-weight: bold; } QTabBar { font-size: 10px; }");
+    settle();
+    REQUIRE(bar->font().pixelSize()==19);
+    REQUIRE(bar->font().bold());
     REQUIRE(window.tabPosition(Qt::LeftDockWidgetArea)==QTabWidget::North);
     REQUIRE(a->titleBarWidget()&&b->titleBarWidget()&&b->titleBarWidget()->height()==0);
     REQUIRE(b->widget()->geometry().top()==0);
@@ -503,6 +512,7 @@ int main(int argc,char **argv){
     REQUIRE(toggle&&toggle->isChecked());
     toggle->trigger();menu->hide();settle();
     REQUIRE(!a->titleBarWidget()&&!b->titleBarWidget());
+    REQUIRE(!bar->property("aftermarket-title-tabs").toBool()&&bar->font().pixelSize()==nativeBarFont.pixelSize());
     REQUIRE(window.tabPosition(Qt::LeftDockWidgetArea)==original);
     REQUIRE(!QSettings(tmp.filePath("tabs.ini"),QSettings::IniFormat).value("title/tabsInTitlebar").toBool());
     auto *nativeMenu=titles.moreButton(a)->menu();

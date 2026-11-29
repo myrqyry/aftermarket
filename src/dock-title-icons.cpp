@@ -28,6 +28,7 @@
 #include <QFontMetrics>
 #include <QPalette>
 #include <QSet>
+#include <QRegularExpression>
 #include <QtGlobal>
 
 namespace augment {
@@ -505,10 +506,55 @@ void DockTitleIcons::setTitleTabs(bool enabled){
     }
     scheduleRefresh();
 }
+void DockTitleIcons::applyTabStyle(QTabBar *bar,QDockWidget *dock){
+    auto &entry=tabStyles_[bar];
+    const bool externallyChanged=bar->styleSheet()!=entry.applied;
+    if(externallyChanged)entry.original=bar->styleSheet();
+    const auto font=dock->font();
+    QList<QWidget*> ancestry;
+    for(auto *p=static_cast<QWidget*>(dock);p;p=p->parentWidget())ancestry.prepend(p);
+    QStringList sheets{qApp->styleSheet()};
+    for(auto *p:ancestry)if(!p->styleSheet().isEmpty())sheets.append(p->styleSheet());
+    if(!externallyChanged&&!entry.applied.isEmpty()&&entry.font==font&&entry.themeSheets==sheets)return;
+    entry.font=font;entry.themeSheets=sheets;
+    const QString size=font.pixelSize()>0?QString::number(font.pixelSize())+"px":
+        QString::number(font.pointSizeF()>0?font.pointSizeF():QApplication::font().pointSizeF())+"pt";
+    QHash<QString,QString> declarations{{"font-size",size},
+        {"font-weight",font.bold()?"bold":"normal"}};
+    // A theme can give the native title subcontrol its own font, distinct
+    // from both the dock widget and the generic tab bar (Colorway does).
+    // Only carry typography declarations from that exact native selector.
+    static const QRegularExpression titleRule(R"(QDockWidget::title\s*\{([^}]*)\})");
+    static const QRegularExpression declaration(R"((font-size|font-weight|font-family|font-style)\s*:\s*([^;{}]+))");
+    auto read=[&](const QString &sheet){
+        auto rules=titleRule.globalMatch(sheet);
+        while(rules.hasNext()){
+            auto parts=declaration.globalMatch(rules.next().captured(1));
+            while(parts.hasNext()){
+                const auto part=parts.next();declarations[part.captured(1)]=part.captured(2).trimmed();
+            }
+        }
+    };
+    for(const auto &sheet:sheets)read(sheet);
+    QString rule;
+    for(const auto &key:QStringList{"font-size","font-weight","font-family","font-style"})
+        if(declarations.contains(key))rule+=key+":"+declarations.value(key)+";";
+    const auto next=entry.original+"\nQTabBar {"+rule+"} QTabBar::tab {"+rule+"}";
+    if(bar->styleSheet()!=next){
+        entry.applied=next;bar->setStyleSheet(next);
+    }
+    if(!bar->property("aftermarket-title-tabs").toBool())bar->setProperty("aftermarket-title-tabs",true);
+}
+void DockTitleIcons::restoreTabStyle(QTabBar *bar){
+    const auto entry=tabStyles_.take(bar);
+    if(bar->styleSheet()==entry.applied)bar->setStyleSheet(entry.original);
+    bar->setProperty("aftermarket-title-tabs",QVariant());
+}
 void DockTitleIcons::refreshTabs(){
     if(!window_)return;
     QSet<QDockWidget*> wanted;
     QSet<QTabBar*> bars;
+    QHash<QTabBar*,QDockWidget*> styleDocks;
     QSet<Qt::DockWidgetArea> areas;
     if(titleTabs_&&!(window_->dockOptions()&QMainWindow::VerticalTabs)){
         for(auto *bar:window_->findChildren<QTabBar*>(QString(),Qt::FindDirectChildrenOnly)){
@@ -534,6 +580,7 @@ void DockTitleIcons::refreshTabs(){
             }
             if(!valid||group.size()<2)continue;
             bars.insert(bar);areas.insert(area);
+            styleDocks.insert(bar,tabDock(bar,bar->currentIndex())?tabDock(bar,bar->currentIndex()):group.first());
             for(auto *dock:group)wanted.insert(dock);
         }
     }
@@ -547,13 +594,15 @@ void DockTitleIcons::refreshTabs(){
     }
     for(auto *bar:tabBars_)if(!bars.contains(bar)){
         bar->removeEventFilter(this);
+        restoreTabStyle(bar);
         disconnect(bar,&QObject::destroyed,this,nullptr);
     }
     for(auto *bar:bars)if(!tabBars_.contains(bar)){
         bar->installEventFilter(this);
-        connect(bar,&QObject::destroyed,this,[this,bar]{tabBars_.remove(bar);scheduleRefresh();});
+        connect(bar,&QObject::destroyed,this,[this,bar]{tabBars_.remove(bar);tabStyles_.remove(bar);scheduleRefresh();});
     }
     tabBars_=bars;
+    for(auto *bar:bars)applyTabStyle(bar,styleDocks.value(bar));
     for(auto *dock:wanted){
         restoreTitle(dock);restoreNativeButtons(dock);
         if(tabTitles_.contains(dock))continue;
