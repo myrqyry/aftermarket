@@ -60,7 +60,7 @@ struct Run {
 struct Entry {
     QPointer<QFormLayout> form;
     QList<Run> runs;
-    int columns=1,expectedRows=0;
+    int columns=1,expectedRows=0,widthBucket=-1;
 };
 bool compactField(QLayoutItem *item){
     if(!item)return false;
@@ -104,7 +104,7 @@ Kind kind(QFormLayout *form,int row,int cellWidth,int sharedLabel=0,int spacing=
     if(!compactField(field))return Kind::Wide;
     // A long label belongs on a native wide row instead of stealing
     // editor space from every compact column.
-    if(labelWidth(label)>cellWidth*2/5)return Kind::Wide;
+    if(labelWidth(label)>cellWidth*3/5)return Kind::Wide;
     const int minWidth=field->minimumSize().width()+(label?qMax(sharedLabel,labelWidth(label))+spacing:0);
     return minWidth<=cellWidth?Kind::Compact:Kind::Wide;
 }
@@ -160,22 +160,39 @@ void restore(Entry &entry){
     entry.runs.clear();entry.columns=1;entry.expectedRows=form->rowCount();
     form->invalidate();
 }
-void adapt(Entry &entry,int columns,int cellWidth){
+struct Plan {
+    int columns=1,cellWidth=0,sharedLabel=0,sharedField=0,packed=0;
+};
+Plan measure(QFormLayout *form,int columns,int width){
+    const int spacing=qMax(8,form->horizontalSpacing());
+    Plan plan;plan.columns=columns;
+    // A cell includes label/editor spacing; inter-cell spacing is additional.
+    plan.cellWidth=(width-(columns-1)*spacing)/columns;
+    for(int row=0;row<form->rowCount();++row)
+        if(kind(form,row,plan.cellWidth,0,spacing)==Kind::Compact)
+            plan.sharedLabel=qMax(plan.sharedLabel,labelWidth(form->itemAt(row,Role::LabelRole)));
+    int run=0;Kind previous=Kind::Wide;
+    for(int row=0;row<form->rowCount();++row){
+        auto type=kind(form,row,plan.cellWidth,plan.sharedLabel,spacing);
+        if(type!=previous||type==Kind::Wide){
+            if(run>=2)plan.packed+=run;
+            run=0;
+        }
+        if(type!=Kind::Wide)++run;
+        previous=type;
+        if(type==Kind::Compact&&form->itemAt(row,Role::LabelRole))
+            if(auto *field=form->itemAt(row,Role::FieldRole))
+                plan.sharedField=qMax(plan.sharedField,field->minimumSize().width());
+    }
+    if(run>=2)plan.packed+=run;
+    return plan;
+}
+void adapt(Entry &entry,const Plan &plan){
     auto *form=entry.form.data();
+    const int columns=plan.columns,cellWidth=plan.cellWidth;
     if(!form||columns<2)return;
     const int spacing=qMax(8,form->horizontalSpacing());
-    int sharedLabel=0,sharedField=0;
-    // Independent runs separated by native wide rows share a single
-    // label budget and field floor within this form.
-    for(int row=0;row<form->rowCount();++row)
-        if(kind(form,row,cellWidth,0,spacing)==Kind::Compact)
-            sharedLabel=qMax(sharedLabel,labelWidth(form->itemAt(row,Role::LabelRole)));
-    for(int row=0;row<form->rowCount();++row){
-        if(kind(form,row,cellWidth,sharedLabel,spacing)!=Kind::Compact)continue;
-        if(auto *label=form->itemAt(row,Role::LabelRole);label)
-            if(auto *field=form->itemAt(row,Role::FieldRole))
-                sharedField=qMax(sharedField,field->minimumSize().width());
-    }
+    const int sharedLabel=plan.sharedLabel,sharedField=plan.sharedField;
     int i=0;
     while(i<form->rowCount()){
         const auto type=kind(form,i,cellWidth,sharedLabel,spacing);
@@ -292,9 +309,21 @@ void PropertyColumns::scan(){
         const int cols=qBound(1,width/compactColumnWidth,maxCols);
         auto &entry=state->entries[w];
         if(entry.form!=form){entry=Entry{};entry.form=form;}
-        if(entry.columns==cols&&entry.expectedRows==form->rowCount())continue;
+        // Reconsider eligibility even within the same column-count band.
+        // Use a small conservative width bucket to avoid rebuilding on every
+        // pixel of a drag and never promise space that is not available.
+        const int bucket=width/16;
+        if(entry.widthBucket==bucket&&entry.expectedRows==form->rowCount())continue;
         restore(entry);
-        adapt(entry,cols,compactColumnWidth-qMax(12,form->horizontalSpacing()));
+        entry.widthBucket=bucket;
+        Plan best;
+        for(int count=cols;count>=2;--count){
+            const auto candidate=measure(form,count,bucket*16);
+            // Favor the larger column count on ties, but choose two wide
+            // columns over three narrow ones if that packs more native rows.
+            if(candidate.packed>best.packed)best=candidate;
+        }
+        adapt(entry,best);
     }
 }
 bool PropertyColumns::eventFilter(QObject *obj,QEvent *event){

@@ -13,6 +13,7 @@
 #include <QSpinBox>
 #include <QSlider>
 #include <QCheckBox>
+#include <QComboBox>
 #include <QLineEdit>
 #include <QGroupBox>
 #include <QGridLayout>
@@ -195,6 +196,27 @@ int main(int argc,char **argv){
  columns.setMode(1);settle();REQUIRE(alignedForm->rowCount()==10);
  for(int i=0;i<8;++i)REQUIRE(labels[i]->parentWidget()==aligned);
 
+ // Realistic wide filter: longer labels, large native combo choices,
+ // and wide path rows interspersed with numerical controls.
+ auto *filter=new QWidget;filter->setObjectName("PropertiesContainer");
+ auto *ff=new QFormLayout(filter);
+ auto *engine=new QComboBox;engine->addItem("Nemotron 3.5 ASR (streaming GPU / CPU)");
+ ff->addRow("Speech recognition engine",engine);
+ auto *modelPath=new QLineEdit("model.gguf");ff->addRow("Model",modelPath);
+ auto *device=new QComboBox;device->addItem("Auto (GPU when available, CPU fallback)");
+ auto *caption=new QComboBox;caption->addItem("Text (FreeType 2)");
+ ff->addRow("Compute device",device);ff->addRow("Caption text source",caption);
+ QList<QSpinBox*> timings;
+ for(const auto &name:QStringList{"Energy gate (dBFS)","End-of-phrase silence (ms)","Maximum phrase (ms)","Caption hold (ms)","Caption history (lines)"}){
+  auto *spin=new QSpinBox;spin->setRange(0,100000);timings.append(spin);
+  ff->addRow(name,spin);
+ }
+ view->setWidget(filter);columns.setMode(0);dialog.resize(1100,600);settle();
+ REQUIRE(device->y()==caption->y()&&device->x()<caption->x());
+ REQUIRE(timings[0]->y()==timings[1]->y()||timings[1]->y()==timings[2]->y());
+ REQUIRE(view->horizontalScrollBar()->maximum()==0);
+ REQUIRE(ff->labelForField(modelPath)!=nullptr);
+ columns.setMode(1);settle();REQUIRE(ff->rowCount()==9);
  std::cout<<"PROPERTY_COLUMNS_PASS\n";
 }
 #include "property-columns-test.moc"

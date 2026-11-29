@@ -147,7 +147,7 @@ three when about 560 or 840 logical pixels of usable width are available.
 The 2/3 column preferences are maximums, not forced widths; 1 column
 restores the original form. Sliders, spinboxes, checkboxes, combo boxes and
 recognized native color picker rows are packed in original row-major order
-when their minimum sizes fit. Compact blocks within each form share a
+when their minimum sizes fit the actual available column width. Auto prefers two wider columns over three narrow ones when this packs more controls. Compact blocks within each form share a
 label-width budget and equal editor-column minimums, so controls align
 across columns and separate blocks. Subtle theme-aware horizontal hairlines
 separate visual rows within compact multi-column blocks; native single-column
