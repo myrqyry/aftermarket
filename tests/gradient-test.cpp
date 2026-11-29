@@ -236,7 +236,7 @@ int main(int argc,char **argv) {
     {QPainter p(&tabGlyph);p.fillRect(3,3,8,8,Qt::white);}
     tabHeader.setIconSize(QSize(14,14));
     tabHeader.setTabIcon(0,QIcon(tabGlyph));
-    tabHeader.setStyleSheet("QTabBar::tab { background:#282828; color:#ffffff; padding:4px 12px; }");
+    tabHeader.setStyleSheet("QTabBar::tab { background:#282828; color:#ffffff; padding:4px 12px; border-radius:8px; }");
     tabHeader.resize(240,32);tabHeader.move(280,0);tabHeader.show();wait(40);
     auto nativeTabs=tabHeader.grab().toImage();
     tabHeader.setProperty("aftermarket-title-tabs",true);
@@ -248,6 +248,13 @@ int main(int argc,char **argv) {
     spec["titlebarFill"]=true;REQUIRE(controller.setGradientSettings(spec));wait(50);
     REQUIRE(tabStripe->geometry()==tabHeader.rect());
     const auto tintedTabs=tabHeader.grab().toImage();
+    // Gradient fill cannot square off the native rounded tab corners.
+    for(int i=0;i<tabHeader.count();++i){
+        const auto r=tabHeader.tabRect(i);
+        REQUIRE(tintedTabs.pixelColor(r.topLeft())==nativeTabs.pixelColor(r.topLeft()));
+        REQUIRE(tintedTabs.pixelColor(r.bottomRight())==nativeTabs.pixelColor(r.bottomRight()));
+    }
+
     int tabChanged=0,tabInk=0,tabDamaged=0;
     for(int y=0;y<nativeTabs.height();++y)for(int x=0;x<nativeTabs.width();++x){
         auto before=nativeTabs.pixelColor(x,y),after=tintedTabs.pixelColor(x,y);

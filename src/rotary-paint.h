@@ -1,4 +1,5 @@
 #pragma once
+#include "material-shape.h"
 #include <QPainter>
 #include <QApplication>
 #include <QPainterPath>
@@ -65,6 +66,8 @@ inline QColor materialSurface(const QWidget *widget,QPalette::ColorGroup group){
 // Compact, antialiased directional relief. No effects, extra widgets,
 // offscreen buffers, or timers: paint entirely within the existing dial.
 inline void paintSoftSurface(QPainter &p,const QRectF &face,const QColor &surface,bool pressed,qreal radius=-1){
+    if(!face.isValid())return;
+    if(radius>=0)radius=shapeRadius(face,radius);
     const bool dark=surface.lightnessF()<.5;
     const auto high=materialMix(surface,Qt::white,dark?.18:.48);
     const auto low=materialMix(surface,Qt::black,dark?.38:.19);
@@ -119,6 +122,7 @@ inline void paintSoftSurface(QPainter &p,const QRectF &face,const QColor &surfac
 // Light diffused within a molded face, not a glow outside the widget.
 inline void paintBuriedLight(QPainter &p,const QRectF &face,const QColor &accent,qreal strength,qreal radius){
     if(strength<=0||!face.isValid())return;
+    radius=shapeRadius(face,radius);
     p.save();QPainterPath shape;shape.addRoundedRect(face,radius,radius);p.setClipPath(shape,Qt::IntersectClip);
     QRadialGradient light(face.center(),qMin(face.width(),face.height())*.69);
     auto tint=accent;tint.setAlphaF(qBound(0.,strength,1.)*.34);light.setColorAt(0,tint);

@@ -366,7 +366,7 @@ protected:
             const QColor border=current?selection:(live?activeColor:(focused?hovered:inactive));
             p.setPen(QPen(border,current?1.8:(live?1.65:(focused?1.0:0.75))));
             p.setBrush(current?paletteBlend(base,accent,18):base);
-            p.drawRoundedRect(rect,5,5);
+            p.drawRoundedRect(rect,shapeRadius(rect,shapeMedium),shapeRadius(rect,shapeMedium));
             QFont sourceFont=bodyFont;
             sourceFont.setWeight(current?QFont::Medium:QFont::Normal);
             p.setFont(sourceFont);

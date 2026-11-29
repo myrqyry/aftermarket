@@ -873,7 +873,21 @@ public:
             };
             render(ink,true);render(blank,false);
             titleMask=QImage(physical,QImage::Format_ARGB32_Premultiplied);
-            titleMask.setDevicePixelRatio(dpr);titleMask.fill(Qt::white);
+            titleMask.setDevicePixelRatio(dpr);titleMask.fill(Qt::transparent);
+            // Tint the individual tab silhouettes, not their bounding strip.
+            // Keep the shared radius clamped for unusually small tabs.
+            {
+                QPainter shapePainter(&titleMask);
+                shapePainter.setRenderHint(QPainter::Antialiasing);
+                shapePainter.setPen(Qt::NoPen);shapePainter.setBrush(Qt::white);
+                for(int i=0;i<bar->count();++i){
+                    // Leave a pixel of guard around the native antialiased edge.
+                    const QRectF r=QRectF(bar->tabRect(i)).adjusted(1,1,-1,-1);
+                    if(!r.isValid())continue;
+                    const auto radius=shapeRadius(r);
+                    shapePainter.drawRoundedRect(r,radius,radius);
+                }
+            }
             for(int y=0;y<physical.height();++y)for(int x=0;x<physical.width();++x)
                 if(ink.pixel(x,y)!=blank.pixel(x,y))
                     for(int yy=qMax(0,y-1);yy<=qMin(physical.height()-1,y+1);++yy)

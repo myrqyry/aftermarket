@@ -16,6 +16,9 @@
 int main(int argc,char **argv) {
  QApplication app(argc,argv);
  app.setStyle("Fusion");
+ REQUIRE(augment::shapeRadius(QRectF(0,0,24,18))==8.);
+ REQUIRE(augment::shapeRadius(QRectF(0,0,10,6))==3.);
+ REQUIRE(augment::shapeRadius(QRectF())==0.);
  // Raised faces have a small contact-shadow shoulder, while pressed
  // faces remain inset. Test actual raster output on both palette tones.
  for(const auto surface:{QColor("#242932"),QColor("#eee5da")}){

@@ -75,16 +75,17 @@ protected:
         const QColor base=pal.color(group,QPalette::Button);
         const bool active=isCheckable()&&isChecked();
         const int feedback=qRound(feedbackAmount());
+        const auto face=QRectF(rect()).adjusted(1.2,1.2,-1.2,-1.2);
+        const auto radius=shapeRadius(face);
         if(softTouchMaterialEnabled()){
-            const auto face=QRectF(rect()).adjusted(1.2,1.2,-1.2,-1.2);
             const auto material=materialSurface(this,group);
-            paintSoftSurface(painter,face,material,isDown()||active,5.);
-            if(isEnabled())paintBuriedLight(painter,face,accent,active?1.:feedback/36.,5.);
+            paintSoftSurface(painter,face,material,isDown()||active,radius);
+            if(isEnabled())paintBuriedLight(painter,face,accent,active?1.:feedback/36.,radius);
         }else if(active||feedback>0){
             painter.setPen(QPen(active?accent:pal.color(group,QPalette::Mid),
                                 active?1.0:0.7));
             painter.setBrush(paletteBlend(base,accent,feedback));
-            painter.drawRoundedRect(QRectF(rect()).adjusted(1.2,1.2,-1.2,-1.2),5,5);
+            painter.drawRoundedRect(face,radius,radius);
         }
         const qreal cx=width()/2.0,cy=height()/2.0;
         painter.setBrush(Qt::NoBrush);

@@ -99,13 +99,14 @@ protected:
                                         QPalette::ButtonText);
         const auto border=checked?accent:pal.color(QPalette::Mid);
         const auto face=QRectF(rect()).adjusted(1,1,-1,-1);
+        const auto radius=shapeRadius(face);
         if(softTouchMaterialEnabled()){
-            paintSoftSurface(painter,face,materialSurface(this,isEnabled()?QPalette::Active:QPalette::Disabled),isDown()||checked,5.);
-            if(isEnabled())paintBuriedLight(painter,face,accent,checked?1.:feedbackAmount()/36.,5.);
+            paintSoftSurface(painter,face,materialSurface(this,isEnabled()?QPalette::Active:QPalette::Disabled),isDown()||checked,radius);
+            if(isEnabled())paintBuriedLight(painter,face,accent,checked?1.:feedbackAmount()/36.,radius);
         }else{
             painter.setBrush(paletteBlend(base,accent,qRound(feedbackAmount())));
             painter.setPen(QPen(border,checked?1.0:0.7));
-            painter.drawRoundedRect(face,5,5);
+            painter.drawRoundedRect(face,radius,radius);
         }
         painter.setFont(font());
         painter.setPen(foreground);

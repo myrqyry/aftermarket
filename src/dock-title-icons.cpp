@@ -565,7 +565,7 @@ void DockTitleIcons::applyTabStyle(QTabBar *bar,QDockWidget *dock){
     // Keep native titles intact for Qt's dock layout, accessibility and
     // drag/drop. Limit inactive tabs to the icon plus the reserved menu
     // slot; suppress only the label ink, not the native icon or controls.
-    const auto next=entry.original+"\nQTabBar {"+rule+"} QTabBar::tab {"+rule+"}"
+    const auto next=entry.original+"\nQTabBar {"+rule+"} QTabBar::tab {"+rule+"border-radius: 8px;}"
         "QTabBar::tab:!selected { color: transparent; width: 40px; max-width: 40px; }";
     if(bar->styleSheet()!=next){
         entry.applied=next;bar->setStyleSheet(next);
