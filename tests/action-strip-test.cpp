@@ -13,6 +13,10 @@
 #include <QAction>
 #include <QMimeData>
 #include <QDropEvent>
+#include <QTimer>
+#include <QInputDialog>
+#include <QKeyEvent>
+#include <QMenu>
 #include <iostream>
 #define REQUIRE(c) do{if(!(c)){std::cerr<<"FAILED "<<__LINE__<<" "<<#c<<"\n";return 1;}}while(false)
 int main(int argc,char **argv){
@@ -88,6 +92,28 @@ int main(int argc,char **argv){
  mixerButton=strip.widget()->findChild<QToolButton*>("aftermarket-strip-dock");
  REQUIRE(mixerButton&&mixerButton->text()=="Music Mixer");
  REQUIRE(strip.items().at(3).label.isEmpty());
+ // Exercise the actual context-menu rename path (not just replaceItem).
+ QTimer::singleShot(0,&strip,[&]{
+     auto *menu=qobject_cast<QMenu*>(QApplication::activePopupWidget());
+     if(!menu)return;
+     for(auto *a:menu->actions())if(a->text().startsWith("Rename")){
+         menu->setActiveAction(a);
+         QTimer::singleShot(0,&strip,[&]{
+             if(auto *dialog=qobject_cast<QInputDialog*>(QApplication::activeModalWidget())){
+                 dialog->setTextValue("Renamed via menu");dialog->accept();
+             }
+         });
+         QKeyEvent enter(QEvent::KeyPress,Qt::Key_Return,Qt::NoModifier);
+         QApplication::sendEvent(menu,&enter);return;
+     }
+     menu->close();
+ });
+ QMetaObject::invokeMethod(mixerButton,"customContextMenuRequested",Qt::DirectConnection,Q_ARG(QPoint,QPoint(2,2)));
+ app.processEvents();
+ REQUIRE(strip.items().at(3).label=="Renamed via menu");
+ REQUIRE(strip.widget()->findChild<QToolButton*>("aftermarket-strip-dock")->text()=="Renamed via menu");
+ REQUIRE(strip.replaceItem("dock",{"dock","dock","mixerDock",""}));
+
  REQUIRE(strip.itemText("rec").contains("REC"));
  REQUIRE(strip.itemText("fps").contains("59.9"));
  REQUIRE(queries>0);

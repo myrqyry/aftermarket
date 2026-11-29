@@ -606,8 +606,12 @@ bool ActionStrip::eventFilter(QObject *watched,QEvent *event){
     }else if(event->type()==QEvent::MouseButtonRelease)dragId_.clear();
     return false;
 }
-void ActionStrip::openButtonMenu(const QString &id,QWidget *owner,const QPoint &global){
-    QMenu menu(owner);
+void ActionStrip::openButtonMenu(const QString &id,QWidget *,const QPoint &global){
+    // The shortcut is destroyed by rebuild(). Neither the stack-owned
+    // menu nor modal rename/editor may be parented to that shortcut.
+    QPointer<QWidget> stable=bar_?bar_->window():nullptr;
+    if(!stable)return;
+    QMenu menu(stable);
     auto *left=menu.addAction("Move left");
     auto *right=menu.addAction("Move right");
     auto *rename=menu.addAction("Rename…");
@@ -616,17 +620,28 @@ void ActionStrip::openButtonMenu(const QString &id,QWidget *owner,const QPoint &
     auto *editor=menu.addAction("Configure strip…");
     auto *picked=menu.exec(global);
     if(!picked)return;
-    int index=-1;for(int i=0;i<items_.size();++i)if(items_[i].id==id){index=i;break;}
-    if(index<0)return;
-    if(picked==left)moveItem(id,qMax(0,index-1));
-    else if(picked==right)moveItem(id,index+1);
-    else if(picked==remove)removeItem(id);
-    else if(picked==rename){
+    const QString target=id;
+    int index=-1;for(int i=0;i<items_.size();++i)if(items_[i].id==target){index=i;break;}
+    if(index<0||!stable)return;
+    if(picked==editor){
+        QTimer::singleShot(0,this,[this,stable]{if(stable&&bar_)showEditor(stable,bar_);});
+        return;
+    }
+    if(picked==rename){
         bool ok=false;
-        const auto label=QInputDialog::getText(owner,"Rename action","Label:",
+        const auto label=QInputDialog::getText(stable,"Rename action","Label:",
             QLineEdit::Normal,items_[index].label,&ok);
-        if(ok){auto change=items_[index];change.label=label;replaceItem(id,change);}
-    }else if(picked==editor)showEditor(owner,bar_);
+        if(ok)QTimer::singleShot(0,this,[this,target,label]{
+            for(const auto &item:items_)if(item.id==target){
+                auto change=item;change.label=label;replaceItem(target,change);break;
+            }
+        });
+    }else if(picked==remove){
+        QTimer::singleShot(0,this,[this,target]{removeItem(target);});
+    }else if(picked==left||picked==right){
+        const int destination=picked==left?qMax(0,index-1):index+1;
+        QTimer::singleShot(0,this,[this,target,destination]{moveItem(target,destination);});
+    }
 }
 QString ActionStrip::chooseHotkey(QWidget *parent)const{
     QDialog dialog(parent);dialog.setWindowTitle("Add OBS hotkey");
