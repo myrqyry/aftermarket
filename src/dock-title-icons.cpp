@@ -562,7 +562,11 @@ void DockTitleIcons::applyTabStyle(QTabBar *bar,QDockWidget *dock){
     QString rule;
     for(const auto &key:QStringList{"font-size","font-weight","font-family","font-style"})
         if(declarations.contains(key))rule+=key+":"+declarations.value(key)+";";
-    const auto next=entry.original+"\nQTabBar {"+rule+"} QTabBar::tab {"+rule+"}";
+    // Keep native titles intact for Qt's dock layout, accessibility and
+    // drag/drop. Limit inactive tabs to the icon plus the reserved menu
+    // slot; suppress only the label ink, not the native icon or controls.
+    const auto next=entry.original+"\nQTabBar {"+rule+"} QTabBar::tab {"+rule+"}"
+        "QTabBar::tab:!selected { color: transparent; width: 40px; max-width: 40px; }";
     if(bar->styleSheet()!=next){
         entry.applied=next;bar->setStyleSheet(next);
     }
@@ -590,6 +594,19 @@ void DockTitleIcons::applyTabIcons(QTabBar *bar){
         if(current.cacheKey()!=desired.cacheKey())bar->setTabIcon(i,desired);
     }
     for(auto id:entry.icons.keys())if(!live.contains(id))entry.icons.remove(id);
+}
+void DockTitleIcons::applyTabTooltips(QTabBar *bar){
+    auto &entry=tabStyles_[bar];
+    QSet<quintptr> live;
+    for(int i=0;i<bar->count();++i){
+        auto *dock=tabDock(bar,i);
+        if(!dock)continue;
+        const auto id=quintptr(dock);live.insert(id);
+        if(!entry.originalTooltips.contains(id))entry.originalTooltips.insert(id,bar->tabToolTip(i));
+        const auto name=originalTitle(dock);
+        if(bar->tabToolTip(i)!=name)bar->setTabToolTip(i,name);
+    }
+    for(auto id:entry.originalTooltips.keys())if(!live.contains(id))entry.originalTooltips.remove(id);
 }
 void DockTitleIcons::applyTabOverflow(QTabBar *bar){
     for(int i=0;i<bar->count();++i){
@@ -637,6 +654,7 @@ void DockTitleIcons::restoreTabStyle(QTabBar *bar){
     }
     for(int i=0;i<bar->count();++i){
         const auto id=quintptr(bar->tabData(i).toULongLong());
+        if(entry.originalTooltips.contains(id))bar->setTabToolTip(i,entry.originalTooltips.value(id));
         if(entry.icons.contains(id)){
             const auto icon=entry.icons.value(id);
             if(bar->tabIcon(i).cacheKey()==icon.applied.cacheKey())bar->setTabIcon(i,icon.original);
@@ -700,7 +718,7 @@ void DockTitleIcons::refreshTabs(){
         connect(bar,&QObject::destroyed,this,[this,bar]{tabBars_.remove(bar);tabStyles_.remove(bar);scheduleRefresh();});
     }
     tabBars_=bars;
-    for(auto *bar:bars){applyTabStyle(bar,styleDocks.value(bar));applyTabIcons(bar);applyTabOverflow(bar);}
+    for(auto *bar:bars){applyTabStyle(bar,styleDocks.value(bar));applyTabIcons(bar);applyTabOverflow(bar);applyTabTooltips(bar);}
     for(auto *dock:wanted){
         restoreTitle(dock);restoreNativeButtons(dock);
         if(tabTitles_.contains(dock))continue;

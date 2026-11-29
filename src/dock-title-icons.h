@@ -66,11 +66,13 @@ private:
         QSize originalIconSize;bool iconSizeCaptured=false;
         bool originalHover=false;
         QHash<quintptr,TabIcon> icons;
+        QHash<quintptr,QString> originalTooltips;
     };
     QHash<QTabBar*,TabStyle> tabStyles_;
     void applyTabStyle(QTabBar *bar,QDockWidget *dock);
     void restoreTabStyle(QTabBar *bar);
     void applyTabIcons(QTabBar *bar);
+    void applyTabTooltips(QTabBar *bar);
     void applyTabOverflow(QTabBar *bar);
     void updateTabHover(QTabBar *bar,int index);
     QHash<Qt::DockWidgetArea,QTabWidget::TabPosition> originalTabPositions_;

@@ -50,6 +50,12 @@ static void verify(){
  check("single_title_row",collapsed(a)&&collapsed(b)&&b->widget()->geometry().top()==0);
  check("top_strip",mainWindow->tabPosition(Qt::RightDockWidgetArea)==QTabWidget::North&&t->mapToGlobal(t->rect().bottomLeft()).y()<b->widget()->mapToGlobal(QPoint()).y());
  check("full_native_names",t->tabText(idx(t,a))=="Tab fixture A"&&t->tabText(idx(t,b))=="Tab fixture B");
+ check("inactive_compact",t->tabRect(idx(t,a)).width()<t->tabRect(idx(t,b)).width()&&
+     t->tabToolTip(idx(t,a))=="Tab fixture A"&&a->windowTitle()=="Tab fixture A");
+ const auto widthBefore=t->tabRect(idx(t,a)).width();
+ a->setWindowTitle("A substantially longer fixture title");QTest::qWait(160);
+ check("inactive_rename_width",t->tabRect(idx(t,a)).width()==widthBefore&&t->tabToolTip(idx(t,a))=="A substantially longer fixture title");
+ a->setWindowTitle("Tab fixture A");QTest::qWait(160);
  const bool fill=qEnvironmentVariable("TAB_TITLE_FILL")=="true";
  auto *layer=t->findChild<QWidget*>("aftermarket-title-gradient");
  blog(LOG_INFO,"TABDETAIL font tab=%f dock=%f pixel=%d/%d weight=%d layer=%d",t->font().pointSizeF(),b->font().pointSizeF(),t->font().pixelSize(),b->font().pixelSize(),int(t->font().weight()),bool(layer));
@@ -92,8 +98,11 @@ static void verify(){
  mainWindow->grab().save(qEnvironmentVariable("PRESET_ROOT")+"/title-tabs.png");
  QTest::mouseClick(t,Qt::LeftButton,Qt::NoModifier,t->tabRect(idx(t,a)).center());QTest::qWait(150);
  check("switch_tab",t->currentIndex()==idx(t,a)&&a->widget()->geometry().top()==0);
+ check("active_title_expands",t->tabRect(idx(t,a)).width()>t->tabRect(idx(t,b)).width());
+ t->grab().save(qEnvironmentVariable("PRESET_ROOT")+"/active-tab-switched.png");
  t->moveTab(idx(t,a),1-idx(t,a));QTest::qWait(150);
  check("reorder_native",t->currentIndex()==idx(t,a)&&mainWindow->tabifiedDockWidgets(a).contains(b));
+ check("reordered_active_expanded",t->tabRect(idx(t,a)).width()>t->tabRect(idx(t,b)).width());
  auto *reordered=qobject_cast<QToolButton*>(t->tabButton(idx(t,a),QTabBar::RightSide));
  auto *original=a->findChild<QToolButton*>("aftermarket-dock-more",Qt::FindDirectChildrenOnly);
  check("overflow_follows_dock",reordered&&original&&reordered->menu()==original->menu());
