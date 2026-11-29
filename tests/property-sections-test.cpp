@@ -45,11 +45,16 @@ int main(int argc,char **argv) {
 
     QGroupBox outside("Unrelated");outside.setLayout(new QFormLayout);
     outside.layout()->addWidget(new QSpinBox(&outside));outside.show();app.processEvents();
+    app.setStyleSheet("QToolButton { background: #777; border: 1px solid #777; border-radius: 2px; min-height: 28px; padding: 3px; }");
     augment::PropertySections sections;
     REQUIRE(!group->findChild<QToolButton*>("aftermarket-group-toggle"));
     sections.setEnabled(true);app.processEvents();
     auto *toggle=group->findChild<QToolButton*>("aftermarket-group-toggle");
     REQUIRE(toggle&&toggle->isVisible());
+    REQUIRE(toggle->size()==QSize(20,20));
+    auto im=toggle->grab().toImage();
+    REQUIRE(im.pixelColor(0,0)!=im.pixelColor(10,3));
+    REQUIRE(im.pixelColor(2,2)!=im.pixelColor(10,3));
     REQUIRE(!outside.findChild<QToolButton*>("aftermarket-group-toggle"));
     REQUIRE(!nativeCheckable->findChild<QToolButton*>("aftermarket-group-toggle"));
     toggle->click();app.processEvents();

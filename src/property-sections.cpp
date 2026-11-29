@@ -1,4 +1,5 @@
 #include "property-sections.h"
+#include "rotary-paint.h"
 #include <QApplication>
 #include <QEvent>
 #include <QFormLayout>
@@ -11,6 +12,47 @@
 #include <QVector>
 
 namespace augment {
+namespace {
+class SectionToggle final : public QToolButton {
+public:
+    using QToolButton::QToolButton;
+protected:
+    void paintEvent(QPaintEvent *) override {
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing);
+        const auto group=isEnabled()?QPalette::Active:QPalette::Disabled;
+        const auto pal=palette();
+        const auto surface=materialSurface(this,group);
+        const auto accent=pal.color(group,QPalette::Highlight);
+        const auto face=rotarySquare(QRectF(rect()),20.,1.5);
+        if(softTouchMaterialEnabled()) {
+            paintSoftSurface(p,face,surface,isDown());
+            if(isEnabled()&&(underMouse()||hasFocus()))
+                paintBuriedLight(p,face,accent,.65,face.height()/2.);
+        } else {
+            p.setPen(QPen(pal.color(group,QPalette::Mid),.7));
+            p.setBrush(materialMix(materialBackingColor(this,group,QPalette::Button),accent,
+                                   isEnabled()?(isDown()?.32:underMouse()?.16:.04):0.));
+            p.drawEllipse(face);
+        }
+        if(hasFocus()){
+            p.setBrush(Qt::NoBrush);p.setPen(QPen(accent,1.));
+            p.drawEllipse(face.adjusted(.5,.5,-.5,-.5));
+        }
+        const auto c=face.center();
+        p.setBrush(Qt::NoBrush);
+        p.setPen(QPen(pal.color(group,QPalette::ButtonText),1.5,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
+        QPainterPath arrow;
+        if(arrowType()==Qt::RightArrow){
+            arrow.moveTo(c+QPointF(-2,-3));arrow.lineTo(c+QPointF(1,0));arrow.lineTo(c+QPointF(-2,3));
+        }else{
+            arrow.moveTo(c+QPointF(-3,-1.5));arrow.lineTo(c+QPointF(0,1.5));arrow.lineTo(c+QPointF(3,-1.5));
+        }
+        p.drawPath(arrow);
+    }
+};
+}
+
 struct PropertySections::State {
     struct Entry {
         QPointer<QFormLayout> form;
@@ -78,10 +120,14 @@ void PropertySections::attach(QGroupBox *group) {
     if(!withinPropertiesView)return;
     State::Entry entry;entry.form=form;
 
-    auto *button=new QToolButton(group);
+    auto *button=new SectionToggle(group);
     button->setObjectName("aftermarket-group-toggle");
     button->setAutoRaise(true);
     button->setFocusPolicy(Qt::StrongFocus);
+    // This is a tiny independent circular control, not a standard toolbar
+    // button. Suppress inherited density minimums and content insets.
+    button->setStyleSheet("QToolButton#aftermarket-group-toggle { min-width: 0; min-height: 0; padding: 0; margin: 0; border-radius: 10px; }");
+    button->ensurePolished();
     button->setFixedSize(20,20);
     button->setArrowType(Qt::DownArrow);
     button->setToolTip("Collapse section");

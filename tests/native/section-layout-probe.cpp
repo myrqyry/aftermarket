@@ -76,6 +76,7 @@ static void wide(){
   QTimer::singleShot(200,qApp,[]{
    bool hidden=fields.size()==6;for(auto *w:fields)hidden&=!w->isVisible();
    check("collapse_reflowed_group",hidden);
+   check("circular_toggle_collapsed",toggle&&toggle->size()==QSize(20,20)&&toggle->arrowType()==Qt::RightArrow);
    dlg->resize(480,720);
    if(toggle)toggle->click();
    QTimer::singleShot(500,qApp,[]{
@@ -98,6 +99,7 @@ static void start(){
   if(dlg)for(auto *g:dlg->findChildren<QGroupBox*>())if(g->title()=="Camera Controls")group=g;
   if(group){toggle=group->findChild<QToolButton*>("aftermarket-group-toggle");for(auto *spin:group->findChildren<QSpinBox*>())if(!spin->isHidden())fields.append(spin);}
   check("native_group",group&&toggle&&fields.size()==6);
+  check("circular_toggle_geometry",toggle&&toggle->size()==QSize(20,20)&&toggle->arrowType()==Qt::DownArrow);
   if(!group||!toggle||fields.size()!=6){if(dlg)dlg->close();obs_source_release(source);static_cast<QMainWindow*>(obs_frontend_get_main_window())->close();return;}
   dlg->resize(650,720);
   QTimer::singleShot(500,qApp,[]{
