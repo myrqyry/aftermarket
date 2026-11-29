@@ -72,7 +72,7 @@ static void probe(){
  }
  QTimer::singleShot(1700,qApp,[]{
   auto all=channels();check("channels",all.size()==5);
-  bool layout=!all.isEmpty(),status=layout,position=layout,values=layout,exact=layout,encoder=false;
+  bool layout=!all.isEmpty(),status=layout,position=layout,values=layout,exact=layout,encoder=false,materialFace=true;
   for(auto *w:all){
    auto *center=centerLayout(w->layout());
    auto *db=w->findChild<QLabel*>("volLabel");
@@ -95,6 +95,21 @@ static void probe(){
       dbPos.y()>frame->geometry().bottom()&&panPos.x()>dbPos.x()&&panPos.y()<syncPos.y()&&buttons.size()==2;
    auto *gain=frame->findChild<QSlider*>();
    if(gain&&buttons.size()==2){
+     if(w==all.first()){
+       for(auto *widget:{static_cast<QWidget*>(gain),static_cast<QWidget*>(pan),frame,w,static_cast<QWidget*>(dock.data())}){
+         auto pal=widget->palette();
+         blog(LOG_INFO,"GRIDDETAIL palette %s window=%s button=%s base=%s text=%s buttonText=%s backgroundRole=%d alpha=%d/%d/%d",widget->metaObject()->className(),qPrintable(pal.color(QPalette::Window).name()),qPrintable(pal.color(QPalette::Button).name()),qPrintable(pal.color(QPalette::Base).name()),qPrintable(pal.color(QPalette::Text).name()),qPrintable(pal.color(QPalette::ButtonText).name()),int(widget->backgroundRole()),pal.color(QPalette::Window).alpha(),pal.color(QPalette::Button).alpha(),pal.color(QPalette::Base).alpha());
+       }
+       auto pal=qApp->palette();
+       blog(LOG_INFO,"GRIDDETAIL application window=%s button=%s base=%s text=%s",qPrintable(pal.color(QPalette::Window).name()),qPrintable(pal.color(QPalette::Button).name()),qPrintable(pal.color(QPalette::Base).name()),qPrintable(pal.color(QPalette::Text).name()));
+     }
+     if(!qEnvironmentVariableIsEmpty("ROTARY_MATERIAL_FILE")){
+       const auto im=gain->grab().toImage();
+       const auto sample=im.pixelColor(im.width()/2,im.height()/2);
+       const auto surface=frame->palette().color(QPalette::Window);
+       blog(LOG_INFO,"GRIDDETAIL material face=%s panel=%s",qPrintable(sample.name()),qPrintable(surface.name()));
+       materialFace&=qAbs(sample.lightnessF()-surface.lightnessF())<.24;
+     }
      const auto middle=gain->mapTo(w,gain->rect().center());
      const int radius=(qMin(68,qMin(gain->width(),gain->height()))-6)/2;
      auto top=[w](QWidget *control,int inset=0){return control->mapTo(w,QPoint(0,inset)).y();};
@@ -145,6 +160,7 @@ static void probe(){
     }
    }
   }
+  if(!qEnvironmentVariableIsEmpty("ROTARY_MATERIAL_FILE"))check("rotary_face_matches_panel",materialFace);
   check("db_below_gain",layout);check("side_controls_aligned",position);check("native_state_styled_header",status);
   check("native_db_values",values);check("exact_sync_popup",exact);check("relative_encoder_beyond_2s",encoder);
   dock->grab().save(QString::fromUtf8(qgetenv("PRESET_ROOT"))+"/rotary-grid.png");

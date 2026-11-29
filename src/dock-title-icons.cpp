@@ -809,6 +809,7 @@ void DockTitleIcons::place(QDockWidget *dock,QWidget *icon){
         if(more){
             if(auto *original=more->findChild<QMenu*>("aftermarket-dock-menu",Qt::FindDirectChildrenOnly))
                 more->setMenu(original);
+            if(auto *button=dynamic_cast<DockHeaderButton*>(more))button->setDockHoverReveal(true);
             more->hide();
         }
         restoreTitle(dock);
@@ -897,6 +898,7 @@ void DockTitleIcons::place(QDockWidget *dock,QWidget *icon){
     auto *original=more->findChild<QMenu*>("aftermarket-dock-menu",Qt::FindDirectChildrenOnly);
     auto *desired=(!specialized&&mixerMore&&mixerMore->menu())?mixerMore->menu():original;
     if(desired&&more->menu()!=desired)more->setMenu(desired);
+    if(auto *button=dynamic_cast<DockHeaderButton*>(more))button->setDockHoverReveal(true);
     const int x=text.right()-more->width()+1;
     if(!specialized&&x>=text.left()+actual+metrics.horizontalAdvance(renderedTitle)+3){
         more->move(x,qMax(0,(titleHeight-more->height())/2));

@@ -65,16 +65,16 @@ protected:
         p.setOpacity(isEnabled()?1.:.48);
         // Only the inner value scale remains. No second decorative ring.
         auto dialPalette=pal;
-        dialPalette.setColor(group,QPalette::Mid,rotaryMutedAccent(pal.color(group,QPalette::Window),accent));
+        dialPalette.setColor(group,QPalette::Mid,rotaryMutedAccent(softTouchMaterialEnabled()?materialBackingColor(this,group,QPalette::Window):pal.color(group,QPalette::Window),accent));
         const QBrush brush(rotaryThemeGradient(outer.center(),pal,group));
         if(endless_){
             const double angle=90.-((value()%360+360)%360);
-            paintRotaryFace(p,ring,face,dialPalette,group,brush,90,-360,angle+68,-68,angle,.8,true,false,isSliderDown());
+            paintRotaryFace(p,ring,face,dialPalette,group,brush,90,-360,angle+68,-68,angle,.8,true,false,isSliderDown(),this);
         }else{
             const double span=double(maximum())-minimum();
             const double fraction=span>0?qBound(0.,(sliderPosition()-double(minimum()))/span,1.):.5;
             const double angle=225.-270.*(invertedAppearance()?1.-fraction:fraction);
-            paintRotaryFace(p,ring,face,dialPalette,group,brush,225,-270,90,angle-90,angle,.8,true,true,isSliderDown());
+            paintRotaryFace(p,ring,face,dialPalette,group,brush,225,-270,90,angle-90,angle,.8,true,true,isSliderDown(),this);
             p.setPen(QPen(pal.color(group,QPalette::ButtonText),1.,Qt::SolidLine,Qt::RoundCap));
             p.drawLine(QPointF(outer.center().x(),outer.top()-.4),QPointF(outer.center().x(),outer.top()+1.8));
         }

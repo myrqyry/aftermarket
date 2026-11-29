@@ -726,7 +726,7 @@ public:
             // be almost identical to the dock background (e.g. Solarized Dark).
             // Tint the inactive zones with the actual native foreground colors;
             // keep enough headroom between idle and active brightness.
-            const QColor surface=pal.color(group,QPalette::Window);
+            const QColor surface=softTouchMaterialEnabled()?materialBackingColor(s,group,QPalette::Window):pal.color(group,QPalette::Window);
             auto dim=[&](QColor c){
                 return rotaryMutedAccent(surface,c);
             };
@@ -754,7 +754,7 @@ public:
         const auto face=r.adjusted(integrated?16:8,integrated?16:8,integrated?-16:-8,integrated?-16:-8);
         p.setRenderHint(QPainter::SmoothPixmapTransform);
         const auto brush=spec.enabled&&spec.sliders&&isSpatialGradient(spec.pattern)?spatialGradientBrush(colors,spec.pattern,phase,arc.adjusted(-2,-2,2,2),spec.scale):QBrush(g);
-        paintRotaryFace(p,arc,face,pal,group,brush,225,-270,225,-270*f,225-270*f,1.0,false,true,s->isSliderDown());
+        paintRotaryFace(p,arc,face,pal,group,brush,225,-270,225,-270*f,225-270*f,1.0,false,true,s->isSliderDown(),s);
         if(s->hasFocus()) {
             p.setBrush(Qt::NoBrush);p.setPen(QPen(pal.color(group,QPalette::Highlight),1,Qt::DotLine));
             p.drawEllipse(r.adjusted(-2,-2,2,2));

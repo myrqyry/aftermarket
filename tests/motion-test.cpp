@@ -36,6 +36,16 @@ int main(int argc,char **argv) {
         REQUIRE(raised!=pressed);
     }
  }
+ QWidget panel;QWidget transparent(&panel);
+ auto panelPalette=panel.palette();
+ panelPalette.setColor(QPalette::Window,QColor("#faf4ed"));panelPalette.setColor(QPalette::Button,QColor("#f2e9e1"));
+ panel.setPalette(panelPalette);
+ auto clearPalette=panelPalette;clearPalette.setColor(QPalette::Window,Qt::transparent);clearPalette.setColor(QPalette::Button,Qt::transparent);
+ transparent.setPalette(clearPalette);
+ REQUIRE(augment::materialSurface(&transparent,QPalette::Active)==augment::materialSurface(&panel,QPalette::Active));
+ clearPalette.setColor(QPalette::Window,Qt::black);clearPalette.setColor(QPalette::Button,Qt::black);
+ transparent.setPalette(clearPalette);
+ REQUIRE(augment::materialSurface(&transparent,QPalette::Active)==QColor(Qt::black));
  augment::MotionTrack track;
  track.reset(0);
  track.retarget(1, 0, 200);
@@ -79,6 +89,29 @@ int main(int argc,char **argv) {
  header.setChecked(false);app.setStyleSheet(QString());app.processEvents();
  REQUIRE(header.grab().toImage()==standard);
 
+ // The generic dock overflow can be rebound to a mixer-owned popup.
+ QWidget overflowHost;overflowHost.resize(400,200);
+ augment::DockHeaderButton overflow(augment::DockHeaderGlyph::More,&overflowHost);
+ overflow.move(320,150);overflow.setFocusPolicy(Qt::NoFocus);
+ QMenu original,replacement;
+ original.addAction("Original");replacement.addAction("Mixer options");
+ overflow.setMenu(&original);overflow.setDockHoverReveal(true);
+ overflowHost.show();overflow.show();app.processEvents();overflow.clearFocus();
+ overflow.setAttribute(Qt::WA_UnderMouse,false);
+ const auto hidden=overflow.grab().toImage();
+ overflow.setHeaderHovered(true);REQUIRE(overflow.grab().toImage()!=hidden);
+ overflow.setHeaderHovered(false);REQUIRE(overflow.grab().toImage()==hidden);
+ overflow.setMenu(&replacement);overflow.setDockHoverReveal(true);
+ // Isolate signal rebinding from platform-dependent popup focus. Actual
+ // popup visibility and pointer behavior are checked by the OBS probe.
+ QMetaObject::invokeMethod(&replacement,"aboutToShow",Qt::DirectConnection);
+ REQUIRE(overflow.grab().toImage()!=hidden);
+ QMetaObject::invokeMethod(&replacement,"aboutToHide",Qt::DirectConnection);
+ REQUIRE(overflow.grab().toImage()==hidden);
+ QMetaObject::invokeMethod(&original,"aboutToShow",Qt::DirectConnection);
+ REQUIRE(overflow.grab().toImage()==hidden);
+ QMetaObject::invokeMethod(&original,"aboutToHide",Qt::DirectConnection);
+ overflow.hide();
  QTemporaryDir temp;
  auto path=temp.filePath("rules.json");
  QFile f(path);REQUIRE(f.open(QIODevice::WriteOnly));

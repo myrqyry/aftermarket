@@ -10,6 +10,7 @@
 #include <QPaintEvent>
 #include <QFocusEvent>
 #include <QMenu>
+#include <QPointer>
 
 namespace augment {
 enum class DockHeaderGlyph { Previous, Next, Flip, Knobs, More, Settings };
@@ -31,11 +32,16 @@ public:
     // The button stays in the native layout and tab chain. Only its
     // presentation is concealed; other More buttons are unaffected.
     void setDockHoverReveal(bool enabled){
-        if(hoverReveal_==enabled)return;
+        auto *current=enabled?menu():nullptr;
+        if(hoverReveal_==enabled&&observedMenu_==current)return;
         hoverReveal_=enabled;
-        if(enabled&&menu()){
-            connect(menu(),&QMenu::aboutToShow,this,[this]{menuOpen_=true;update();});
-            connect(menu(),&QMenu::aboutToHide,this,[this]{menuOpen_=false;update();});
+        disconnect(menuShown_);disconnect(menuHidden_);disconnect(menuDestroyed_);
+        observedMenu_=current;
+        menuOpen_=current&&current->isVisible();
+        if(current){
+            menuShown_=connect(current,&QMenu::aboutToShow,this,[this]{menuOpen_=true;update();});
+            menuHidden_=connect(current,&QMenu::aboutToHide,this,[this]{menuOpen_=false;update();});
+            menuDestroyed_=connect(current,&QObject::destroyed,this,[this]{menuOpen_=false;update();});
         }
         update();
     }
@@ -71,7 +77,7 @@ protected:
         const int feedback=qRound(feedbackAmount());
         if(softTouchMaterialEnabled()){
             const auto face=QRectF(rect()).adjusted(1.2,1.2,-1.2,-1.2);
-            const auto material=materialMix(pal.color(group,QPalette::Window),base,.25);
+            const auto material=materialSurface(this,group);
             paintSoftSurface(painter,face,material,isDown()||active,5.);
             if(isEnabled())paintBuriedLight(painter,face,accent,active?1.:feedback/36.,5.);
         }else if(active||feedback>0){
@@ -139,6 +145,8 @@ protected:
     }
 private:
     DockHeaderGlyph glyph_;
+    QPointer<QMenu> observedMenu_;
+    QMetaObject::Connection menuShown_,menuHidden_,menuDestroyed_;
     bool hoverReveal_=false,headerHovered_=false,menuOpen_=false,keyboardFocus_=false;
 };
 }

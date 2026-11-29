@@ -100,7 +100,7 @@ protected:
         const auto border=checked?accent:pal.color(QPalette::Mid);
         const auto face=QRectF(rect()).adjusted(1,1,-1,-1);
         if(softTouchMaterialEnabled()){
-            paintSoftSurface(painter,face,materialMix(pal.color(QPalette::Window),base,.25),isDown()||checked,5.);
+            paintSoftSurface(painter,face,materialSurface(this,isEnabled()?QPalette::Active:QPalette::Disabled),isDown()||checked,5.);
             if(isEnabled())paintBuriedLight(painter,face,accent,checked?1.:feedbackAmount()/36.,5.);
         }else{
             painter.setBrush(paletteBlend(base,accent,qRound(feedbackAmount())));

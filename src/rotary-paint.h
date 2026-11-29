@@ -3,6 +3,7 @@
 #include <QApplication>
 #include <QPainterPath>
 #include <QPalette>
+#include <QWidget>
 #include <QVector>
 #include <cmath>
 
@@ -46,6 +47,20 @@ inline bool softTouchMaterialEnabled(){
 inline QColor materialMix(const QColor &a,const QColor &b,qreal amount){
     return QColor::fromRgbF(a.redF()*(1-amount)+b.redF()*amount,
         a.greenF()*(1-amount)+b.greenF()*amount,a.blueF()*(1-amount)+b.blueF()*amount);
+}
+// QSS gives transparent native sliders and docks transparent palette
+// background roles. Resolve an actual opaque backing surface instead of
+// treating transparent black as a pigment. Keep the original ink/accent.
+inline QColor materialBackingColor(const QWidget *widget,QPalette::ColorGroup group,QPalette::ColorRole role){
+    for(auto *w=widget;w;w=w->parentWidget()){
+        const auto color=w->palette().color(group,role);
+        if(color.isValid()&&color.alpha()==255)return color;
+    }
+    return QApplication::palette().color(group,role);
+}
+inline QColor materialSurface(const QWidget *widget,QPalette::ColorGroup group){
+    return materialMix(materialBackingColor(widget,group,QPalette::Window),
+                       materialBackingColor(widget,group,QPalette::Button),.25);
 }
 // Compact, antialiased directional relief. No effects, extra widgets,
 // offscreen buffers, or timers: paint entirely within the existing dial.
@@ -119,10 +134,10 @@ inline void paintRotaryFace(QPainter &p,const QRectF &ring,const QRectF &face,
                             const QPalette &palette,QPalette::ColorGroup group,
                             const QBrush &accent,double start,double sweep,
                             double activeStart,double activeSweep,double pointer,
-                            double scale=1.0,bool compact=false,bool showPointer=true,bool pressed=false){
+                            double scale=1.0,bool compact=false,bool showPointer=true,bool pressed=false,const QWidget *owner=nullptr){
     const bool material=softTouchMaterialEnabled();
     if(material&&face.isValid())
-        paintSoftSurface(p,face,materialMix(palette.color(group,QPalette::Window),
+        paintSoftSurface(p,face,owner?materialSurface(owner,group):materialMix(palette.color(group,QPalette::Window),
             palette.color(group,QPalette::Button),.25),pressed);
     p.setBrush(Qt::NoBrush);
     p.setPen(QPen(palette.color(group,QPalette::Mid),qMax(1.,3.*scale),Qt::SolidLine,Qt::RoundCap));
