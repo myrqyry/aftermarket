@@ -9,6 +9,54 @@
 #include <cmath>
 
 namespace augment {
+// Fit palette-derived pigments to their actual surface. A common pole
+// keeps interpolated gradient stops on the same side of the background.
+inline double materialLuminance(const QColor &c){
+    auto linear=[](double v){return v<=.04045?v/12.92:std::pow((v+.055)/1.055,2.4);};
+    return .2126*linear(c.redF())+.7152*linear(c.greenF())+.0722*linear(c.blueF());
+}
+inline double materialContrast(const QColor &a,const QColor &b){
+    const auto x=materialLuminance(a),y=materialLuminance(b);
+    return (qMax(x,y)+.05)/(qMin(x,y)+.05);
+}
+inline QColor materialInk(const QColor &seed,const QColor &surface,double minimum,bool commonPolarity=false){
+    const auto bg=materialLuminance(surface);
+    const QColor pole=(1.05/(bg+.05)>(bg+.05)/.05)?Qt::white:Qt::black;
+    auto passes=[&](const QColor &c){
+        const auto l=materialLuminance(c);
+        return (qMax(l,bg)+.05)/(qMin(l,bg)+.05)>=minimum &&
+            (!commonPolarity||(l>bg)==(pole==QColor(Qt::white)));
+    };
+    auto opaque=seed.toRgb();opaque.setAlpha(255);
+    if(passes(opaque))return opaque;
+    // A small fixed search, only for failing colors. Quantize before testing
+    // because the native widget backing store is normally 8-bit.
+    auto mix=[&](double t){return QColor(
+        qRound(opaque.red()*(1-t)+pole.red()*t),
+        qRound(opaque.green()*(1-t)+pole.green()*t),
+        qRound(opaque.blue()*(1-t)+pole.blue()*t));};
+    double lo=0,hi=1;
+    for(int i=0;i<9;++i){
+        const double t=(lo+hi)/2;
+        if(passes(mix(t)))hi=t;else lo=t;
+    }
+    return mix(hi);
+}
+// Keep the idle track visible but quieter than the active value arc.
+inline QColor materialTrackInk(const QColor &seed,const QColor &surface){
+    const auto ink=materialInk(seed,surface,1.65,true);
+    if(materialContrast(ink,surface)<=1.8)return ink;
+    auto mix=[&](double t){return QColor(
+        qRound(surface.red()*(1-t)+ink.red()*t),
+        qRound(surface.green()*(1-t)+ink.green()*t),
+        qRound(surface.blue()*(1-t)+ink.blue()*t));};
+    double lo=0,hi=1;
+    for(int i=0;i<9;++i){
+        const double t=(lo+hi)/2;
+        if(materialContrast(mix(t),surface)>=1.65)hi=t;else lo=t;
+    }
+    return mix(hi);
+}
 inline QVector<QColor> rotaryThemeColors(const QPalette &palette,QPalette::ColorGroup group=QPalette::Active){
     const auto accent=palette.color(group,QPalette::Highlight);
     return {accent,accent.lighter(155),palette.color(group,QPalette::Link),accent};
@@ -17,9 +65,10 @@ inline QColor rotaryMutedAccent(const QColor &surface,const QColor &accent){
     return QColor::fromRgbF(surface.redF()*.58+accent.redF()*.42,
         surface.greenF()*.58+accent.greenF()*.42,surface.blueF()*.58+accent.blueF()*.42);
 }
-inline QConicalGradient rotaryThemeGradient(const QPointF &center,const QPalette &palette,QPalette::ColorGroup group){
+inline QConicalGradient rotaryThemeGradient(const QPointF &center,const QPalette &palette,QPalette::ColorGroup group,const QColor &surface={}){
     QConicalGradient gradient(center,225);
-    const auto colors=rotaryThemeColors(palette,group);
+    auto colors=rotaryThemeColors(palette,group);
+    if(surface.isValid())for(auto &color:colors)color=materialInk(color,surface,3.2,true);
     for(int i=0;i<colors.size();++i)gradient.setColorAt(double(i)/(colors.size()-1),colors.at(i));
     return gradient;
 }
@@ -149,13 +198,15 @@ inline void paintRotaryFace(QPainter &p,const QRectF &ring,const QRectF &face,
                             double activeStart,double activeSweep,double pointer,
                             double scale=1.0,bool compact=false,bool showPointer=true,bool pressed=false,const QWidget *owner=nullptr){
     const bool material=softTouchMaterialEnabled();
-    if(material&&face.isValid())
-        paintSoftSurface(p,face,owner?materialSurface(owner,group):materialMix(palette.color(group,QPalette::Window),
-            palette.color(group,QPalette::Button),.25),pressed);
+    const auto backing=material&&owner?materialBackingColor(owner,group,QPalette::Window):palette.color(group,QPalette::Window);
+    const auto surface=material?(owner?materialSurface(owner,group):materialMix(backing,palette.color(group,QPalette::Button),.25)):QColor{};
+    if(material&&face.isValid())paintSoftSurface(p,face,surface,pressed);
+    const auto track=material?materialTrackInk(palette.color(group,QPalette::Mid),backing):palette.color(group,QPalette::Mid);
     p.setBrush(Qt::NoBrush);
-    p.setPen(QPen(palette.color(group,QPalette::Mid),qMax(1.,3.*scale),Qt::SolidLine,Qt::RoundCap));
+    p.setPen(QPen(track,qMax(1.,3.*scale),Qt::SolidLine,Qt::RoundCap));
     p.drawArc(ring,qRound(start*16),qRound(sweep*16));
-    p.setPen(QPen(accent,qMax(1.5,3.5*scale),Qt::SolidLine,Qt::RoundCap));
+    const auto valueBrush=material&&accent.style()==Qt::SolidPattern?QBrush(materialInk(accent.color(),backing,3.2,true)):accent;
+    p.setPen(QPen(valueBrush,qMax(1.5,3.5*scale),Qt::SolidLine,Qt::RoundCap));
     if(std::abs(activeSweep)>.01)p.drawArc(ring,qRound(activeStart*16),qRound(activeSweep*16));
     if(!face.isValid())return;
     if(!material) {
@@ -166,7 +217,8 @@ inline void paintRotaryFace(QPainter &p,const QRectF &ring,const QRectF &face,
     constexpr double pi=3.141592653589793;
     const auto rad=pointer*pi/180.;
     const QPointF direction(std::cos(rad),-std::sin(rad));
-    p.setPen(QPen(palette.color(group,QPalette::ButtonText),qMax(1.15,2.*scale),Qt::SolidLine,Qt::RoundCap));
+    const auto pointerInk=material?materialInk(palette.color(group,QPalette::ButtonText),surface,3.2):palette.color(group,QPalette::ButtonText);
+    p.setPen(QPen(pointerInk,qMax(1.15,2.*scale),Qt::SolidLine,Qt::RoundCap));
     p.drawLine(face.center()+direction*(face.width()*(compact?.05:.13)),face.center()+direction*(face.width()*(compact?.41:.37)));
 }
 }

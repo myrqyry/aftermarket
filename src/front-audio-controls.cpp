@@ -99,7 +99,7 @@ protected:
         // Only the inner value scale remains. No second decorative ring.
         auto dialPalette=pal;
         dialPalette.setColor(group,QPalette::Mid,rotaryMutedAccent(softTouchMaterialEnabled()?materialBackingColor(this,group,QPalette::Window):pal.color(group,QPalette::Window),accent));
-        const QBrush brush(rotaryThemeGradient(outer.center(),pal,group));
+        const QBrush brush(rotaryThemeGradient(outer.center(),pal,group,softTouchMaterialEnabled()?materialBackingColor(this,group,QPalette::Window):QColor{}));
         if(endless_){
             const double angle=90.-((value()%360+360)%360);
             paintRotaryFace(p,ring,face,dialPalette,group,brush,90,-360,angle+68,-68,angle,.8,true,false,isSliderDown(),this);

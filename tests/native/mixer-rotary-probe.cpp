@@ -26,6 +26,11 @@ static QPointer<QDockWidget> dock;
 static QPointer<QBoxLayout> box;
 static QList<obs_source_t*> sources;
 static obs_scene_t *scene=nullptr;
+static double luminance(QColor c){
+ auto linear=[](double v){return v<=.04045?v/12.92:std::pow((v+.055)/1.055,2.4);};
+ return .2126*linear(c.redF())+.7152*linear(c.greenF())+.0722*linear(c.blueF());
+}
+static double contrast(QColor a,QColor b){auto x=luminance(a),y=luminance(b);return (qMax(x,y)+.05)/(qMin(x,y)+.05);}
 static void check(const char *name,bool ok){blog(ok?LOG_INFO:LOG_ERROR,"GRIDCHECK %s=%d",name,ok);}
 static const char *name(void*){return "Grid probe audio";}
 static void *create(obs_data_t*,obs_source_t *s){return s;}
@@ -72,7 +77,7 @@ static void probe(){
  }
  QTimer::singleShot(1700,qApp,[]{
   auto all=channels();check("channels",all.size()==5);
-  bool layout=!all.isEmpty(),status=layout,position=layout,values=layout,exact=layout,encoder=false,materialFace=true;
+  bool layout=!all.isEmpty(),status=layout,position=layout,values=layout,exact=layout,encoder=false,materialFace=true,dbReadable=true;
   for(auto *w:all){
    auto *center=centerLayout(w->layout());
    auto *db=w->findChild<QLabel*>("volLabel");
@@ -109,6 +114,13 @@ static void probe(){
        const auto surface=frame->palette().color(QPalette::Window);
        blog(LOG_INFO,"GRIDDETAIL material face=%s panel=%s",qPrintable(sample.name()),qPrintable(surface.name()));
        materialFace&=qAbs(sample.lightnessF()-surface.lightnessF())<.24;
+       const auto readout=db->palette().color(QPalette::WindowText);
+       const auto channelImage=w->grab().toImage();
+       const auto labelOrigin=db->mapTo(w,QPoint(0,0));
+       const auto bg=channelImage.pixelColor(labelOrigin.x()+2,labelOrigin.y()+db->height()/2);
+       const auto ratio=contrast(readout,bg);
+       blog(LOG_INFO,"GRIDDETAIL dB ink=%s background=%s ratio=%.2f",qPrintable(readout.name()),qPrintable(bg.name()),ratio);
+       dbReadable&=ratio>=4.5;
      }
      const auto middle=gain->mapTo(w,gain->rect().center());
      const int radius=(qMin(68,qMin(gain->width(),gain->height()))-6)/2;
@@ -160,7 +172,7 @@ static void probe(){
     }
    }
   }
-  if(!qEnvironmentVariableIsEmpty("ROTARY_MATERIAL_FILE"))check("rotary_face_matches_panel",materialFace);
+  if(!qEnvironmentVariableIsEmpty("ROTARY_MATERIAL_FILE")){check("rotary_face_matches_panel",materialFace);check("material_db_readable",dbReadable);}
   check("db_below_gain",layout);check("side_controls_aligned",position);check("native_state_styled_header",status);
   check("native_db_values",values);check("exact_sync_popup",exact);check("relative_encoder_beyond_2s",encoder);
   dock->grab().save(QString::fromUtf8(qgetenv("PRESET_ROOT"))+"/rotary-grid.png");

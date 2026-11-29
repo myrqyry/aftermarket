@@ -1,5 +1,26 @@
 # Active work
 
+## 2026-11-29 Material rotary scale contrast
+
+Theme-derived gain, pan and encoder value arcs fit their real window
+backing at a nominal 3.2:1; neutral tracks fit a quieter 1.65–1.8:1
+range and pointers fit the material face at 3.2:1. Common polarity
+prevents theme gradient stops from alternating across the backing.
+Explicit custom gradient colors and outer integrated signal-meter
+zones retain their authored behavior. Non-material rendering unchanged.
+RED raster fixtures reproduced invisible colliding palette roles and
+identical active/idle scales; GREEN checks painted pointer, active,
+idle and active/idle contrast. 49/49 CTests and native module build
+passed. Native OBS 32.2.0 Neumorphic Macchiato Rosewater and Latte Blue
+probes passed 14 checks each, including new dB contrast against
+sampled channel background (9.92 and 6.57 respectively). Captures
+inspected: /tmp/am-mixer-rotary.iPpXYi and /tmp/am-mixer-rotary.DaLHJf.
+No installation/push. Remaining: integrated meter zone separation,
+arbitrary custom gradients, focus/glyph contrast, full paint profiling,
+and selected source-row contrast. No exhaustive per-pixel guarantee
+for gradient interpolation or antialiasing.
+
+
 ## 2026-11-29 Fork-informed native material relief
 
 Adapted RikkaHub's bounded inset-edge technique and OpenCode's opposing

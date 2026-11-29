@@ -26,6 +26,6 @@ echo "OBS_EXIT=$rc"
 grep -E "GRIDCHECK|GRIDDETAIL" "$root/obs.log" || true
 [[ "$rc" == 0 ]]
 expected=11
-[[ -z "${ROTARY_MATERIAL_FILE:-}" ]] || expected=13
+[[ -z "${ROTARY_MATERIAL_FILE:-}" ]] || expected=14
 [[ $(grep -c 'GRIDCHECK .*=[1]$' "$root/obs.log") == "$expected" ]]
 ! grep -q 'GRIDCHECK .*=[0]$' "$root/obs.log"

@@ -59,6 +59,45 @@ int main(int argc,char **argv) {
         }
     }
  }
+ // On a theme with colliding roles, the real painted pointer and
+ // inactive scale still need to separate from their material surface.
+ auto contrast=[](QColor a,QColor b){
+    auto luminance=[](QColor c){
+        auto linear=[](double v){return v<=.04045?v/12.92:std::pow((v+.055)/1.055,2.4);};
+        return .2126*linear(c.redF())+.7152*linear(c.greenF())+.0722*linear(c.blueF());
+    };
+    auto x=luminance(a),y=luminance(b);
+    return (qMax(x,y)+.05)/(qMin(x,y)+.05);
+ };
+ app.setStyleSheet("/* colorway-soft-touch-v1: material */");
+ for(const auto surface:{QColor("#242932"),QColor("#eee5da")}){
+    QPalette collision;
+    for(auto role:{QPalette::Window,QPalette::Button,QPalette::ButtonText,QPalette::Mid,QPalette::Highlight,QPalette::Link})
+        collision.setColor(role,surface);
+    QImage image(80,80,QImage::Format_ARGB32_Premultiplied);
+    image.fill(surface);
+    {QPainter p(&image);p.setRenderHint(QPainter::Antialiasing);
+     augment::paintRotaryFace(p,QRectF(10,10,60,60),QRectF(22,22,36,36),collision,QPalette::Active,
+        QBrush(surface),180,-270,180,-90,0,1.,false,true);}
+    REQUIRE(contrast(image.pixelColor(49,39),surface)>=3.);
+    REQUIRE(contrast(image.pixelColor(69,39),surface)>=1.5);
+    REQUIRE(contrast(image.pixelColor(39,10),surface)>=3.);
+ }
+ // Strong, identical native Mid/Highlight roles must not erase
+ // the boundary between the unfilled scale and the current value.
+ for(const auto surface:{QColor("#242932"),QColor("#eee5da")}){
+    const auto ink=surface.lightnessF()<.5?QColor(Qt::white):QColor(Qt::black);
+    QPalette palette;
+    palette.setColor(QPalette::Window,surface);palette.setColor(QPalette::Button,surface);
+    palette.setColor(QPalette::Mid,ink);palette.setColor(QPalette::Highlight,ink);
+    QImage image(80,80,QImage::Format_ARGB32_Premultiplied);image.fill(surface);
+    {QPainter p(&image);p.setRenderHint(QPainter::Antialiasing);
+     augment::paintRotaryFace(p,QRectF(10,10,60,60),QRectF(22,22,36,36),palette,QPalette::Active,
+        QBrush(ink),180,-270,180,-90,0,1.,false,false);}
+    REQUIRE(contrast(image.pixelColor(69,39),surface)>=1.5);
+    REQUIRE(contrast(image.pixelColor(39,10),image.pixelColor(69,39))>=1.75);
+ }
+ app.setStyleSheet(QString());
  QWidget panel;QWidget transparent(&panel);
  auto panelPalette=panel.palette();
  panelPalette.setColor(QPalette::Window,QColor("#faf4ed"));panelPalette.setColor(QPalette::Button,QColor("#f2e9e1"));

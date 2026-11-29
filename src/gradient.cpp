@@ -705,6 +705,9 @@ public:
         const double span=double(s->maximum())-s->minimum();
         const auto fraction=span>0?qBound(0.,(s->sliderPosition()-double(s->minimum()))/span,1.):0.;
         const auto f=s->invertedAppearance()?1.-fraction:fraction;
+        const bool material=softTouchMaterialEnabled();
+        const auto backing=material?materialBackingColor(s,group,QPalette::Window):pal.color(group,QPalette::Window);
+        if(material&&spec.colors.isEmpty())for(auto &c:colors)c=materialInk(c,backing,3.2,true);
         paintedPosition=s->sliderPosition();paintedMin=s->minimum();paintedMax=s->maximum();paintedInverted=s->invertedAppearance();
         p.setOpacity(s->isEnabled()?1.:.48);
         if(integrated) {
@@ -750,7 +753,7 @@ public:
         QConicalGradient g(center,225+patternOffset(spec.pattern,phase)*360);
         if(spec.enabled&&spec.sliders) {
             setScaledRingStops(g,colors,spec.pattern,phase,spec.scale);
-        } else {auto c=pal.color(group,QPalette::Highlight);g.setColorAt(0,c);g.setColorAt(1,c);}
+        } else {auto c=pal.color(group,QPalette::Highlight);if(material)c=materialInk(c,backing,3.2,true);g.setColorAt(0,c);g.setColorAt(1,c);}
         const auto face=r.adjusted(integrated?16:8,integrated?16:8,integrated?-16:-8,integrated?-16:-8);
         p.setRenderHint(QPainter::SmoothPixmapTransform);
         const auto brush=spec.enabled&&spec.sliders&&isSpatialGradient(spec.pattern)?spatialGradientBrush(colors,spec.pattern,phase,arc.adjusted(-2,-2,2,2),spec.scale):QBrush(g);
