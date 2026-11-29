@@ -1,5 +1,22 @@
 # Active work
 
+## 2026-11-29 Mixer orientation title restoration
+
+Native OBS reuses VolumeName while rebuilding the orientation layout
+and destroying the owned adjustment strip. Old row cleanup previously
+ran only on changed source UUID, so a reused title could keep the
+34px fixed height and aftermarket-two-line-title after switching.
+Restore the old row before replacing it when controls disappear;
+explicitly gate column layout on the native horizontal host.
+RED real OBS Macchiato Rosewater probe showed all three reused titles
+still fixed 34px and two-line after the native action. GREEN restored
+18px actual height and native 0..QWIDGETSIZE_MAX bounds, and restored
+two-line mode on the return switch. All 49 CTests, full module build,
+and 21 native column checks passed. Evidence /tmp/am-orientation-red.log,
+ /tmp/am-orientation-final-native.log and /tmp/am-orientation-suite.log.
+No theme changes. Do not restart the running user OBS session.
+
+
 ## 2026-11-29 Material rotary scale contrast
 
 Theme-derived gain, pan and encoder value arcs fit their real window

@@ -838,8 +838,11 @@ struct FrontAudioControls::State {
         r.columnMode=false;r.root.clear();r.header.clear();r.frame.clear();r.db.clear();r.status.clear();
     }
     bool syncColumn(Row &r){
-        if(!r.volume||!r.controls||!useKnobs){
-            restoreColumn(r);return false;
+        if(!r.volume||!r.controls||!useKnobs||
+           (r.volume->parentWidget()&&r.volume->parentWidget()->objectName()=="hVolumeWidgets")){
+            restoreColumn(r);
+            syncTitleRows(r,false);
+            return false;
         }
         auto *root=qobject_cast<QBoxLayout*>(r.volume->layout());
         auto *frame=r.volume->findChild<QWidget*>("volMeterFrame",Qt::FindDirectChildrenOnly);
@@ -1620,7 +1623,11 @@ void FrontAudioControls::refresh(){
             existing=&r;
             break;
         }
-        if(existing&&existing->id!=src.id){
+        // OBS reuses the VolumeName widget when it rebuilds the native
+        // orientation layout, but can destroy our adjustment strip.
+        // Restore the surviving title's original bounds and properties
+        // before overwriting the old Row and losing its baseline.
+        if(existing&&(existing->id!=src.id||!existing->controls)){
             if(existing->nameHandle)existing->nameHandle->removeEventFilter(this);
             state->remove(*existing);
             existing->controls.clear();

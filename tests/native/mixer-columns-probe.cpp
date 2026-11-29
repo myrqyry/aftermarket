@@ -270,6 +270,46 @@ static void probe(){
   check("narrow_controls_contained_aligned",contained&&maxY-minY<=3);
   dock->grab().save(QString::fromUtf8(qgetenv("PRESET_ROOT"))+"/rotary-three-narrow.png");
 
+  for(auto *w:all)for(auto *title:w->findChildren<QAbstractButton*>(QString(),Qt::FindDirectChildrenOnly))if(title->inherits("VolumeName"))
+    blog(LOG_INFO,"GRIDDETAIL pre-switch volume=%p title=%p %s min=%d max=%d",static_cast<void*>(w),static_cast<void*>(title),qPrintable(title->text()),title->minimumHeight(),title->maximumHeight());
+  // Exercise the actual orientation action with the same live channels.
+  dock->resize(420,580);
+  auto *action=dock->findChild<QAction*>("actionMixerToolbarToggleLayout");
+  if(action)action->trigger();
+ });
+ QTimer::singleShot(8200,qApp,[]{
+  auto *host=dock->findChild<QWidget*>("hVolumeWidgets");
+  bool single=host&&host->isVisible();
+  int count=0;
+  if(host)for(auto *w:host->findChildren<QWidget*>(QString(),Qt::FindDirectChildrenOnly)){
+    if(!volume(w)||!w->isVisible())continue;
+    for(auto *title:w->findChildren<QAbstractButton*>(QString(),Qt::FindDirectChildrenOnly)){
+      if(!title->inherits("VolumeName"))continue;
+      auto *label=title->findChild<QLabel*>(QString(),Qt::FindDirectChildrenOnly);
+      ++count;
+      auto *frame=w->findChild<QWidget*>("volMeterFrame");
+      auto *gain=frame?frame->findChild<QSlider*>():nullptr;
+      blog(LOG_INFO,"GRIDDETAIL post-switch volume=%p title=%p gain=%d rotary=%d column=%d",static_cast<void*>(w),static_cast<void*>(title),gain?int(gain->orientation()):0,bool(w->findChild<QBoxLayout*>("aftermarket-rotary-center")),bool(w->findChild<QBoxLayout*>("aftermarket-column-side-controls")));
+      const int line=label?label->fontMetrics().lineSpacing():title->fontMetrics().lineSpacing();
+      blog(LOG_INFO,"GRIDDETAIL switched title=%s h=%d min=%d max=%d line=%d two=%d label=%d",qPrintable(title->text()),title->height(),title->minimumHeight(),title->maximumHeight(),line,title->property("aftermarket-two-line-title").toBool(),label?label->height():-1);
+      single&=!title->property("aftermarket-two-line-title").toBool()&&title->height()<2*line+4;
+    }
+  }
+  check("switch_to_rows_single_title",single&&count==3);
+  dock->grab().save(QString::fromUtf8(qgetenv("PRESET_ROOT"))+"/switched-rows.png");
+  auto *action=dock->findChild<QAction*>("actionMixerToolbarToggleLayout");
+  if(action)action->trigger();
+ });
+ QTimer::singleShot(9900,qApp,[]{
+  bool two=box&&box->parentWidget()->isVisible();
+  int count=0;
+  for(auto *w:channels())if(w->isVisible())for(auto *title:w->findChildren<QAbstractButton*>(QString(),Qt::FindDirectChildrenOnly)){
+    if(!title->inherits("VolumeName"))continue;
+    ++count;
+    two&=title->property("aftermarket-two-line-title").toBool();
+  }
+  check("switch_back_to_columns_two_titles",two&&count==3);
+  dock->grab().save(QString::fromUtf8(qgetenv("PRESET_ROOT"))+"/switched-back-columns.png");
   for(auto *s:sources){obs_source_remove(s);obs_source_release(s);}sources.clear();
   obs_scene_release(scene);scene=nullptr;mainWindow->close();
  });

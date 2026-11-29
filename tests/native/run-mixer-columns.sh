@@ -24,5 +24,5 @@ set -e
 echo "OBS_EXIT=$rc"
 grep -E "GRIDCHECK|GRIDDETAIL" "$root/obs.log" || true
 [[ "$rc" == 0 ]]
-[[ $(grep -c 'GRIDCHECK .*=[1]$' "$root/obs.log") == 19 ]]
+[[ $(grep -c 'GRIDCHECK .*=[1]$' "$root/obs.log") == 21 ]]
 ! grep -q 'GRIDCHECK .*=[0]$' "$root/obs.log"
