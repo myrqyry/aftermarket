@@ -45,26 +45,46 @@ public:
     }
     void setKind(DockTitleIcons::Kind kind){
         if(kind_==kind)return;
-        kind_=kind;
+        kind_=kind;cachedIcon_=QIcon();
         update();
     }
     void setPluginGlyph(const PluginThemeIcons::Glyph &glyph){
         if(pluginGlyph_==glyph)return;
         pluginGlyph_=glyph;
-        pluginValid_=glyph.valid();
+        pluginValid_=glyph.valid();cachedIcon_=QIcon();
         update();
+    }
+    QIcon tabIcon(const QPalette &pal,qreal dpr){
+        if(!cachedIcon_.isNull()&&cachedPalette_==pal&&cachedDpr_==dpr)return cachedIcon_;
+        cachedPalette_=pal;cachedDpr_=dpr;
+        QIcon icon;
+        QList<qreal> ratios{1.,2.};
+        if(!ratios.contains(dpr))ratios.append(dpr);
+        for(const auto ratio:ratios){
+            for(auto mode:{QIcon::Normal,QIcon::Active,QIcon::Selected,QIcon::Disabled}){
+                const auto ink=pal.color(mode==QIcon::Disabled?QPalette::Disabled:QPalette::Active,QPalette::WindowText);
+                QPixmap pix(QSize(qRound(14*ratio),qRound(14*ratio)));
+                pix.setDevicePixelRatio(ratio);pix.fill(Qt::transparent);
+                {QPainter p(&pix);paintGlyph(p,ink,QSize(14,14),ratio);}
+                icon.addPixmap(pix,mode);
+            }
+        }
+        cachedIcon_=icon;return icon;
     }
 protected:
     void paintEvent(QPaintEvent *) override {
         QPainter p(this);
-        p.setRenderHint(QPainter::Antialiasing);
         const auto group=isEnabled()?QPalette::Active:QPalette::Disabled;
-        const QColor stroke=palette().color(group,QPalette::WindowText);
+        paintGlyph(p,palette().color(group,QPalette::WindowText),size(),devicePixelRatioF());
+    }
+private:
+    void paintGlyph(QPainter &p,const QColor &stroke,QSize extent,qreal dpr) const {
+        p.setRenderHint(QPainter::Antialiasing);
         if(pluginValid_){
-            const auto pix=pluginGlyph_.tinted(stroke,size(),devicePixelRatioF());
+            const auto pix=pluginGlyph_.tinted(stroke,extent,dpr);
             if(!pix.isNull()){p.drawPixmap(QPoint(0,0),pix);return;}
         }
-        p.scale(width()/20.0,height()/20.0);
+        p.scale(extent.width()/20.0,extent.height()/20.0);
         p.setBrush(Qt::NoBrush);
         p.setPen(QPen(stroke,1.8,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
         auto line=[&](qreal x1,qreal y1,qreal x2,qreal y2){
@@ -126,6 +146,9 @@ private:
     DockTitleIcons::Kind kind_;
     PluginThemeIcons::Glyph pluginGlyph_;
     bool pluginValid_=false;
+    QIcon cachedIcon_;
+    QPalette cachedPalette_;
+    qreal cachedDpr_=0;
 };
 }
 DockTitleIcons::Kind DockTitleIcons::classify(const QString &objectName,const QString &title,const QString &contentClass){
@@ -545,8 +568,39 @@ void DockTitleIcons::applyTabStyle(QTabBar *bar,QDockWidget *dock){
     }
     if(!bar->property("aftermarket-title-tabs").toBool())bar->setProperty("aftermarket-title-tabs",true);
 }
+void DockTitleIcons::applyTabIcons(QTabBar *bar){
+    auto &entry=tabStyles_[bar];
+    if(!entry.iconSizeCaptured){
+        entry.originalIconSize=bar->iconSize();entry.iconSizeCaptured=true;
+    }
+    if(bar->iconSize()!=QSize(14,14))bar->setIconSize(QSize(14,14));
+    QSet<quintptr> live;
+    for(int i=0;i<bar->count();++i){
+        auto *dock=tabDock(bar,i);
+        if(!dock)continue;
+        const auto id=quintptr(dock);live.insert(id);
+        auto &state=entry.icons[id];
+        const auto current=bar->tabIcon(i);
+        if(current.cacheKey()!=state.applied.cacheKey())state.original=current;
+        auto *glyph=static_cast<TitleGlyph*>(icons_.value(dock).data());
+        if(!glyph)continue;
+        // Native icons supplied by a plugin take precedence over our fallback.
+        const auto desired=state.original.isNull()?glyph->tabIcon(bar->palette(),bar->devicePixelRatioF()):state.original;
+        state.applied=desired;
+        if(current.cacheKey()!=desired.cacheKey())bar->setTabIcon(i,desired);
+    }
+    for(auto id:entry.icons.keys())if(!live.contains(id))entry.icons.remove(id);
+}
 void DockTitleIcons::restoreTabStyle(QTabBar *bar){
     const auto entry=tabStyles_.take(bar);
+    for(int i=0;i<bar->count();++i){
+        const auto id=quintptr(bar->tabData(i).toULongLong());
+        if(entry.icons.contains(id)){
+            const auto icon=entry.icons.value(id);
+            if(bar->tabIcon(i).cacheKey()==icon.applied.cacheKey())bar->setTabIcon(i,icon.original);
+        }
+    }
+    if(entry.iconSizeCaptured&&bar->iconSize()==QSize(14,14))bar->setIconSize(entry.originalIconSize);
     if(bar->styleSheet()==entry.applied)bar->setStyleSheet(entry.original);
     bar->setProperty("aftermarket-title-tabs",QVariant());
 }
@@ -602,7 +656,7 @@ void DockTitleIcons::refreshTabs(){
         connect(bar,&QObject::destroyed,this,[this,bar]{tabBars_.remove(bar);tabStyles_.remove(bar);scheduleRefresh();});
     }
     tabBars_=bars;
-    for(auto *bar:bars)applyTabStyle(bar,styleDocks.value(bar));
+    for(auto *bar:bars){applyTabStyle(bar,styleDocks.value(bar));applyTabIcons(bar);}
     for(auto *dock:wanted){
         restoreTitle(dock);restoreNativeButtons(dock);
         if(tabTitles_.contains(dock))continue;
@@ -629,6 +683,11 @@ void DockTitleIcons::setHeaderHovered(QDockWidget *dock,bool hovered){
 }
 bool DockTitleIcons::eventFilter(QObject *watched,QEvent *event){
     if(auto *bar=qobject_cast<QTabBar*>(watched);bar&&tabBars_.contains(bar)){
+        switch(event->type()){
+        case QEvent::PaletteChange:case QEvent::StyleChange:case QEvent::ScreenChangeInternal:
+        case QEvent::FontChange:case QEvent::LayoutRequest:scheduleRefresh();break;
+        default:break;
+        }
         if(event->type()==QEvent::ContextMenu){
             auto *context=static_cast<QContextMenuEvent*>(event);
             const int index=context->reason()==QContextMenuEvent::Keyboard?bar->currentIndex():bar->tabAt(context->pos());

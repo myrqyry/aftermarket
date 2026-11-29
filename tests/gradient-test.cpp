@@ -4,6 +4,7 @@
 #include <QSlider>
 #include <QDockWidget>
 #include <QTabBar>
+#include <QPainter>
 #include <QMainWindow>
 #include <QLabel>
 #include <QProgressBar>
@@ -231,6 +232,10 @@ int main(int argc,char **argv) {
     REQUIRE(!dock->findChild<QWidget*>("aftermarket-title-gradient"));
     // A title-tab strip shares the same gradient controller and clock.
     QTabBar tabHeader(&main);tabHeader.addTab("Sources");tabHeader.addTab("Scenes");
+    QPixmap tabGlyph(14,14);tabGlyph.fill(Qt::transparent);
+    {QPainter p(&tabGlyph);p.fillRect(3,3,8,8,Qt::white);}
+    tabHeader.setIconSize(QSize(14,14));
+    tabHeader.setTabIcon(0,QIcon(tabGlyph));
     tabHeader.setStyleSheet("QTabBar::tab { background:#282828; color:#ffffff; padding:4px 12px; }");
     tabHeader.resize(240,32);tabHeader.move(280,0);tabHeader.show();wait(40);
     auto nativeTabs=tabHeader.grab().toImage();

@@ -30,6 +30,7 @@ static void verifyBuiltins(){
  QTabBar *tabs=nullptr;
  for(auto *t:mainWindow->findChildren<QTabBar*>(QString(),Qt::FindDirectChildrenOnly))
     if(t->isVisible()&&idx(t,scenes)>=0&&idx(t,sources)>=0){tabs=t;break;}
+ check("builtin_glyphs",tabs&&!tabs->tabIcon(idx(tabs,scenes)).isNull()&&!tabs->tabIcon(idx(tabs,sources)).isNull()&&tabs->tabIcon(idx(tabs,scenes)).pixmap(14,14).toImage()!=tabs->tabIcon(idx(tabs,sources)).pixmap(14,14).toImage());
  check("builtin_title_tabs",tabs&&collapsed(scenes)&&collapsed(sources)&&sources->widget()->geometry().top()==0);
  if(tabs){
     const auto pos=tabs->tabRect(idx(tabs,sources)).center();
@@ -51,6 +52,7 @@ static void verify(){
  const bool fill=qEnvironmentVariable("TAB_TITLE_FILL")=="true";
  auto *layer=t->findChild<QWidget*>("aftermarket-title-gradient");
  blog(LOG_INFO,"TABDETAIL font tab=%f dock=%f pixel=%d/%d weight=%d layer=%d",t->font().pointSizeF(),b->font().pointSizeF(),t->font().pixelSize(),b->font().pixelSize(),int(t->font().weight()),bool(layer));
+ check("native_tab_glyphs",!t->tabIcon(idx(t,a)).isNull()&&!t->tabIcon(idx(t,b)).isNull()&&t->iconSize()==QSize(14,14));
  check("matching_title_font",t->font().pixelSize()==b->font().pixelSize()&&qAbs(t->font().pointSizeF()-b->font().pointSizeF())<.1&&t->font().bold());
  check("gradient_title_layer",layer&&layer->isVisible()&&layer->testAttribute(Qt::WA_TransparentForMouseEvents)&&(fill?layer->geometry()==t->rect():layer->height()==2));
  bool animated=false;

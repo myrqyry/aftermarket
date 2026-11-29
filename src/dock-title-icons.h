@@ -5,6 +5,8 @@
 #include <QTabWidget>
 #include <QSet>
 #include <QFont>
+#include <QIcon>
+#include <QSize>
 #include <memory>
 #include <functional>
 #include <QPointer>
@@ -58,10 +60,16 @@ private:
     bool titleTabs_=true;
     QHash<QDockWidget*,QPointer<QWidget>> tabTitles_;
     QSet<QTabBar*> tabBars_;
-    struct TabStyle {QString original,applied;QStringList themeSheets;QFont font;};
+    struct TabIcon {QIcon original,applied;};
+    struct TabStyle {
+        QString original,applied;QStringList themeSheets;QFont font;
+        QSize originalIconSize;bool iconSizeCaptured=false;
+        QHash<quintptr,TabIcon> icons;
+    };
     QHash<QTabBar*,TabStyle> tabStyles_;
     void applyTabStyle(QTabBar *bar,QDockWidget *dock);
     void restoreTabStyle(QTabBar *bar);
+    void applyTabIcons(QTabBar *bar);
     QHash<Qt::DockWidgetArea,QTabWidget::TabPosition> originalTabPositions_;
     QPointer<QMainWindow> window_;
     QPointer<Panels> panels_;

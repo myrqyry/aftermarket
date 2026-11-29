@@ -491,6 +491,22 @@ int main(int argc,char **argv){
     auto *bar=window.findChild<QTabBar*>();
     REQUIRE(bar&&bar->count()==2&&bar->isVisible()&&bar->isMovable());
     REQUIRE(bar->property("aftermarket-title-tabs").toBool());
+    REQUIRE(!bar->tabIcon(0).isNull()&&!bar->tabIcon(1).isNull());
+    REQUIRE(bar->iconSize()==QSize(14,14));
+    const auto sceneIcon=bar->tabIcon(0).pixmap(QSize(14,14)).toImage();
+    const auto sourceIcon=bar->tabIcon(1).pixmap(QSize(14,14)).toImage();
+    REQUIRE(sceneIcon!=sourceIcon);
+    const auto key=bar->tabIcon(0).cacheKey();
+    titles.refresh();settle();
+    REQUIRE(bar->tabIcon(0).cacheKey()==key);
+    auto colors=bar->palette();colors.setColor(QPalette::WindowText,QColor("#b24c26"));
+    bar->setPalette(colors);settle();
+    REQUIRE(bar->tabIcon(0).pixmap(QSize(14,14)).toImage()!=sceneIcon);
+    bar->moveTab(0,1);settle();
+    REQUIRE(bar->tabText(1)=="Scenes");
+    REQUIRE(!bar->tabIcon(1).isNull());
+    bar->moveTab(1,0);settle();
+
     REQUIRE(bar->font().pixelSize()==b->font().pixelSize());
     REQUIRE(bar->font().bold());
     window.setStyleSheet("QDockWidget { font-size: 19px; } QDockWidget::title { font-size: 19px; font-weight: bold; } QTabBar { font-size: 10px; }");
@@ -513,6 +529,7 @@ int main(int argc,char **argv){
     toggle->trigger();menu->hide();settle();
     REQUIRE(!a->titleBarWidget()&&!b->titleBarWidget());
     REQUIRE(!bar->property("aftermarket-title-tabs").toBool()&&bar->font().pixelSize()==nativeBarFont.pixelSize());
+    REQUIRE(bar->tabIcon(0).isNull()&&bar->tabIcon(1).isNull());
     REQUIRE(window.tabPosition(Qt::LeftDockWidgetArea)==original);
     REQUIRE(!QSettings(tmp.filePath("tabs.ini"),QSettings::IniFormat).value("title/tabsInTitlebar").toBool());
     auto *nativeMenu=titles.moreButton(a)->menu();
