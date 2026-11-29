@@ -55,6 +55,19 @@ static void run(){
  auto *header=dock->findChild<QToolButton*>("aftermarket-mixer-more",Qt::FindDirectChildrenOnly);
  auto *generic=dock->findChild<QToolButton*>("aftermarket-dock-more",Qt::FindDirectChildrenOnly);
  check("native_action_identity",layout&&advanced&&layout->defaultAction()&&advanced->defaultAction()&&layout->defaultAction()->objectName()=="actionMixerToolbarToggleLayout"&&advanced->defaultAction()->objectName()=="actionMixerToolbarAdvAudio");
+ bool themed=layout&&advanced&&native;
+ if(themed){
+   for(auto *proxy:{layout,advanced}){
+     QToolButton *original=nullptr;
+     for(auto *bar:native->findChildren<QToolBar*>())
+       for(auto *b:bar->findChildren<QToolButton*>(QString(),Qt::FindDirectChildrenOnly))
+         if(b->defaultAction()&&b->defaultAction()==proxy->defaultAction())original=b;
+     const auto expected=original?original->property("class"):QVariant();
+     themed&=original&&expected.isValid()&&proxy->property("class")==expected;
+     blog(LOG_INFO,"FOOTDETAIL theme class %s proxy=%s native=%s",qPrintable(proxy->objectName()),qPrintable(proxy->property("class").toString()),qPrintable(expected.toString()));
+   }
+ }
+ check("native_theme_classes",themed);
  auto *active=header&&header->isVisible()?header:generic;
  check("header_options",active&&active->isVisible()&&header&&active->menu()==header->menu()&&fallback&&fallback->isHidden());
  if(active&&active->menu()){

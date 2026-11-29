@@ -23,5 +23,5 @@ set -e
 echo "OBS_EXIT=$rc"
 grep -E "FOOTCHECK|FOOTDETAIL" "$root/obs.log" || true
 [[ "$rc" == 0 ]]
-[[ $(grep -c 'FOOTCHECK .*=[1]$' "$root/obs.log") == 9 ]]
+[[ $(grep -c 'FOOTCHECK .*=[1]$' "$root/obs.log") == 10 ]]
 ! grep -q 'FOOTCHECK .*=[0]$' "$root/obs.log"

@@ -77,8 +77,10 @@ int main(int argc,char **argv){
  auto *footer=new QToolBar(&native);layout->addWidget(footer);
  auto *hidden=new QPushButton("0 hidden",footer);footer->addWidget(hidden);
  auto *orientation=new QToolButton(footer);orientation->setToolTip("Swap mixer layout");
+ orientation->setProperty("class","icon-layout-horizontal");
  footer->addWidget(orientation);
  auto *advanced=new QToolButton(footer);advanced->setText("Advanced Audio Properties");
+ advanced->setProperty("class","icon-cogs");
  footer->addWidget(advanced);
  auto *options=new QPushButton("Options",footer);footer->addWidget(options);
  auto *nativeOptions=new QMenu(&native);
@@ -145,6 +147,10 @@ int main(int argc,char **argv){
  auto *advancedProxy=compactFooter.findChild<QToolButton*>("aftermarket-mixer-advanced");
  auto *fallback=compactFooter.findChild<QToolButton*>("aftermarket-mixer-footer-more");
  REQUIRE(layoutProxy&&advancedProxy&&fallback&&fallback->isHidden()&&footer->isHidden());
+ REQUIRE(layoutProxy->property("class")==orientation->property("class"));
+ REQUIRE(advancedProxy->property("class")==advanced->property("class"));
+ orientation->setProperty("class","icon-layout-vertical");app.processEvents();
+ REQUIRE(layoutProxy->property("class")==orientation->property("class"));
  layoutProxy->click();advancedProxy->click();
  REQUIRE(orientationClicks==2&&advancedClicks==2);
  more->hide();app.processEvents();

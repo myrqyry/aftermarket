@@ -1,6 +1,9 @@
 #include "front-audio-controls.h"
 #include "rotary-paint.h"
 #include <QApplication>
+#include <QAction>
+#include <QDynamicPropertyChangeEvent>
+#include <QStyle>
 #include <QDockWidget>
 #include <QWidget>
 #include <QBoxLayout>
@@ -43,6 +46,36 @@
 
 namespace augment {
 namespace {
+// OBS copies action theme classes to its native toolbar widgets. A relocated
+// button must preserve that contract instead of relying on a snapshot QIcon.
+class MixerFooterProxy final : public QToolButton {
+public:
+    MixerFooterProxy(QToolButton *original,QWidget *parent):QToolButton(parent),source_(original){}
+    void bindThemeClass(){
+        if(!source_)return;
+        source_->installEventFilter(this);
+        action_=source_->defaultAction();
+        if(action_)action_->installEventFilter(this);
+        const auto own=source_->property("class");
+        setThemeClass(own.isValid()?own:action_?action_->property("class"):QVariant());
+    }
+protected:
+    bool eventFilter(QObject *object,QEvent *event) override {
+        if((object==source_||object==action_)&&event->type()==QEvent::DynamicPropertyChange&&
+           static_cast<QDynamicPropertyChangeEvent*>(event)->propertyName()=="class"){
+            setThemeClass(object->property("class"));
+        }
+        return QToolButton::eventFilter(object,event);
+    }
+private:
+    void setThemeClass(const QVariant &value){
+        if(property("class")==value)return;
+        setProperty("class",value);
+        style()->unpolish(this);style()->polish(this);update();
+    }
+    QPointer<QToolButton> source_;
+    QPointer<QAction> action_;
+};
 constexpr int maxOffsetMs=999999;
 // Reuse the gain dial's palette and drag direction with a single compact scale.
 constexpr int compactDialSize=32;
@@ -1345,7 +1378,7 @@ bool FrontAudioControls::setFooterHost(QWidget *host){
        !state->nativeOptions||!state->layoutButton||!state->advancedButton||state->compactFooter)
         return false;
     auto makeProxy=[&](QToolButton *original,const char *name,int index){
-        auto *button=new QToolButton(host);
+        auto *button=new MixerFooterProxy(original,host);
         button->setObjectName(name);
         button->setAutoRaise(true);
         button->setToolButtonStyle(Qt::ToolButtonIconOnly);
@@ -1359,6 +1392,7 @@ bool FrontAudioControls::setFooterHost(QWidget *host){
         button->setToolButtonStyle(Qt::ToolButtonIconOnly);
         button->setToolTip(original->toolTip());
         button->setAccessibleName(original->toolTip());
+        button->bindThemeClass();
         row->insertWidget(index,button);
         return button;
     };
