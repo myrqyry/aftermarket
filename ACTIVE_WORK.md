@@ -1,5 +1,31 @@
 # Active work
 
+## 2026-11-29 Fork-informed native material relief
+
+Adapted RikkaHub's bounded inset-edge technique and OpenCode's opposing
+contact-shadow approach in the shared rotary-paint.h painter. Raised
+faces use paired offset vector shoulders with a four-step falloff;
+pressed faces have no exterior relief, and clipped inner edge bands
+reverse the light direction while leaving the center palette color
+unchanged. Short-side depth bounds apply to circular and wide controls.
+Normalized gradient coordinates preserve the light direction on wide
+buttons. No new widgets, blur buffers, timers, or graphics-thread work.
+The renderer is an approximation of blurred shadows, not a convolution.
+
+RED raster fixture reproduced center discoloration; GREEN checks exact
+center, opposite edge lighting and outside transparency on light/dark
+circular and wide shapes. Existing 1x/2x DPR and dock header state tests
+pass. Full module build and 49/49 CTests passed. Isolated OBS 32.2.0
+mixer-rotary probes with latest Neumorphic Macchiato Rosewater and Latte
+Blue passed 13 checks each (material marker, palette-matched faces,
+geometry, gain/encoder behavior). Captures inspected in
+/tmp/am-mixer-rotary.L2zvUE and /tmp/am-mixer-rotary.EiJEu6.
+No production installation or push. Remaining: glyph and arc contrast
+on real custom surfaces, light-theme dB text readability, native
+pressed/hover header raster checks, profile paint costs under load.
+Colorway's selected light Sources row still needs a separate pass.
+
+
 ## 2026-11-29 AudioBus surface-aware color correction
 
 The custom routing canvas now resolves actual button backing colors and

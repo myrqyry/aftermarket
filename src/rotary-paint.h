@@ -63,58 +63,67 @@ inline QColor materialSurface(const QWidget *widget,QPalette::ColorGroup group){
     return materialMix(materialBackingColor(widget,group,QPalette::Window),
                        materialBackingColor(widget,group,QPalette::Button),.25);
 }
-// Compact, antialiased directional relief. No effects, extra widgets,
-// offscreen buffers, or timers: paint entirely within the existing dial.
+// Directional material relief. Opposing offset contact lobes belong outside
+// a raised face; a recessed face receives only a narrow clipped inner rim.
+// Fixed-size vector layers approximate the falloff without allocating blur
+// buffers, effects, or scheduling extra frames.
 inline void paintSoftSurface(QPainter &p,const QRectF &face,const QColor &surface,bool pressed,qreal radius=-1){
     if(!face.isValid())return;
     if(radius>=0)radius=shapeRadius(face,radius);
     const bool dark=surface.lightnessF()<.5;
-    const auto high=materialMix(surface,Qt::white,dark?.18:.48);
-    const auto low=materialMix(surface,Qt::black,dark?.38:.19);
+    const auto high=materialMix(surface,Qt::white,dark?.22:.52);
+    const auto low=materialMix(surface,Qt::black,dark?.42:.24);
     const qreal diameter=qMin(face.width(),face.height());
-    const qreal edge=qBound(.6,diameter*.065,1.7);
-    QLinearGradient rim(face.topLeft(),face.bottomRight());
-    rim.setColorAt(0,pressed?low:high);
-    rim.setColorAt(.48,surface);
-    rim.setColorAt(1,pressed?high:low);
+    const auto shape=[&](const QRectF &r,qreal delta){
+        QPainterPath path;
+        if(!r.isValid())return path;
+        if(radius<0)path.addEllipse(r);
+        else {const auto corner=shapeRadius(r,qMax(0.,radius+delta));path.addRoundedRect(r,corner,corner);}
+        return path;
+    };
+    const auto outline=shape(face,0);
     p.save();p.setPen(Qt::NoPen);
-    // A bounded contact shoulder gives raised rubber a soft edge against
-    // its panel. Three nested vector fills approximate a short falloff;
-    // no blur buffer, effect object, cache or extra animation is needed.
-    // A depressed control loses its outer relief completely.
     if(!pressed){
-        const qreal spread=qBound(.65,diameter*.065,1.7);
-        for(int i=3;i>=1;--i){
-            const qreal extension=spread*i/3.;
-            const auto shoulder=face.adjusted(-extension,-extension,extension,extension);
-            auto upper=high,lower=low;
-            upper.setAlphaF((4-i)*.065);
-            lower.setAlphaF((4-i)*.10);
-            QLinearGradient contact(shoulder.topLeft(),shoulder.bottomRight());
-            contact.setColorAt(0,upper);contact.setColorAt(1,lower);
-            p.setBrush(contact);
-            if(radius<0)p.drawEllipse(shoulder);
-            else p.drawRoundedRect(shoulder,radius+extension,radius+extension);
+        // Pair two displaced shoulders along the shared upper-left light
+        // axis. Outer layers are faint, inner layers have stronger contact.
+        const qreal spread=qMin(diameter*.08,1.8);
+        for(int i=4;i>=1;--i){
+            const qreal extent=spread*i/4.;
+            const qreal offset=spread*.36;
+            for(int direction:{-1,1}){
+                const auto delta=QPointF(direction*offset,direction*offset);
+                const auto rect=face.translated(delta).adjusted(-extent,-extent,extent,extent);
+                auto tint=direction<0?high:low;
+                tint.setAlphaF((5-i)*(direction<0?(dark?.032:.06):.055));
+                p.fillPath(shape(rect,extent),tint);
+            }
         }
     }
-    p.setBrush(rim);
-    if(radius<0)p.drawEllipse(face);else p.drawRoundedRect(face,radius,radius);
-    const auto inner=face.adjusted(edge,edge,-edge,-edge);
-    if(inner.isValid()){
-        QPainterPath clip;
-        if(radius<0)clip.addEllipse(inner);
-        else clip.addRoundedRect(inner,qMax(0.,radius-edge),qMax(0.,radius-edge));
-        p.setClipPath(clip,Qt::IntersectClip);
-        p.fillRect(inner,surface);
-        const auto diffuse=[&](QPointF center,QColor tone,qreal intensity){
-            QRadialGradient light(center,diameter*.94);
-            for(const auto &stop:{QPair<qreal,qreal>{0,1}, {.333,.607}, {.667,.135}, {1,.011}}){
-                auto color=tone;color.setAlphaF(intensity*stop.second);light.setColorAt(stop.first,color);
-            }
-            p.fillRect(inner,light);
-        };
-        diffuse(inner.topLeft(),pressed?low:high,pressed?.62:.50);
-        diffuse(inner.bottomRight(),pressed?high:low,pressed?.42:.48);
+    p.fillPath(outline,surface);
+    // Localize the shade at the edge. A wide, short control gets a shallow
+    // well just like a circular one. The centre is always its original
+    // palette material, not the sum of two full-face gradients.
+    const qreal depth=qMin(diameter*(pressed?.18:.105),pressed?3.5:2.2);
+    if(depth>0){
+        p.setClipPath(outline,Qt::IntersectClip);
+        for(int i=4;i>=1;--i){
+            const qreal inset=depth*i/4.;
+            const auto inside=shape(face.adjusted(inset,inset,-inset,-inset),-inset);
+            QPainterPath band=outline;
+            band.setFillRule(Qt::OddEvenFill);
+            band.addPath(inside);
+            QLinearGradient rim(0,0,1,1);
+            rim.setCoordinateMode(QGradient::ObjectBoundingMode);
+            auto upper=pressed?low:high,lower=pressed?high:low;
+            upper.setAlphaF((5-i)*.09);
+            lower.setAlphaF((5-i)*.09);
+            auto clear=surface;clear.setAlpha(0);
+            rim.setColorAt(0,upper);
+            rim.setColorAt(.48,clear);
+            rim.setColorAt(.52,clear);
+            rim.setColorAt(1,lower);
+            p.fillPath(band,rim);
+        }
     }
     p.restore();
 }

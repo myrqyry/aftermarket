@@ -39,6 +39,26 @@ int main(int argc,char **argv) {
         REQUIRE(raised!=pressed);
     }
  }
+ // Like the RikkaHub inset rim, the pressed shadow must leave the
+ // central bed untouched, including on wide and circular controls.
+ for(const auto surface:{QColor("#242932"),QColor("#eee5da")}){
+    for(const auto face:{QRectF(12,12,24,24),QRectF(12,12,56,18)}){
+        for(qreal radius:{-1.,5.}){
+            QImage im(84,48,QImage::Format_ARGB32_Premultiplied);
+            im.fill(Qt::transparent);
+            {QPainter p(&im);p.setRenderHint(QPainter::Antialiasing);
+             augment::paintSoftSurface(p,face,surface,true,radius);}
+            auto center=face.center().toPoint();
+            REQUIRE(im.pixelColor(center)==surface);
+            REQUIRE(im.pixelColor(center+QPoint(2,0))==surface);
+            const auto top=im.pixelColor(center.x(),int(face.top()+1));
+            const auto bottom=im.pixelColor(center.x(),int(face.bottom()-2));
+            REQUIRE(top.lightnessF()<surface.lightnessF());
+            REQUIRE(bottom.lightnessF()>surface.lightnessF());
+            REQUIRE(im.pixelColor(center.x(),int(face.top()-1)).alpha()==0);
+        }
+    }
+ }
  QWidget panel;QWidget transparent(&panel);
  auto panelPalette=panel.palette();
  panelPalette.setColor(QPalette::Window,QColor("#faf4ed"));panelPalette.setColor(QPalette::Button,QColor("#f2e9e1"));
