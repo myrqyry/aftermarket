@@ -10,13 +10,21 @@ layout, and presentation.
 
 | Native mixer, reimagined | AudioBus routing |
 | :---: | :---: |
-| ![Compact rotary native mixer with dB readouts, side controls](docs/screenshots/readme/mixer-rotary-current.png) | ![The alternate AudioBus patchbay inside the Audio Mixer dock](docs/screenshots/readme/audiohub-activity-outlines.webp) |
+| ![Native rotary mixer with a single compact footer](docs/screenshots/readme/aftermarket-single-row-mixer.png) | ![The alternate AudioBus patchbay inside the Audio Mixer dock](docs/screenshots/readme/audiohub-activity-outlines.webp) |
 
-[Audio and routing](#audio-and-routing) · [Workspace](#workspace) · [Sources and navigation](#sources-and-navigation) · [Menus](#menus) · [Appearance and motion](#appearance-and-motion) · [Install](#install-locally-linux) · [User guide](docs/user-guide.md)
+[Getting started](#getting-started) · [Audio and routing](#audio-and-routing) · [Workspace](#workspace) · [Sources and navigation](#sources-and-navigation) · [Menus](#menus) · [Appearance and motion](#appearance-and-motion) · [Install](#install-locally-linux) · [User guide](docs/user-guide.md)
 
 > **Development preview.** Linux/X11, OBS 32.2.0 and Qt 6.4.2 are the
 > locally exercised runtime target. No public binary release is established.
-> [Verified test packages](https://github.com/myrqyry/aftermarket/actions/runs/46111128261) · [Install locally](#install-locally-linux)
+> [Verified test packages](https://github.com/myrqyry/aftermarket/actions/runs/46234746707) · [Install locally](#install-locally-linux)
+
+## Getting started
+
+Install a matching package or [build locally](#install-locally-linux), then
+restart OBS. Open **Settings → Aftermarket** for regular preferences, or
+**Tools → Aftermarket → Workspace** for detailed editors and per-target rules.
+Enable only the enhancements you want; native OBS controls and settings
+remain the source of truth.
 
 ## Audio and routing
 
@@ -32,8 +40,11 @@ to reveal a patchbay for OBS's native tracks 1–6 and monitoring; click
 - Distinct theme-derived outlines show selection and measured audio activity,
   without modifying signal flow.
 - Five compact output loudness dots beside AudioBus: momentary, short-term, integrated, LRA and true peak, with track selection, target and reset in the mixer menu. Real EBU R128 measurements from bundled [libebur128](https://github.com/jiixyj/libebur128), not channel-peak estimates. Inspired by [Loudness Dock](https://github.com/norihiro/obs-loudness-dock/).
-- The dock's three-dot menu contains routing options, refresh, and the
-  original mixer settings.
+- The three-dot title menu contains routing options, refresh, hidden-source
+  controls and the original OBS Mixer options popup.
+- One compact footer holds AudioBus, the native layout and Advanced Audio
+  Properties icons, and loudness dots. Floating docks without an accessible
+  header menu get a small overflow button in the same row.
 
 | AudioBus in the current OBS build | Native monitoring menu |
 | :---: | :---: |
@@ -72,6 +83,20 @@ Cue Deck. Quick Find, Command Center and Emergency restore are the other Tools
 commands. Routine preferences remain in OBS Settings. The Workspace uses compact native sections, a plain theme-palette surface, context-specific controls, searchable mixer sources, and a two-pane cue-step preview.
 
 ### Docks and layouts
+
+**Tabs in titlebar** replaces duplicate titles in supported native tab groups
+with their existing tabs at the top. Tabs inherit the dock font, theme-aware
+icons and optional gradient fill/accent. Hover a tab for its own three-dot
+menu, without moving the label or selecting the tab; right-click also works.
+Disable the option in the dock menu to restore ordinary titles. Floating
+and ungrouped docks recover their native titlebar. Custom title widgets
+and vertical tab layouts retain the ordinary layout.
+
+| Native titlebar tabs | Hover-only overflow |
+| :---: | :---: |
+| ![Scenes and Sources tabs with theme-aware icons](docs/screenshots/readme/aftermarket-title-tabs-icons-dark.png) | ![Overflow on an inactive tab](docs/screenshots/readme/aftermarket-tab-hover-overflow-dark.png) |
+| ![Light theme titlebar tabs](docs/screenshots/readme/aftermarket-title-tabs-icons-light.png) | ![Light theme hover menu button](docs/screenshots/readme/aftermarket-tab-hover-overflow-light.png) |
+
 
 Native dock titles get theme-aware icons and compact three-dot menus for
 supported collapse, float, close, and per-dock dimension settings. Set a width
@@ -254,8 +279,8 @@ palette. Optional refinements include:
 - Theme-colored transform selection frames and handles.
 - End or middle ellipses for long labels, while preserving actual names.
 - Hover-revealed dock overflow buttons, including the Audio Mixer; keyboard access and open-menu feedback remain available without shifting titles.
-- Theme-aware Settings gear at the far-right edge of the native menu bar, independent of the optional Action Strip.
-- Responsive source/filter property columns (Auto, 1, up to 2, or up to 3), including independently reflowing collapsible native property groups.
+- Theme-aware Settings gear anchored at the far-right edge of the native menu bar, independent of the optional Action Strip and transient health warnings.
+- Responsive source/filter property columns (Auto, 1, up to 2, or up to 3), including independently reflowing collapsible native property groups. Auto measures available width, prefers two useful columns over three cramped ones, keeps paths and oversized controls full-width, and adds subtle theme-aware row dividers.
 - Named source/filter property and whole filter-chain presets directly in the native Defaults/OK/Close footer, with portable JSON import/export.
 - Gradient tracks and optional native dock titlebar accents or full-header gradients: Flow, Reverse, Ping-pong, Breathing, Shimmer, Drift, Aurora, Tide, Bloom, Orbit, Nebula, Vortex, Ripple and Static, using one shared palette, loop and clock. Organic styles deform and blend cyclic color bands; spatial styles render radial, spiral and mesh color fields in two dimensions; loop durations extend to 60 seconds, with adjustable 50–400% gradient size.
 - Animated menu artwork (soft, pop, spin, fade and lift), dock collapse, and a two-sided perspective flip between Audio Mixer and AudioBus. Aftermarket-owned dock, Studio and Action Strip toggle controls have subtle animated state feedback. Bounded elapsed-time steps, partial repaint regions and idle timers reduce GUI work. Disable Motion for immediate transitions.
@@ -268,7 +293,10 @@ palette. Optional refinements include:
 
 ![Aligned label and editor columns inside a native property section](docs/screenshots/readme/responsive-section-controls.png)
 
-The section detail is cropped from a real isolated native properties
+![Native filter fixture with speech-recognition dropdowns and timing fields in adaptive columns](docs/screenshots/readme/aftermarket-adaptive-filter-columns.png)
+
+The speech-recognition example is a synthetic native filter fixture, not a
+running speech model. The section detail is cropped from a real isolated native properties
 dialog using a synthetic Camera Controls group, not a physical camera.
 
 **Property presets:** choose a saved preset, Load, Save a new preset, or use
@@ -276,12 +304,29 @@ the overflow menu to update, rename, delete, or undo the last load. Presets
 are scoped to the exact source/filter type. In Filters, toggle **Whole filter chain** in the overflow menu to save or replace an ordered chain, including settings and enabled state. Import/export supports both preset scopes. Native Defaults and source
 OK/Cancel remain intact. See [property presets](docs/user-guide.md#named-source-and-filter-presets).
 
+### Soft Touch material
+
+With a generated [Colorway Soft Touch style](https://github.com/myrqyry/colorway/blob/main/docs/SOFT_TOUCH.md)
+selected, Aftermarket adds sculpted rotary gain, pan and sync faces, recessed
+pressed/checked controls and softly illuminated header and toggle buttons.
+Ordinary themes retain their existing rendering. The opt-in painter uses
+the active palette and existing motion path; no additional animation timer
+or graphics-effect widget is introduced.
+
+![Soft Touch rotary detail in Rosé Pine](docs/screenshots/readme/soft-touch-rotary-detail.png)
+
 [Appearance and motion guide](docs/user-guide.md#appearance-and-motion)
+
+### Health and restart
+
+Conditional performance alerts show only when OBS detects new frame loss, stream connection problems or sustained CPU/GPU/render pressure. The status-bar indicator hides after recovery and exposes detailed metrics on demand.
+
+Optional Restart OBS command (Tools → Aftermarket, configurable native hotkey, or action-strip button) uses OBS's ordinary close and a separate process that waits for the original instance to exit before relaunching.
 
 ## Settings and Workspace
 
 Open **OBS → Settings → Aftermarket** for normal preferences.
-Use the native Apply, OK, and Cancel buttons. The five pages are
+Use the native Apply, OK, and Cancel buttons. The six pages are
 Appearance, Menus, Mixer, Gradients, Panels, and Action strip. Compact native sections keep related controls together; Gradients includes an editable theme-aware palette preview and color picker.
 
 ![Aftermarket's native OBS Settings page](docs/screenshots/readme/aftermarket-obs-settings.webp)
@@ -316,6 +361,14 @@ DPI configurations, and OBS versions need additional verification.
 
 ## Build and verification
 
+At source checkpoint `20e0b2e`, all eight OBS 32.2.0/33.0.3
+platform/SDK jobs passed in [the November 29 workflow](https://github.com/myrqyry/aftermarket/actions/runs/46234746707).
+The latest local suite passed 49/49 CTests. Recent isolated Linux OBS32
+probes verified titlebar tabs (25 checks each in dark and light themes),
+the consolidated mixer footer (9 checks), and adaptive filter columns
+(4 checks plus 10 existing group-layout checks). These are scoped
+runtime checks, not blanket cross-platform acceptance.
+
 The [shared CI workflow](.github/workflows/ci.yml) selects eight OBS
 32.2.0 and 33.0.3 build targets: Linux x86-64, Windows x64, macOS Intel
 and macOS Apple Silicon. Both Linux legs require at least 49 native CTests
@@ -329,8 +382,6 @@ Keep the restart helper alongside the plugin binary and preserve the GPL
 license and bundled libebur128 notices. Download the package matching your
 OBS version and platform. Restart-helper runtime behavior has been verified
 on Linux; Windows/macOS native execution remains unverified.
-
-All eight platform/SDK jobs passed at source checkpoint `329df2e` in the [verified Actions run](https://github.com/myrqyry/aftermarket/actions/runs/46111128261) (OBS 32.2.0 and 33.0.3; Linux x86_64, Windows x64, macOS Intel and Apple Silicon). The run produced eight downloadable test packages. Choose the package matching your installed OBS and architecture; CI artifacts are not tagged releases and may expire.
 
 A separate clean local OBS 33.0.3 build using FFmpeg 8.1.3 passed 49/49 CTests and the modern package gate; OBS 32.2.0 also passed 49/49 locally. These checks do not establish full OBS33 frontend runtime acceptance. See the [CI guide](docs/ci.md) for package
 verification, SDK setup and historical qualification details.
@@ -346,10 +397,8 @@ when ready.
 - [Dock layouts](docs/dock-layouts.md) — saving, switching, rollback, and compatibility.
 - [Verification and development history](ACTIVE_WORK.md) — implementation checkpoints and real runtime evidence.
 
-Screenshots are captured from real, isolated OBS sessions with native themes
-and Colorway. The rotary mixer, contextual notes and responsive section detail were refreshed on November 25, 2026. Other captures illustrate their verified feature state and may predate subsequent UI refinements. The project is independent of OBS Studio and does not replace its
+Screenshots are captured from isolated OBS sessions with native themes and Colorway. The single-row mixer, adaptive filter fixture and tab headers are from November 28–29, 2026; the Soft Touch crop shows its earlier rotary-material checkpoint. Other captures illustrate verified features and may predate subsequent UI refinements. The project is independent of OBS Studio and does not replace its
 theme system or streaming compositor.
-
 
 ## License
 
@@ -365,7 +414,3 @@ The bundled libebur128 library and its queue header retain their original
 MIT and BSD-3-Clause terms; see the [third-party notices](third_party/libebur128/THIRD_PARTY_NOTICES.txt).
 OBS Studio, Qt, and separately installed companion plugins retain their own
 licenses. This license does not imply endorsement by their maintainers.
-
-Conditional performance alerts show only when OBS detects new frame loss, stream connection problems or sustained CPU/GPU/render pressure. The status-bar indicator hides after recovery and exposes detailed metrics on demand.
-
-Optional Restart OBS command (Tools → Aftermarket, configurable native hotkey, or action-strip button) uses OBS's ordinary close and a separate process that waits for the original instance to exit before relaunching.
