@@ -1,0 +1,80 @@
+#include <obs-module.h>
+#include <obs-frontend-api.h>
+#include <QApplication>
+#include <QMainWindow>
+#include <QDockWidget>
+#include <QTabBar>
+#include <QToolButton>
+#include <QMenu>
+#include <QContextMenuEvent>
+#include <QTimer>
+#include <QTest>
+#include <QLabel>
+OBS_DECLARE_MODULE()
+static QMainWindow *mainWindow;
+static QDockWidget *a,*b;
+static void check(const char *key,bool ok){blog(ok?LOG_INFO:LOG_ERROR,"TABCHECK %s=%d",key,ok);}
+static QTabBar *bar(){
+ for(auto *t:mainWindow->findChildren<QTabBar*>(QString(),Qt::FindDirectChildrenOnly))
+  if(t->count()==2&&t->isVisible()&&(t->tabText(0).trimmed()=="Tab fixture A"||t->tabText(1).trimmed()=="Tab fixture A"))return t;
+ return nullptr;
+}
+static int idx(QTabBar *t,QDockWidget *d){for(int i=0;i<t->count();++i)if(t->tabData(i).toULongLong()==quintptr(d))return i;return -1;}
+static bool collapsed(QDockWidget*d){return d&&d->titleBarWidget()&&d->titleBarWidget()->height()==0;}
+static void finish(){mainWindow->close();}
+static void verifyBuiltins(){
+ auto *scenes=mainWindow->findChild<QDockWidget*>("scenesDock");
+ auto *sources=mainWindow->findChild<QDockWidget*>("sourcesDock");
+ if(!scenes||!sources){check("builtin_fixture",false);finish();return;}
+ mainWindow->tabifyDockWidget(scenes,sources);sources->raise();QTest::qWait(400);
+ QTabBar *tabs=nullptr;
+ for(auto *t:mainWindow->findChildren<QTabBar*>(QString(),Qt::FindDirectChildrenOnly))
+    if(t->isVisible()&&idx(t,scenes)>=0&&idx(t,sources)>=0){tabs=t;break;}
+ check("builtin_title_tabs",tabs&&collapsed(scenes)&&collapsed(sources)&&sources->widget()->geometry().top()==0);
+ if(tabs){
+    const auto pos=tabs->tabRect(idx(tabs,sources)).center();
+    QContextMenuEvent context(QContextMenuEvent::Mouse,pos,tabs->mapToGlobal(pos));QApplication::sendEvent(tabs,&context);QTest::qWait(150);
+    auto *menu=qobject_cast<QMenu*>(QApplication::activePopupWidget());
+    auto *close=menu?menu->findChild<QAction*>("aftermarket-dock-close-action"):nullptr;
+    check("builtin_close_policy",close&&close->isEnabled()==bool(sources->features()&QDockWidget::DockWidgetClosable));
+    if(menu)menu->hide();
+    tabs->grab().save(qEnvironmentVariable("PRESET_ROOT")+"/builtin-tabs.png");
+ }else check("builtin_close_policy",false);
+ finish();
+}
+static void verify(){
+ auto*t=bar();check("native_tabs",t&&t->isMovable()&&idx(t,a)>=0&&idx(t,b)>=0);
+ if(!t){finish();return;}
+ check("single_title_row",collapsed(a)&&collapsed(b)&&b->widget()->geometry().top()==0);
+ check("top_strip",mainWindow->tabPosition(Qt::RightDockWidgetArea)==QTabWidget::North&&t->mapToGlobal(t->rect().bottomLeft()).y()<b->widget()->mapToGlobal(QPoint()).y());
+ check("full_native_names",t->tabText(idx(t,a))=="Tab fixture A"&&t->tabText(idx(t,b))=="Tab fixture B");
+ mainWindow->grab().save(qEnvironmentVariable("PRESET_ROOT")+"/title-tabs.png");
+ QTest::mouseClick(t,Qt::LeftButton,Qt::NoModifier,t->tabRect(idx(t,a)).center());QTest::qWait(150);
+ check("switch_tab",t->currentIndex()==idx(t,a)&&a->widget()->geometry().top()==0);
+ t->moveTab(idx(t,a),1-idx(t,a));QTest::qWait(150);
+ check("reorder_native",t->currentIndex()==idx(t,a)&&mainWindow->tabifiedDockWidgets(a).contains(b));
+ const auto pos=t->tabRect(idx(t,a)).center();
+ QContextMenuEvent context(QContextMenuEvent::Mouse,pos,t->mapToGlobal(pos));QApplication::sendEvent(t,&context);QTest::qWait(150);
+ auto*menu=qobject_cast<QMenu*>(QApplication::activePopupWidget());auto*toggle=menu?menu->findChild<QAction*>("aftermarket-tabs-in-titlebar"):nullptr;
+ auto*popout=menu?menu->findChild<QAction*>("aftermarket-dock-popout-action"):nullptr;
+ check("native_tab_options",toggle&&toggle->isChecked()&&popout&&popout->isEnabled());
+ if(menu)menu->hide();
+ b->setFloating(true);QTest::qWait(300);
+ check("restored_on_float",b->isFloating()&&!b->titleBarWidget()&&!a->titleBarWidget());
+ b->setFloating(false);mainWindow->tabifyDockWidget(a,b);b->raise();QTest::qWait(400);
+ check("retabify",collapsed(a)&&collapsed(b)&&bar());
+ verifyBuiltins();
+}
+static void start(){
+ mainWindow=static_cast<QMainWindow*>(obs_frontend_get_main_window());
+ a=new QDockWidget("Tab fixture A",mainWindow);b=new QDockWidget("Tab fixture B",mainWindow);
+ a->setObjectName("am-tab-probe-a");b->setObjectName("am-tab-probe-b");
+ a->setWidget(new QLabel("Native dock content A"));b->setWidget(new QLabel("Native dock content B"));
+ a->setMinimumWidth(260);b->setMinimumWidth(260);
+ mainWindow->addDockWidget(Qt::RightDockWidgetArea,a);mainWindow->addDockWidget(Qt::RightDockWidgetArea,b);
+ mainWindow->tabifyDockWidget(a,b);mainWindow->resize(1200,800);a->show();b->show();b->raise();
+ QTimer::singleShot(800,qApp,verify);
+}
+static void event(enum obs_frontend_event e,void*){if(e==OBS_FRONTEND_EVENT_FINISHED_LOADING)QTimer::singleShot(1000,qApp,start);}
+bool obs_module_load(){obs_frontend_add_event_callback(event,nullptr);return true;}
+void obs_module_unload(){obs_frontend_remove_event_callback(event,nullptr);}

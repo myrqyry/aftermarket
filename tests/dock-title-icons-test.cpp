@@ -21,6 +21,8 @@
 #include <QHoverEvent>
 #include <QPointer>
 #include <QImage>
+#include <QTabBar>
+#include <QContextMenuEvent>
 #include <iostream>
 #define REQUIRE(x) do {if(!(x)){std::cerr<<"FAILED "<<__LINE__<<" "<<#x<<"\n";return 1;}}while(false)
 
@@ -470,6 +472,53 @@ int main(int argc,char **argv){
    REQUIRE(dock->windowTitle().trimmed()==original);
    REQUIRE(titles.moreButton(dock)->isVisible());
    REQUIRE(!titles.glyph(dock)->isVisible());
+ }
+ // A native tab group uses the actual Qt tab strip as its single header.
+ {
+   QMainWindow window;window.setCentralWidget(new QLabel("Preview"));
+   auto *a=new QDockWidget("Scenes",&window),*b=new QDockWidget("Sources",&window);
+   a->setObjectName("scenesDock");b->setObjectName("sourcesDock");
+   a->setWidget(new QLabel("Scene content"));b->setWidget(new QLabel("Source content"));
+   window.addDockWidget(Qt::LeftDockWidgetArea,a);window.addDockWidget(Qt::LeftDockWidgetArea,b);
+   window.tabifyDockWidget(a,b);window.resize(800,550);window.show();b->raise();
+   auto settle=[&]{for(int i=0;i<10;++i)app.processEvents();};
+   settle();const auto original=window.tabPosition(Qt::LeftDockWidgetArea);
+   const auto features=b->features();
+   {
+    augment::DockTitleIcons titles(&window,nullptr,tmp.filePath("tabs.ini"));settle();
+    auto *bar=window.findChild<QTabBar*>();
+    REQUIRE(bar&&bar->count()==2&&bar->isVisible()&&bar->isMovable());
+    REQUIRE(window.tabPosition(Qt::LeftDockWidgetArea)==QTabWidget::North);
+    REQUIRE(a->titleBarWidget()&&b->titleBarWidget()&&b->titleBarWidget()->height()==0);
+    REQUIRE(b->widget()->geometry().top()==0);
+    REQUIRE(bar->tabText(0)=="Scenes"&&bar->tabText(1)=="Sources");
+    REQUIRE(b->features()==features);
+    REQUIRE(bar->mapToGlobal(bar->rect().bottomLeft()).y()<b->widget()->mapToGlobal(QPoint()).y());
+    bar->setCurrentIndex(0);settle();REQUIRE(a->widget()->geometry().top()==0);
+    QContextMenuEvent event(QContextMenuEvent::Mouse,bar->tabRect(0).center(),bar->mapToGlobal(bar->tabRect(0).center()));
+    QApplication::sendEvent(bar,&event);settle();
+    auto *menu=qobject_cast<QMenu*>(QApplication::activePopupWidget());
+    REQUIRE(menu&&menu->findChild<QAction*>("aftermarket-dock-popout-action"));
+    auto *toggle=menu->findChild<QAction*>("aftermarket-tabs-in-titlebar");
+    REQUIRE(toggle&&toggle->isChecked());
+    toggle->trigger();menu->hide();settle();
+    REQUIRE(!a->titleBarWidget()&&!b->titleBarWidget());
+    REQUIRE(window.tabPosition(Qt::LeftDockWidgetArea)==original);
+    REQUIRE(!QSettings(tmp.filePath("tabs.ini"),QSettings::IniFormat).value("title/tabsInTitlebar").toBool());
+    auto *nativeMenu=titles.moreButton(a)->menu();
+    nativeMenu->popup(a->mapToGlobal(QPoint(10,10)));settle();
+    toggle=nativeMenu->findChild<QAction*>("aftermarket-tabs-in-titlebar");
+    REQUIRE(toggle&&!toggle->isChecked());toggle->trigger();nativeMenu->hide();settle();
+    REQUIRE(a->titleBarWidget()&&b->titleBarWidget());
+    REQUIRE(QSettings(tmp.filePath("tabs.ini"),QSettings::IniFormat).value("title/tabsInTitlebar").toBool());
+    b->setFloating(true);settle();
+    REQUIRE(!b->titleBarWidget()&&!a->titleBarWidget());
+    b->setFloating(false);window.tabifyDockWidget(a,b);b->raise();settle();
+    REQUIRE(b->titleBarWidget()&&b->widget()->geometry().top()==0);
+   }
+   settle();REQUIRE(!a->titleBarWidget()&&!b->titleBarWidget());
+   REQUIRE(window.tabPosition(Qt::LeftDockWidgetArea)==original);
+   REQUIRE(window.tabifiedDockWidgets(a).contains(b));
  }
  std::cout<<"native OBS dock title icons verified\n";
  return 0;

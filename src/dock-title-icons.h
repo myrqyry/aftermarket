@@ -2,6 +2,8 @@
 #include <QObject>
 #include <QHash>
 #include <QDockWidget>
+#include <QTabWidget>
+#include <QSet>
 #include <memory>
 #include <functional>
 #include <QPointer>
@@ -11,6 +13,7 @@ class QDockWidget;
 class QWidget;
 class QToolButton;
 class QMenu;
+class QTabBar;
 class QEvent;
 class QAction;
 
@@ -19,7 +22,7 @@ class Panels;
 class DockDimensions;
 class AppTextElision;
 // Passive, reversible decoration of *native* OBS dock title bars.
-// Does not replace the titleBarWidget, title text, native buttons, or hit areas.
+// Native tab groups optionally use their actual Qt tabs as the sole title row.
 class DockTitleIcons final : public QObject {
 public:
     enum class Kind { Scenes, Sources, Audio, Transitions, Controls,
@@ -47,6 +50,14 @@ private:
     bool eventFilter(QObject *watched,QEvent *event) override;
     void scheduleRefresh();
     void place(QDockWidget *dock,QWidget *icon);
+    void refreshTabs();
+    void restoreTabTitle(QDockWidget *dock);
+    void setTitleTabs(bool enabled);
+    QDockWidget *tabDock(QTabBar *bar,int index) const;
+    bool titleTabs_=true;
+    QHash<QDockWidget*,QPointer<QWidget>> tabTitles_;
+    QSet<QTabBar*> tabBars_;
+    QHash<Qt::DockWidgetArea,QTabWidget::TabPosition> originalTabPositions_;
     QPointer<QMainWindow> window_;
     QPointer<Panels> panels_;
     std::unique_ptr<AppTextElision> applicationElision_;

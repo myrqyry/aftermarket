@@ -5,6 +5,8 @@
 #include "panels.h"
 #include "dock-dimensions.h"
 #include <QMainWindow>
+#include <QTabBar>
+#include <QContextMenuEvent>
 #include <QLayout>
 #include <QDockWidget>
 #include <QMenu>
@@ -151,16 +153,21 @@ DockTitleIcons::DockTitleIcons(QMainWindow *window,Panels *panels,
     :QObject(parent),window_(window),panels_(panels),settingsPath_(settingsPath){
     if(!settingsPath_.isEmpty()){
         const QSettings settings(settingsPath_,QSettings::IniFormat);
+        titleTabs_=settings.value("title/tabsInTitlebar",true).toBool();
         if(settings.value("title/ellipsis","end").toString()=="middle")
             ellipsisMode_=Qt::ElideMiddle;
     }
-    if(window_)window_->installEventFilter(this);
+    if(window_){
+        window_->installEventFilter(this);
+        connect(window_,&QMainWindow::tabifiedDockWidgetActivated,this,[this](QDockWidget*){scheduleRefresh();});
+    }
     applicationElision_=std::make_unique<AppTextElision>(window_,this);
     applicationElision_->setMode(ellipsisMode_);
     dimensions_=std::make_unique<DockDimensions>(window_,panels_,settingsPath_);
     refresh();
 }
 DockTitleIcons::~DockTitleIcons(){
+    titleTabs_=false;refreshTabs();
     dimensions_.reset();
     if(window_)window_->removeEventFilter(this);
     for(auto it=icons_.begin();it!=icons_.end();++it){
@@ -397,6 +404,21 @@ void DockTitleIcons::refresh(){
                     rates->menuAction()->setToolTip("Per-dock SDR preview only; Program and source output are unchanged.");
                 }
             }
+            if(!owner->window_->tabifiedDockWidgets(safe).isEmpty()){
+                auto *tabs=menu->addAction("Tabs in titlebar");
+                tabs->setObjectName("aftermarket-tabs-in-titlebar");
+                tabs->setCheckable(true);tabs->setChecked(owner->titleTabs_);
+                connect(tabs,&QAction::triggered,menu,[owner](bool enabled){if(owner)owner->setTitleTabs(enabled);});
+            }
+            if(auto *mixer=safe->findChild<QToolButton*>("aftermarket-mixer-more",Qt::FindDirectChildrenOnly);
+               owner->tabTitles_.contains(safe)&&mixer&&mixer->menu()){
+                auto *options=menu->addAction("Mixer options…");
+                QPointer<QMenu> target=mixer->menu();
+                connect(options,&QAction::triggered,menu,[menu,target]{
+                    const auto pos=menu->pos();
+                    if(target)QTimer::singleShot(0,target,[target,pos]{if(target)target->popup(pos);});
+                });
+            }
             if(safe->widget()&&safe->widget()->inherits("SourceDock")&&owner->sourceDockSettingsAction_){
                 QPointer<QAction> native=owner->sourceDockSettingsAction_();
                 if(native&&native->isEnabled()){
@@ -450,11 +472,98 @@ void DockTitleIcons::refresh(){
                 originalTitles_.remove(dock);
                 originalActionLabels_.remove(dock);
                 displayedTitles_.remove(dock); // never dereference destroyed dock
+                tabTitles_.remove(dock);
             });
         }
     }
+    refreshTabs();
     for(auto it=icons_.begin();it!=icons_.end();++it)
         if(it.key()&&it.value())place(it.key(),it.value());
+}
+QDockWidget *DockTitleIcons::tabDock(QTabBar *bar,int index) const{
+    if(!bar||index<0||index>=bar->count())return nullptr;
+    // Qt's native dock tab data identifies the dock. Treat it only as an
+    // opaque integer and match known live widgets; never dereference data.
+    bool ok=false;const auto id=bar->tabData(index).toULongLong(&ok);
+    if(!ok||!id)return nullptr;
+    for(auto it=icons_.cbegin();it!=icons_.cend();++it)
+        if(quintptr(it.key())==id&&it.value())return it.key();
+    return nullptr;
+}
+void DockTitleIcons::restoreTabTitle(QDockWidget *dock){
+    const auto placeholder=tabTitles_.take(dock);
+    if(!placeholder)return;
+    if(dock->titleBarWidget()==placeholder)dock->setTitleBarWidget(nullptr);
+    delete placeholder.data();
+}
+void DockTitleIcons::setTitleTabs(bool enabled){
+    if(titleTabs_==enabled)return;
+    titleTabs_=enabled;
+    if(!settingsPath_.isEmpty()){
+        QSettings settings(settingsPath_,QSettings::IniFormat);
+        settings.setValue("title/tabsInTitlebar",enabled);
+    }
+    scheduleRefresh();
+}
+void DockTitleIcons::refreshTabs(){
+    if(!window_)return;
+    QSet<QDockWidget*> wanted;
+    QSet<QTabBar*> bars;
+    QSet<Qt::DockWidgetArea> areas;
+    if(titleTabs_&&!(window_->dockOptions()&QMainWindow::VerticalTabs)){
+        for(auto *bar:window_->findChildren<QTabBar*>(QString(),Qt::FindDirectChildrenOnly)){
+            if(bar->count()<2||!bar->isVisible())continue;
+            QList<QDockWidget*> group;
+            Qt::DockWidgetArea area=Qt::NoDockWidgetArea;
+            bool valid=true;
+            for(int i=0;i<bar->count();++i){
+                auto *dock=tabDock(bar,i);
+                if(!dock||dock->isFloating()||dock->parentWidget()!=window_||
+                   (dock->features()&QDockWidget::DockWidgetVerticalTitleBar)||
+                   (dock->titleBarWidget()&&dock->titleBarWidget()!=tabTitles_.value(dock))){
+                    valid=false;break;
+                }
+                const auto dockArea=window_->dockWidgetArea(dock);
+                if(dockArea==Qt::NoDockWidgetArea||(!group.isEmpty()&&dockArea!=area)){
+                    valid=false;break;
+                }
+                if(!group.isEmpty()&&!window_->tabifiedDockWidgets(group.first()).contains(dock)){
+                    valid=false;break;
+                }
+                area=dockArea;group.append(dock);
+            }
+            if(!valid||group.size()<2)continue;
+            bars.insert(bar);areas.insert(area);
+            for(auto *dock:group)wanted.insert(dock);
+        }
+    }
+    for(auto *dock:tabTitles_.keys())if(!wanted.contains(dock))restoreTabTitle(dock);
+    for(auto area:originalTabPositions_.keys())if(!areas.contains(area)){
+        window_->setTabPosition(area,originalTabPositions_.take(area));
+    }
+    for(auto area:areas){
+        if(!originalTabPositions_.contains(area))originalTabPositions_.insert(area,window_->tabPosition(area));
+        if(window_->tabPosition(area)!=QTabWidget::North)window_->setTabPosition(area,QTabWidget::North);
+    }
+    for(auto *bar:tabBars_)if(!bars.contains(bar)){
+        bar->removeEventFilter(this);
+        disconnect(bar,&QObject::destroyed,this,nullptr);
+    }
+    for(auto *bar:bars)if(!tabBars_.contains(bar)){
+        bar->installEventFilter(this);
+        connect(bar,&QObject::destroyed,this,[this,bar]{tabBars_.remove(bar);scheduleRefresh();});
+    }
+    tabBars_=bars;
+    for(auto *dock:wanted){
+        restoreTitle(dock);restoreNativeButtons(dock);
+        if(tabTitles_.contains(dock))continue;
+        auto *placeholder=new QWidget(dock);
+        placeholder->setObjectName("aftermarket-tab-title-placeholder");
+        placeholder->setFixedHeight(0);
+        placeholder->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Fixed);
+        tabTitles_.insert(dock,placeholder);
+        dock->setTitleBarWidget(placeholder);
+    }
 }
 void DockTitleIcons::scheduleRefresh(){
     if(scheduled_)return;
@@ -470,6 +579,19 @@ void DockTitleIcons::setHeaderHovered(QDockWidget *dock,bool hovered){
     if(auto *button=dynamic_cast<DockHeaderButton*>(dock->findChild<QToolButton*>("aftermarket-mixer-more",Qt::FindDirectChildrenOnly)))button->setHeaderHovered(hovered);
 }
 bool DockTitleIcons::eventFilter(QObject *watched,QEvent *event){
+    if(auto *bar=qobject_cast<QTabBar*>(watched);bar&&tabBars_.contains(bar)){
+        if(event->type()==QEvent::ContextMenu){
+            auto *context=static_cast<QContextMenuEvent*>(event);
+            const int index=context->reason()==QContextMenuEvent::Keyboard?bar->currentIndex():bar->tabAt(context->pos());
+            auto *dock=tabDock(bar,index);
+            if(dock&&tabTitles_.contains(dock)){
+                if(auto *button=moreButton(dock);button&&button->menu()){
+                    button->menu()->popup(context->globalPos());
+                    return true;
+                }
+            }
+        }
+    }
     if(watched==window_){
         switch(event->type()){
         case QEvent::ChildAdded:
