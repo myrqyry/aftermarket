@@ -40,12 +40,24 @@ int main(int argc,char**argv){
   CHECK(widget.placement()==HealthPlacement::StatusBar);
   CHECK(widget.setPlacement(HealthPlacement::MenuBar));app.processEvents();
   CHECK(b->parentWidget()==host&&b->isVisible()&&b->geometry().right()<gear->geometry().left());
+  auto settle=[&]{for(int i=0;i<5;++i)app.processEvents();};
+  auto gearX=[&]{return gear->mapTo(main.menuBar(),QPoint()).x();};
+  settle();const int alertX=gearX();
+  CHECK(alertX+gear->width()<=main.menuBar()->width());
+  for(int i=0;i<6;++i)widget.poll();
+  CHECK(gearX()==alertX);settle();
+  CHECK(b->isHidden()&&gearX()==alertX);
+  sample.renderMissed++;widget.poll();CHECK(gearX()==alertX);settle();CHECK(b->isVisible()&&gearX()==alertX);
+  // Warning title changes must not move the cog either.
+  sample.encodeSkipped++;widget.poll();CHECK(b->text().contains("+1")&&gearX()==alertX);
+  settle();CHECK(gearX()==alertX);
   CHECK(widget.setPlacement(HealthPlacement::Both));app.processEvents();
   auto*top=host->findChild<QToolButton*>("aftermarket-health-stats-menu");
   CHECK(top&&top->isVisible()&&b->parentWidget()==main.statusBar()&&b->isVisible());
-  for(int i=0;i<6;i++)widget.poll();app.processEvents();
-  CHECK(b->isHidden()&&top->isHidden());
-  sample.renderMissed++;widget.poll();CHECK(!top->isHidden());
+  settle();const int bothX=gearX();
+  for(int i=0;i<6;i++)widget.poll();CHECK(gearX()==bothX);settle();
+  CHECK(b->isHidden()&&top->isHidden()&&gearX()==bothX);
+  sample.renderMissed++;widget.poll();CHECK(!top->isHidden()&&gearX()==bothX);
   CHECK(widget.setPlacement(HealthPlacement::MenuBar));app.processEvents();
   CHECK(b->parentWidget()==host&&!b->isHidden()&&top->isHidden());
   ActionStrip strip(tmp.filePath("strip.json"));
@@ -54,6 +66,10 @@ int main(int argc,char**argv){
   MenuBarCompact compact;
   CHECK(compact.setEnabled(main.menuBar(),true));app.processEvents();
   CHECK(b->isVisible()&&gear->isVisible());
+  settle();const int wrappedX=gearX();
+  for(int i=0;i<6;++i)widget.poll();CHECK(gearX()==wrappedX);settle();
+  CHECK(b->isHidden()&&gearX()==wrappedX);
+  sample.renderMissed++;widget.poll();CHECK(gearX()==wrappedX);settle();CHECK(b->isVisible()&&gearX()==wrappedX);
   CHECK(compact.setEnabled(main.menuBar(),false));
   CHECK(strip.setEnabled(main.menuBar(),false));app.processEvents();
   CHECK(b->parentWidget()==host&&b->isVisible()&&gear->isVisible());

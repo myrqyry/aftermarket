@@ -86,9 +86,17 @@ void HealthStats::refreshMenuGeometry(){
     if(!main_)return;
     auto *bar=main_->menuBar();
     if(auto *host=bar->findChild<QWidget*>("aftermarket-menu-settings-host")){
-        host->updateGeometry();
+        // QMenuBar repositions its corner on a later layout pass. Resize
+        // and right-anchor it together so the permanent Settings button
+        // never travels with the transient warning text (even for a frame).
         if(auto *corner=bar->cornerWidget(Qt::TopRightCorner)){
+            const int right=corner->geometry().right();
+            if(host->layout()){host->layout()->invalidate();host->layout()->activate();}
+            host->updateGeometry();
+            if(corner->layout()){corner->layout()->invalidate();corner->layout()->activate();}
             corner->updateGeometry();corner->adjustSize();
+            if(corner->layout())corner->layout()->activate();
+            corner->move(right-corner->width()+1,corner->y());
         }
         bar->updateGeometry();bar->update();
     }
