@@ -546,7 +546,7 @@ int main(int argc,char **argv){
  auto *bodyRow=new QHBoxLayout;channelBox->addLayout(bodyRow,6);
  auto *leftButtons=new QVBoxLayout;bodyRow->addLayout(leftButtons);
  auto *mute=new QPushButton("Mute",channel),*monitor=new QPushButton("Monitor",channel);
- mute->setToolTip("Mute");monitor->setToolTip("Enable Monitoring");mute->setFixedSize(18,22);monitor->setFixedSize(18,22);leftButtons->addWidget(mute);leftButtons->addWidget(monitor);
+ mute->setToolTip("Localized mute");monitor->setToolTip("Localized monitor");mute->setProperty("class","btn-mute");monitor->setProperty("class","btn-monitor");mute->setFixedSize(18,22);monitor->setFixedSize(18,22);leftButtons->addWidget(mute);leftButtons->addWidget(monitor);
  auto *frame=new QFrame(channel);frame->setObjectName("volMeterFrame");auto *frameBox=new QVBoxLayout(frame);
  auto *gain=new QSlider(Qt::Horizontal,frame);gain->setProperty("_obsUiAugmentKnob",true);gain->setFixedSize(68,76);gain->setProperty("_obsUiAugmentIntegratedMeter",true);gain->setValue(51);frameBox->addWidget(gain);bodyRow->addWidget(frame);
  rotary.resize(360,200);rotary.show();app.processEvents();

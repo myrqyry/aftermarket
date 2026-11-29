@@ -330,7 +330,12 @@ protected:
                           (live?1.85:0.95)+emphasis*1.1));
             p.setBrush(paletteBlend(connected?paletteBlend(base,accent,13):base,fg,int(24*emphasis)));
             if(t>monitorTarget)p.drawRoundedRect(rect,4,4);
-            else p.drawEllipse(rect);
+            else {
+                // Keep the outer silhouette fixed as the hover stroke thickens.
+                // Its extra width goes inward, never into the adjacent row.
+                const qreal inset=emphasis*.55;
+                p.drawEllipse(QRectF(rect).adjusted(inset,inset,-inset,-inset));
+            }
             p.setFont(bodyFont);
             p.setPen(fg);
             if(t==monitorTarget) {

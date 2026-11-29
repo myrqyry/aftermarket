@@ -1101,6 +1101,7 @@ struct FrontAudioControls::State {
     static bool mixerCircle(QAbstractButton *button){
         const auto classes=button->property("class").toString().split(' ',Qt::SkipEmptyParts);
         return button->inherits("MuteCheckBox")||button->inherits("MonitorCheckBox")||
+            classes.contains("btn-mute")||classes.contains("btn-monitor")||
             classes.contains("indicator-mute")||classes.contains("indicator-monitor")||
             classes.contains("indicator-monitoring")||classes.contains("indicator-headphone")||
             button->toolTip()=="Mute"||button->toolTip()=="Enable Monitoring"||

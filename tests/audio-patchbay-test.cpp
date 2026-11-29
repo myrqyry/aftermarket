@@ -472,6 +472,24 @@ int main(int argc,char **argv){
   if(round.pixelColor(cx,cy+i)!=bg)++spanY;
  }
  REQUIRE(spanX>=27&&spanY>=27&&qAbs(spanX-spanY)<=1);
+ // Hover must not enlarge the outer diameter or make tightly stacked
+ // circles touch. Compare the raster extents in the actual compact graph.
+ const QPoint compactCenter(shortCanvas->width()-27,43+3*30);
+ auto diameter=[&](const QImage &im){
+     int dx=0,dy=0;
+     const auto background=im.pixelColor(compactCenter.x()-20,compactCenter.y());
+     for(int i=-15;i<=15;++i){
+         if(im.pixelColor(compactCenter.x()+i,compactCenter.y())!=background)++dx;
+         if(im.pixelColor(compactCenter.x(),compactCenter.y()+i)!=background)++dy;
+     }
+     return QSize(dx,dy);
+ };
+ auto idleDiameter=diameter(round);
+ sendMouse(shortCanvas,QEvent::MouseMove,compactCenter,Qt::NoButton,Qt::NoButton);
+ const auto hoverDiameter=diameter(shortCanvas->grab().toImage());
+ REQUIRE(hoverDiameter.width()<=idleDiameter.width()&&hoverDiameter.height()<=idleDiameter.height());
+ REQUIRE(qAbs(hoverDiameter.width()-hoverDiameter.height())<=1);
+
  // Fit both columns in narrow docks, including independent device sends.
  QVector<augment::RouteSource> narrowSources={{"a","Long source name",1,0},{"b","Second source",2,0}};
  int narrowWrites=0;
