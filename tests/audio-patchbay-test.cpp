@@ -17,6 +17,8 @@
 #include <QPalette>
 #include <QScrollArea>
 #include <QScrollBar>
+#include <QTimer>
+#include <QEventLoop>
 #include <iostream>
 #define REQUIRE(x) do{if(!(x)){std::cerr<<"FAIL "<<__LINE__<<" "<<#x<<"\n";return 1;}}while(false)
 
@@ -458,7 +460,7 @@ int main(int argc,char **argv){
  auto *shortCanvas=shortBay.findChild<QWidget*>("aftermarket-route-canvas");
  auto *shortScroll=shortBay.findChild<QScrollArea*>();
  REQUIRE(shortCanvas&&shortScroll&&shortScroll->verticalScrollBar()->maximum()>0);
- REQUIRE(shortCanvas->height()>=238&&shortCanvas->width()>=240);
+ REQUIRE(shortCanvas->height()>=238&&shortScroll->horizontalScrollBar()->maximum()==0);
  auto contrast=shortCanvas->palette();contrast.setColor(QPalette::Button,QColor("#345678"));shortCanvas->setPalette(contrast);app.processEvents();
  const auto round=shortCanvas->grab().toImage();
  const int cx=shortCanvas->width()-27,cy=43+5*30;
@@ -470,6 +472,41 @@ int main(int argc,char **argv){
   if(round.pixelColor(cx,cy+i)!=bg)++spanY;
  }
  REQUIRE(spanX>=27&&spanY>=27&&qAbs(spanX-spanY)<=1);
+ // Fit both columns in narrow docks, including independent device sends.
+ QVector<augment::RouteSource> narrowSources={{"a","Long source name",1,0},{"b","Second source",2,0}};
+ int narrowWrites=0;
+ augment::AudioPatchbay narrowBay([&]{return narrowSources;},[&](const QString &,int){++narrowWrites;return true;},{});
+ narrowBay.setDeviceBackend([]{return QVector<augment::DeviceDestination>{{"sink","Long device name"}};},{});
+ narrowBay.resize(185,380);narrowBay.show();app.processEvents();
+ auto *nc=narrowBay.findChild<QWidget*>("aftermarket-route-canvas");
+ auto *ns=narrowBay.findChild<QScrollArea*>();
+ REQUIRE(nc&&ns&&ns->horizontalScrollBar()->maximum()==0);
+ const auto idle=nc->grab().toImage();
+ sendMouse(nc,QEvent::MouseMove,QPoint(40,75),Qt::NoButton,Qt::NoButton);
+ const auto hover=nc->grab().toImage();
+ int changedFill=0;
+ for(int y=66;y<84;++y)for(int x=8;x<48;++x)if(idle.pixel(x,y)!=hover.pixel(x,y))++changedFill;
+ REQUIRE(changedFill>100);
+ sendMouse(nc,QEvent::MouseMove,QPoint(nc->width()-27,43),Qt::NoButton,Qt::NoButton);
+ REQUIRE(nc->toolTip().startsWith("Track 1"));
+ REQUIRE(narrowWrites==0&&narrowBay.visibleCableCount()==2);
+ sendMouse(nc,QEvent::MouseButtonPress,QPoint(nc->width()-27,43),Qt::LeftButton,Qt::LeftButton);
+ sendMouse(nc,QEvent::MouseButtonRelease,QPoint(nc->width()-27,43),Qt::LeftButton,Qt::NoButton);
+ REQUIRE(narrowWrites==1);
+ // Hover animation has a bounded lifetime and stops when the view hides.
+ narrowBay.setMotionProvider([]{return true;});
+ auto *clock=nc->findChild<QTimer*>("aftermarket-route-hover-clock");
+ REQUIRE(clock);
+ sendMouse(nc,QEvent::MouseMove,QPoint(40,75),Qt::NoButton,Qt::NoButton);
+ if(nc->style()->styleHint(QStyle::SH_Widget_Animate,nullptr,nc)){
+     REQUIRE(clock->isActive());
+     QEventLoop loop;QTimer::singleShot(200,&loop,&QEventLoop::quit);loop.exec();
+     REQUIRE(!clock->isActive());
+ }
+ sendMouse(nc,QEvent::MouseMove,QPoint(nc->width()-27,43),Qt::NoButton,Qt::NoButton);
+ narrowBay.hide();app.processEvents();REQUIRE(!clock->isActive());
+
+
  std::cout<<"compact AudioHub graph, headphones route, live dots and native editing verified\n";
  return 0;
 }

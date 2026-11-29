@@ -77,8 +77,18 @@ class AudioPatchbay::Canvas final : public QWidget {
     static constexpr int minStep=30; // 28px circle plus clearance; scroll instead of flattening
     static constexpr int maxStep=32;
     static constexpr int sourceLeft=5;
-    static constexpr int sourceWidth=124;
-    static constexpr int portX=sourceLeft+sourceWidth+4;
+    static constexpr int minSourceWidth=56, preferredSourceWidth=124;
+    static constexpr int minDeviceWidth=56, preferredDeviceWidth=92;
+    static constexpr int minCableGap=20;
+    int deviceWidth()const{return qBound(minDeviceWidth,width()/3,preferredDeviceWidth);}
+    int sourceWidth()const{
+        const int destination=devices.isEmpty()?targetWidth:deviceWidth();
+        return qBound(minSourceWidth,width()-sourceLeft-targetRight-destination-4-minCableGap,preferredSourceWidth);
+    }
+    int portX()const{return sourceLeft+sourceWidth()+4;}
+    int graphMinimumWidth()const{
+        return sourceLeft+minSourceWidth+4+minCableGap+targetRight+(devices.isEmpty()?targetWidth:minDeviceWidth);
+    }
     static constexpr int targetRight=13; // circular output hit area, with clear outer margin
     static constexpr int targetWidth=28; // true circular hit target
     int rowStep() const {
@@ -91,6 +101,25 @@ class AudioPatchbay::Canvas final : public QWidget {
     QString dragId;
     int hoveredTarget=-1;
     QString hoveredSource;
+    QElapsedTimer hoverTime;
+    MotionTrack hoverTrack;
+    QTimer *hoverClock=nullptr;
+    std::function<bool()> motionProvider;
+    bool motionAllowed()const{return motionProvider&&motionProvider()&&style()->styleHint(QStyle::SH_Widget_Animate,nullptr,this);}
+    double hoverAmount()const{
+        if(hoveredTarget<0&&hoveredSource.isEmpty())return 0.;
+        return motionAllowed()?hoverTrack.value(hoverTime.elapsed()):1.;
+    }
+    void setHover(int target,const QString &source){
+        if(target==hoveredTarget&&source==hoveredSource)return;
+        hoveredTarget=target;hoveredSource=source;
+        if(target<0&&source.isEmpty()){hoverTrack.reset(0);hoverClock->stop();}
+        else if(motionAllowed()&&isVisible()){
+            hoverTrack.reset(.45);hoverTrack.retarget(1.,hoverTime.elapsed(),132);
+            hoverClock->start();
+        }else{hoverTrack.reset(1.);hoverClock->stop();}
+        update();
+    }
 
     // Hover is a temporary visual query, never an OBS routing mutation.
     QString focusedSource() const {
@@ -116,7 +145,7 @@ class AudioPatchbay::Canvas final : public QWidget {
     }
     QRect sourceRect(int i) const {
         return QRect(sourceLeft,firstY+i*rowStep()-nodeHeight()/2,
-                     sourceWidth,nodeHeight());
+                     sourceWidth(),nodeHeight());
     }
     QRect trackRect(int t) const {
         // Keep the monitor jack pinned in the graph header even when OBS's
@@ -124,7 +153,7 @@ class AudioPatchbay::Canvas final : public QWidget {
         if(t==monitorTarget)
             return QRect(width()-targetRight-targetWidth,2,targetWidth,targetWidth);
         if(t>monitorTarget)
-            return QRect(width()-targetRight-92,firstY+(t-2)*rowStep()-nodeHeight()/2,92,nodeHeight());
+            return QRect(width()-targetRight-deviceWidth(),firstY+(t-2)*rowStep()-nodeHeight()/2,deviceWidth(),nodeHeight());
         return QRect(width()-targetRight-targetWidth,
                      firstY+(t-1)*rowStep()-targetWidth/2,targetWidth,targetWidth);
     }
@@ -147,8 +176,8 @@ class AudioPatchbay::Canvas final : public QWidget {
         const auto rect=trackRect(target);
         const qreal endX=rect.left();
         const qreal toY=QRectF(rect).center().y();
-        const qreal mid=portX+(endX-portX)/2.0;
-        QPainterPath result(QPointF(portX,fromY));
+        const qreal mid=portX()+(endX-portX())/2.0;
+        QPainterPath result(QPointF(portX(),fromY));
         result.cubicTo(mid,fromY,mid,toY,endX,toY);
         return result;
     }
@@ -156,8 +185,7 @@ class AudioPatchbay::Canvas final : public QWidget {
         dragging=false;
         pressedSource=-1;
         dragId.clear();
-        hoveredTarget=-1;
-        hoveredSource.clear();
+        setHover(-1,{});
         unsetCursor();
         update();
     }
@@ -172,7 +200,7 @@ public:
     void setDevices(const QVector<DeviceDestination> &value){
         if(devices==value)return;
         resetDrag();devices=value;
-        setMinimumWidth(devices.isEmpty()?240:310);
+        setMinimumWidth(graphMinimumWidth());
         setMinimumHeight(58+qMax(int(routes.size()),6+int(devices.size()))*minStep);
         updateGeometry();update();
     }
@@ -210,13 +238,25 @@ public:
 
     explicit Canvas(QWidget *parent=nullptr):QWidget(parent){
         setObjectName("aftermarket-route-canvas");
-        setMinimumWidth(240);
+        setMinimumWidth(graphMinimumWidth());
         setMinimumHeight(58+6*minStep);
         setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Preferred);
         setFocusPolicy(Qt::StrongFocus);
         setMouseTracking(true);
+        hoverTime.start();
+        hoverClock=new QTimer(this);
+        hoverClock->setObjectName("aftermarket-route-hover-clock");
+        hoverClock->setInterval(motionFrameIntervalMs);
+        connect(hoverClock,&QTimer::timeout,this,[this]{
+            if(!isVisible()||!motionAllowed()||!hoverTrack.running(hoverTime.elapsed())){
+                hoverTrack.reset(hoveredTarget>0||!hoveredSource.isEmpty()?1.:0.);
+                hoverClock->stop();
+            }
+            update();
+        });
         setToolTip("Click a source to select; drag it to a numbered track or headphones. Headphones use the native OBS Monitor, not Track 7.");
     }
+    void setMotionProvider(std::function<bool()> provider){motionProvider=std::move(provider);}
     bool sourceSignal(const QString &id) const {
         for(const auto &src:routes)if(src.id==id)return sourceLive(src);
         return false;
@@ -241,7 +281,7 @@ public:
         selected=current;
         if(!hoveredSource.isEmpty()&&!std::any_of(routes.begin(),routes.end(),
             [this](const RouteSource &src){return src.id==hoveredSource;}))
-            hoveredSource.clear();
+            setHover(-1,{});
         setMinimumHeight(58+qMax(int(routes.size()),6+int(devices.size()))*minStep);
         updateGeometry();
         update();
@@ -261,6 +301,7 @@ protected:
         const auto muted=palette().color(QPalette::Mid);
         const auto caption=paletteBlend(muted,fg,60); // readable on dark and light themes
         const auto base=palette().color(QPalette::Button);
+        const qreal feedback=hoverAmount();
         const QFont bodyFont=font();
         QFont captionFont=bodyFont;
         captionFont.setWeight(QFont::Normal);
@@ -284,9 +325,10 @@ protected:
             const bool live=outputActivity(t)==ActivityState::Active;
             const QColor inactive=paletteBlend(muted,fg,43);
             const QColor hovered=paletteBlend(muted,fg,68);
-            p.setPen(QPen(live?activeColor:(hoveredTarget==t?hovered:inactive),
-                          live?1.85:(hoveredTarget==t?1.3:0.95)));
-            p.setBrush(connected?paletteBlend(base,accent,13):base);
+            const qreal emphasis=hoveredTarget==t?feedback:0.;
+            p.setPen(QPen(live?activeColor:(emphasis>0?hovered:inactive),
+                          (live?1.85:0.95)+emphasis*1.1));
+            p.setBrush(paletteBlend(connected?paletteBlend(base,accent,13):base,fg,int(24*emphasis)));
             if(t>monitorTarget)p.drawRoundedRect(rect,4,4);
             else p.drawEllipse(rect);
             p.setFont(bodyFont);
@@ -314,18 +356,20 @@ protected:
             for(int i=0;i<routes.size();++i){
                 const auto &src=routes.at(i);
                 const bool current=src.id==focusedSource();
-                if(current!=(pass==1))continue;
                 for(int track=1;track<=targetCount();++track){
                     if(!visibleWire(src,track))continue;
+                    const qreal emphasis=(hoveredSource==src.id||hoveredTarget==track)?feedback:0.;
+                    const bool highlighted=current||emphasis>0;
+                    if(highlighted!=(pass==1))continue;
                     // Muted/disabled source routes remain wired in OBS; their
                     // dashed strokes indicate status, not disconnected wiring.
                     const bool healthy=track>monitorTarget?
                         std::any_of(src.deviceSends.begin(),src.deviceSends.end(),[&](const auto &send){
                             return send.deviceId==deviceId(track)&&send.enabled&&!send.muted&&send.volume>0;
                         }):src.enabled&&!src.muted;
-                    QColor wire=current?accent:fg;
-                    wire.setAlpha(current?(healthy?225:155):(healthy?145:90));
-                    p.setPen(QPen(wire,current?1.25:0.8,
+                    QColor wire=highlighted?accent:fg;
+                    wire.setAlpha(highlighted?(healthy?225+int(30*emphasis):155):(healthy?145:90));
+                    p.setPen(QPen(wire,(highlighted?1.25:0.8)+emphasis*1.05,
                                   healthy?Qt::SolidLine:Qt::DashLine,Qt::RoundCap));
                     p.setBrush(Qt::NoBrush);
                     p.drawPath(cable(firstY+i*rowStep(),track));
@@ -343,8 +387,8 @@ protected:
                 const int y=firstY+sourceIndex*rowStep();
                 if(hoveredTarget>0)p.drawPath(cable(y,hoveredTarget));
                 else{
-                    QPainterPath draft(QPointF(portX,y));
-                    draft.cubicTo(portX+28,y,dragPoint.x()-28,dragPoint.y(),dragPoint.x(),dragPoint.y());
+                    QPainterPath draft(QPointF(portX(),y));
+                    draft.cubicTo(portX()+28,y,dragPoint.x()-28,dragPoint.y(),dragPoint.x(),dragPoint.y());
                     p.drawPath(draft);
                 }
             }
@@ -364,8 +408,9 @@ protected:
             const QColor inactive=paletteBlend(muted,fg,43);
             const QColor hovered=paletteBlend(muted,fg,68);
             const QColor border=current?selection:(live?activeColor:(focused?hovered:inactive));
-            p.setPen(QPen(border,current?1.8:(live?1.65:(focused?1.0:0.75))));
-            p.setBrush(current?paletteBlend(base,accent,18):base);
+            const qreal emphasis=hoveredSource==src.id?feedback:0.;
+            p.setPen(QPen(border,(current?1.8:(live?1.65:(focused?1.0:0.75)))+emphasis*.9));
+            p.setBrush(paletteBlend(current?paletteBlend(base,accent,18):base,fg,int(22*emphasis)));
             p.drawRoundedRect(rect,shapeRadius(rect,shapeMedium),shapeRadius(rect,shapeMedium));
             QFont sourceFont=bodyFont;
             sourceFont.setWeight(current?QFont::Medium:QFont::Normal);
@@ -424,7 +469,7 @@ protected:
             }
             p.setBrush(focused?accent:muted);
             p.setPen(Qt::NoPen);
-            p.drawEllipse(QPointF(portX,firstY+i*rowStep()),2.3,2.3);
+            p.drawEllipse(QPointF(portX(),firstY+i*rowStep()),2.3+emphasis,2.3+emphasis);
             p.setFont(captionFont);
         }
         if(routes.isEmpty()){
@@ -433,6 +478,7 @@ protected:
                        "No active OBS audio sources");
         }
     }
+    void hideEvent(QHideEvent *event) override {resetDrag();QWidget::hideEvent(event);}
     void contextMenuEvent(QContextMenuEvent *event) override {
         if(trackAt(event->pos())==monitorTarget&&onContextTarget){
             onContextTarget(monitorTarget,event->globalPos());
@@ -483,7 +529,7 @@ protected:
                 dragging=true;
             if(dragging){
                 dragPoint=current;
-                hoveredTarget=trackAt(current);
+                setHover(trackAt(current),dragId);
                 setCursor(Qt::CrossCursor);
                 update();
             }
@@ -492,11 +538,8 @@ protected:
             const int target=trackAt(point);
             const int sourceIndex=sourceAt(point);
             const QString sourceId=sourceIndex>=0?routes.at(sourceIndex).id:QString();
-            if(target!=hoveredTarget||sourceId!=hoveredSource){
-                hoveredTarget=target;
-                hoveredSource=sourceId;
-                update();
-            }
+            setHover(target,sourceId);
+            if(target>0||sourceIndex>=0)setCursor(Qt::PointingHandCursor);else unsetCursor();
             if(sourceIndex>=0){
                 const auto &src=routes.at(sourceIndex);
                 QStringList state;
@@ -537,9 +580,8 @@ protected:
     }
     void leaveEvent(QEvent *event) override {
         if(!dragging && (hoveredTarget>0 || !hoveredSource.isEmpty())){
-            hoveredTarget=-1;
-            hoveredSource.clear();
-            update();
+            setHover(-1,{});
+            unsetCursor();
         }
         QWidget::leaveEvent(event);
     }
@@ -651,6 +693,7 @@ AudioPatchbay::AudioPatchbay(Query q,ToggleTrack t,ChangeMonitoring m,
     signalTimer->start();
     refresh();
 }
+void AudioPatchbay::setMotionProvider(std::function<bool()> provider){canvas->setMotionProvider(std::move(provider));}
 int AudioPatchbay::routeCount() const{return routes.size();}
 QString AudioPatchbay::selectedId() const{return selected;}
 bool AudioPatchbay::showAllWires() const{return canvas->showAll;}

@@ -64,6 +64,7 @@ public:
                   QWidget *parent=nullptr,SetTrack setTrack={},SignalProvider levels={},bool monitorOnlyAvailable=true);
     using SourceOrderProvider=std::function<QStringList()>;
     void setSourceOrderProvider(SourceOrderProvider provider);
+    void setMotionProvider(std::function<bool()> provider);
     using DeviceQuery=std::function<QVector<DeviceDestination>()>;
     using SetDeviceSend=std::function<bool(const QString &,const QString &,bool)>;
     void setDeviceBackend(DeviceQuery devices,SetDeviceSend send);

@@ -12,6 +12,9 @@
 #include <QImage>
 #include <QStyle>
 #include <QVariantAnimation>
+#include <QScrollArea>
+#include <QScrollBar>
+#include <QMouseEvent>
 OBS_DECLARE_MODULE()
 static QMainWindow *mainWindow=nullptr;
 static QPointer<QStackedWidget> stack;
@@ -38,6 +41,29 @@ static void switchPage(bool back,const char *label){
  qApp->removeEventFilter(&counter);
  blog(LOG_INFO,"FLIPMETRIC %s synchronous_paints=%d front=%d back=%d dispatch_us=%lld",label,counter.paints,counter.frontPaints,counter.backPaints,(long long)(elapsed/1000));
  check(label,counter.frontPaints<=1&&counter.backPaints<=1&&stack->currentWidget()==(back?alternate:original));
+}
+static const char *audioName(void*){return "AudioBus fixture";}
+static void *audioCreate(obs_data_t*,obs_source_t *source){return source;}
+static void audioDestroy(void*){}
+static void narrowGraph(){
+ auto *dock=mainWindow->findChild<QDockWidget*>("mixerDock");
+ auto *canvas=alternate?alternate->findChild<QWidget*>("aftermarket-route-canvas"):nullptr;
+ auto *scroll=alternate?alternate->findChild<QScrollArea*>():nullptr;
+ check("narrow_graph_fits",canvas&&scroll&&scroll->horizontalScrollBar()->maximum()==0&&canvas->width()==scroll->viewport()->width());
+ if(canvas&&scroll){
+    blog(LOG_INFO,"FLIPDETAIL narrow dock=%d canvas=%d viewport=%d",dock->width(),canvas->width(),scroll->viewport()->width());
+    canvas->grab().save(qEnvironmentVariable("PRESET_ROOT")+"/audiobus-narrow.png");
+    const auto before=canvas->grab().toImage();
+    const QPoint pt(35,43);
+    QMouseEvent hover(QEvent::MouseMove,pt,canvas->mapToGlobal(pt),Qt::NoButton,Qt::NoButton,Qt::NoModifier);
+    QApplication::sendEvent(canvas,&hover);
+    QTimer::singleShot(200,qApp,[canvas,before]{
+        const auto after=canvas->grab().toImage();
+        after.save(qEnvironmentVariable("PRESET_ROOT")+"/audiobus-hover.png");
+        check("narrow_hover_feedback",after!=before&&canvas->toolTip().contains("Fixture"));
+        mainWindow->close();
+    });
+ }else{check("narrow_hover_feedback",false);mainWindow->close();}
 }
 static void probe(){
  mainWindow=static_cast<QMainWindow*>(obs_frontend_get_main_window());
@@ -85,11 +111,24 @@ static void probe(){
  QTimer::singleShot(1000,qApp,[]{
    check("settled",stack&&stack->currentWidget()==original&&!stack->findChild<QWidget*>("aftermarket-view-flip"));
    check("identity",stack&&stack->widget(0)==original&&stack->widget(1)==alternate);
-   mainWindow->close();
+   auto *ss=obs_frontend_get_current_scene();auto *scene=ss?obs_scene_from_source(ss):nullptr;
+   if(scene)for(const char *label:{"Fixture voice","Fixture music"}){
+       auto *source=obs_source_create("am_flip_audio",label,nullptr,nullptr);
+       if(source){obs_scene_add(scene,source);obs_source_release(source);}
+   }
+   if(ss)obs_source_release(ss);
+   flip->click();
+   auto *dock=mainWindow->findChild<QDockWidget*>("mixerDock");
+   dock->setFloating(true);dock->resize(190,410);
+   QTimer::singleShot(1300,qApp,narrowGraph);
  });
 }
 static void frontend(enum obs_frontend_event e,void*){
  if(e==OBS_FRONTEND_EVENT_FINISHED_LOADING)QTimer::singleShot(4500,qApp,probe);
 }
-bool obs_module_load(void){obs_frontend_add_event_callback(frontend,nullptr);return true;}
+bool obs_module_load(void){
+ obs_source_info info={};info.id="am_flip_audio";info.type=OBS_SOURCE_TYPE_INPUT;info.output_flags=OBS_SOURCE_AUDIO;
+ info.get_name=audioName;info.create=audioCreate;info.destroy=audioDestroy;obs_register_source(&info);
+ obs_frontend_add_event_callback(frontend,nullptr);return true;
+}
 void obs_module_unload(void){obs_frontend_remove_event_callback(frontend,nullptr);}

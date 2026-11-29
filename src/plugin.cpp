@@ -500,6 +500,7 @@ static bool setAudioMixerBackside(bool enabled) {
         },
         augment::ObsRouting::monitorOnlyAvailable()
     );
+    patchbay->setMotionProvider([]{return controller&&controller->cachedMotionEnabled();});
     patchbay->setDeviceVisibilityFile(QDir(QFileInfo(stripConfigPath).absolutePath()).filePath("audio-device-visibility.json"));
     patchbay->setDeviceBackend(
         []{return augment::ObsRouting::deviceDestinations();},
