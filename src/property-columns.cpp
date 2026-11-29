@@ -20,6 +20,9 @@
 namespace augment {
 namespace {
 using Role=QFormLayout::ItemRole;
+// Target a comfortable compact cell, including room for inter-cell
+// spacing. Actual native label/editor minimums still gate every row.
+constexpr int compactColumnWidth=280;
 enum class Kind { Wide, Compact, Group };
 struct Row {
     bool label=false,spanning=false;
@@ -239,12 +242,12 @@ void PropertyColumns::scan(){
         const auto margins=form->contentsMargins();
         const int width=(nested?w->contentsRect().width():view->viewport()->width())-margins.left()-margins.right();
         const int maxCols=state->mode==0?3:state->mode;
-        const int cols=qBound(1,width/340,maxCols);
+        const int cols=qBound(1,width/compactColumnWidth,maxCols);
         auto &entry=state->entries[w];
         if(entry.form!=form){entry=Entry{};entry.form=form;}
         if(entry.columns==cols&&entry.expectedRows==form->rowCount())continue;
         restore(entry);
-        adapt(entry,cols,328);
+        adapt(entry,cols,compactColumnWidth-qMax(12,form->horizontalSpacing()));
     }
 }
 bool PropertyColumns::eventFilter(QObject *obj,QEvent *event){

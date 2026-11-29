@@ -94,7 +94,16 @@ static void start(){
   if(group){toggle=group->findChild<QToolButton*>("aftermarket-group-toggle");for(auto *spin:group->findChildren<QSpinBox*>())if(!spin->isHidden())fields.append(spin);}
   check("native_group",group&&toggle&&fields.size()==6);
   if(!group||!toggle||fields.size()!=6){if(dlg)dlg->close();obs_source_release(source);static_cast<QMainWindow*>(obs_frontend_get_main_window())->close();return;}
-  wide();
+  dlg->resize(650,720);
+  QTimer::singleShot(500,qApp,[]{
+   auto *grid=group->findChild<QGridLayout*>("aftermarket-property-columns");
+   const int groupWidth=group->contentsRect().width();
+   const bool early=grid&&fields[0]->y()==fields[1]->y()&&fields[0]->x()<fields[1]->x()&&fields[2]->y()>fields[0]->y();
+   blog(LOG_INFO,"SECTIONDETAIL early dialog=%d group=%d",dlg->width(),groupWidth);
+   check("earlier_section_columns",early&&groupWidth<680);
+   dlg->grab().save(qEnvironmentVariable("PRESET_ROOT")+"/earlier.png");
+   wide();
+  });
  });
 }
 static void event(enum obs_frontend_event e,void*){if(e==OBS_FRONTEND_EVENT_FINISHED_LOADING)QTimer::singleShot(900,qApp,start);}

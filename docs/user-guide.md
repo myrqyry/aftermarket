@@ -143,7 +143,7 @@ richer visual editors. The Workspace uses the active theme palette without patte
 
 In OBS Settings → Aftermarket → Panels, choose **Source / filter settings**.
 Auto (default) uses one column in narrow property panes and up to two or
-three when about 680 or 1020 logical pixels of usable width are available.
+three when about 560 or 840 logical pixels of usable width are available.
 The 2/3 column preferences are maximums, not forced widths; 1 column
 restores the original form. Sliders, spinboxes, checkboxes, combo boxes and
 recognized native color picker rows are packed in original row-major order

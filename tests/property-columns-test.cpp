@@ -6,6 +6,7 @@
 #include <QApplication>
 #include <QDialog>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QVBoxLayout>
@@ -45,6 +46,21 @@ int main(int argc,char **argv){
  auto settle=[&]{for(int i=0;i<8;++i)app.processEvents();};
  dialog.resize(470,480);dialog.show();settle();
  REQUIRE(form->rowCount()==8);
+ // Earlier Auto breakpoints: a compact native form should not wait for
+ // 680/1020 usable pixels to use a second/third column.
+ dialog.resize(620,480);settle();
+ REQUIRE(spins[0]->y()==spins[1]->y()&&spins[0]->x()<spins[1]->x());
+ REQUIRE(spins[2]->y()>spins[0]->y());
+ REQUIRE(view->horizontalScrollBar()->maximum()==0);
+ dialog.resize(910,480);settle();
+ REQUIRE(spins[0]->y()==spins[1]->y()&&spins[1]->y()==spins[2]->y());
+ REQUIRE(spins[0]->x()<spins[1]->x()&&spins[1]->x()<spins[2]->x());
+ REQUIRE(spins[3]->y()>spins[0]->y());
+ REQUIRE(view->horizontalScrollBar()->maximum()==0);
+ dialog.resize(620,480);settle();
+ REQUIRE(spins[2]->y()>spins[0]->y()&&spins[0]->y()==spins[1]->y());
+ dialog.resize(470,480);settle();
+ REQUIRE(form->rowCount()==8&&spins[0]->y()<spins[1]->y());
  dialog.resize(1050,480);settle();
  REQUIRE(spins[0]->y()==spins[1]->y()&&spins[0]->x()<spins[1]->x());
  REQUIRE(path->y()>spins[5]->y()&&hidden->isHidden());
