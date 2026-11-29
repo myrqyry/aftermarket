@@ -650,7 +650,11 @@ void DockTitleIcons::place(QDockWidget *dock,QWidget *icon){
     auto *more=moreButton(dock);
     const auto conceal=[this,dock,icon,more]{
         if(icon)icon->hide();
-        if(more)more->hide();
+        if(more){
+            if(auto *original=more->findChild<QMenu*>("aftermarket-dock-menu",Qt::FindDirectChildrenOnly))
+                more->setMenu(original);
+            more->hide();
+        }
         restoreTitle(dock);
         restoreNativeButtons(dock);
     };
@@ -732,6 +736,11 @@ void DockTitleIcons::place(QDockWidget *dock,QWidget *icon){
     }else icon->hide();
 
     if(!more)return;
+    // Narrow mixer headers can use the generic overflow position, but
+    // must still expose the same mixer-owned menu, not a second menu.
+    auto *original=more->findChild<QMenu*>("aftermarket-dock-menu",Qt::FindDirectChildrenOnly);
+    auto *desired=(!specialized&&mixerMore&&mixerMore->menu())?mixerMore->menu():original;
+    if(desired&&more->menu()!=desired)more->setMenu(desired);
     const int x=text.right()-more->width()+1;
     if(!specialized&&x>=text.left()+actual+metrics.horizontalAdvance(renderedTitle)+3){
         more->move(x,qMax(0,(titleHeight-more->height())/2));

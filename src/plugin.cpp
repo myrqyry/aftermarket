@@ -583,6 +583,7 @@ static bool setAudioMixerBackside(bool enabled) {
         // In floating/narrow docks the native footer returns when the title
         // overflow hides, so no OBS button becomes unreachable.
         frontAudio->setMenuButton(more);
+        frontAudio->setFooterHost(dock->findChild<QWidget*>("aftermarket-audiobus-controls"));
         if(dockTitleIcons)dockTitleIcons->refresh();
     }else delete more;
     // The small AudioBus button at the bottom switches between the two pages.

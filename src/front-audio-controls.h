@@ -36,6 +36,7 @@ public:
     QStringList channelOrder()const;
     void populateSettingsMenu(QMenu *menu);
     bool setMenuButton(QToolButton *button);
+    bool setFooterHost(QWidget *host);
 private:
     bool eventFilter(QObject *watched,QEvent *event) override;
     struct State;

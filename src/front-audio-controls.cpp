@@ -1,6 +1,7 @@
 #include "front-audio-controls.h"
 #include "rotary-paint.h"
 #include <QApplication>
+#include <QDockWidget>
 #include <QWidget>
 #include <QBoxLayout>
 #include <QGridLayout>
@@ -340,8 +341,11 @@ struct FrontAudioControls::State {
     QPointer<QPushButton> hiddenButton,optionsButton;
     QPointer<QToolButton> layoutButton,advancedButton;
     QPointer<QMenu> nativeOptions;
-    QString nativeOptionsTitle;
     bool footerWasHidden=false;
+    QPointer<QWidget> compactFooter;
+    QPointer<QDockWidget> footerDock;
+    QPointer<QToolButton> genericOverflow;
+    QPointer<QToolButton> layoutProxy,advancedProxy,overflowProxy;
     QList<Row> rows;
     QStringList channelOrder;
     bool orderingUnlocked=false;
@@ -1126,6 +1130,19 @@ struct FrontAudioControls::State {
         }
         if(r.controls)delete r.controls.data();
     }
+    QMenu *findNativeOptions() const{
+        if(!native)return nullptr;
+        if(optionsButton&&optionsButton->menu())return optionsButton->menu();
+        // OBS can replace its options popup when the mixer changes.
+        // Identify the current native popup at the moment it is requested.
+        for(auto *menu:native->findChildren<QMenu*>(QString(),Qt::FindDirectChildrenOnly)){
+            for(auto *action:menu->actions())
+                if(action->text().contains("Show hidden sources",Qt::CaseInsensitive))return menu;
+            for(auto *button:menu->findChildren<QAbstractButton*>())
+                if(button->text().contains("Show hidden sources",Qt::CaseInsensitive))return menu;
+        }
+        return nullptr;
+    }
     void findAndHideFooter(){
         if(!native)return;
         // Match the actual OBS AudioMixer toolbar, never arbitrary dock
@@ -1144,7 +1161,7 @@ struct FrontAudioControls::State {
                     }else if(push->text()=="Options"){options=push;++recognized;}
                     else ++unknown;
                 }else if(auto *tool=qobject_cast<QToolButton*>(child)){
-                    if(tool->text().contains("Advanced Audio Properties",
+                    if((tool->defaultAction()&&tool->defaultAction()->objectName()=="actionMixerToolbarAdvAudio")||tool->text().contains("Advanced Audio Properties",
                                            Qt::CaseInsensitive)){
                         advanced=tool;++recognized;
                     }else if(!orientation){orientation=tool;++recognized;}
@@ -1157,26 +1174,7 @@ struct FrontAudioControls::State {
             hiddenButton=hidden;optionsButton=options;
             layoutButton=orientation;advancedButton=advanced;
             footerWasHidden=footer->isHidden();
-            // OBS owns the QMenu and checkboxes; reuse them as a submenu
-            // rather than cloning native actions or modifying preferences.
-            for(auto *menu:native->findChildren<QMenu*>(
-                    QString(),Qt::FindDirectChildrenOnly)){
-                bool isMixerOptions=false;
-                for(auto *action:menu->actions())
-                    if(action->text().contains("Show hidden sources",
-                                                Qt::CaseInsensitive))
-                        isMixerOptions=true;
-                if(!isMixerOptions)
-                    for(auto *check:menu->findChildren<QAbstractButton*>())
-                        if(check->text().contains("Show hidden sources",
-                                                   Qt::CaseInsensitive))
-                            isMixerOptions=true;
-                if(isMixerOptions){
-                    nativeOptions=menu;
-                    nativeOptionsTitle=menu->title();
-                    break;
-                }
-            }
+            nativeOptions=findNativeOptions();
             // Keep the original visible until the native title menu has
             // actually been placed. Floating/overfull titles use the footer.
             break;
@@ -1184,6 +1182,15 @@ struct FrontAudioControls::State {
     }
     void syncFooterVisibility(){
         if(!footer)return;
+        if(compactFooter){
+            footer->hide();
+            const bool docked=!footerDock||!footerDock->isFloating();
+            const bool accessible=docked&&menuButton&&menuButton->menu()&&
+                (menuButton->isVisible()||(genericOverflow&&genericOverflow->isVisible()&&
+                 genericOverflow->menu()==menuButton->menu()));
+            if(overflowProxy)overflowProxy->setVisible(!accessible);
+            return;
+        }
         if(footerWasHidden||(menuButton&&menuButton->isVisible()))
             footer->hide();
         else footer->show();
@@ -1191,10 +1198,14 @@ struct FrontAudioControls::State {
     void restoreFooter(QObject *owner){
         if(menuButton)menuButton->removeEventFilter(owner);
         menuButton.clear();
-        if(nativeOptions){
-            nativeOptions->setTitle(nativeOptionsTitle);
-            nativeOptions.clear();
-        }
+        if(layoutProxy)delete layoutProxy.data();
+        if(advancedProxy)delete advancedProxy.data();
+        if(overflowProxy)delete overflowProxy.data();
+        if(genericOverflow)genericOverflow->removeEventFilter(owner);
+        if(footerDock)footerDock->removeEventFilter(owner);
+        genericOverflow.clear();footerDock.clear();
+        compactFooter.clear();
+        nativeOptions.clear();
         if(footer&&!footerWasHidden)footer->show();
         footer.clear();
         hiddenButton.clear();optionsButton.clear();
@@ -1328,6 +1339,54 @@ bool FrontAudioControls::setMenuButton(QToolButton *button){
     state->syncFooterVisibility();
     return true;
 }
+bool FrontAudioControls::setFooterHost(QWidget *host){
+    auto *row=host?qobject_cast<QBoxLayout*>(host->layout()):nullptr;
+    if(!row||!state->footer||!state->menuButton||!state->menuButton->menu()||
+       !state->nativeOptions||!state->layoutButton||!state->advancedButton||state->compactFooter)
+        return false;
+    auto makeProxy=[&](QToolButton *original,const char *name,int index){
+        auto *button=new QToolButton(host);
+        button->setObjectName(name);
+        button->setAutoRaise(true);
+        button->setToolButtonStyle(Qt::ToolButtonIconOnly);
+        button->setFixedSize(23,23);
+        if(auto *action=original->defaultAction())button->setDefaultAction(action);
+        else {
+            button->setIcon(original->icon());
+            QPointer<QToolButton> safe=original;
+            connect(button,&QToolButton::clicked,button,[safe]{if(safe)safe->click();});
+        }
+        button->setToolButtonStyle(Qt::ToolButtonIconOnly);
+        button->setToolTip(original->toolTip());
+        button->setAccessibleName(original->toolTip());
+        row->insertWidget(index,button);
+        return button;
+    };
+    state->compactFooter=host;
+    for(auto *parent=host->parentWidget();parent;parent=parent->parentWidget())
+        if(auto *dock=qobject_cast<QDockWidget*>(parent)){
+            state->footerDock=dock;
+            state->genericOverflow=dock->findChild<QToolButton*>("aftermarket-dock-more",Qt::FindDirectChildrenOnly);
+            dock->installEventFilter(this);
+            if(state->genericOverflow)state->genericOverflow->installEventFilter(this);
+            break;
+        }
+    state->layoutProxy=makeProxy(state->layoutButton,"aftermarket-mixer-layout",1);
+    state->advancedProxy=makeProxy(state->advancedButton,"aftermarket-mixer-advanced",2);
+    auto *overflow=new QToolButton(host);
+    overflow->setObjectName("aftermarket-mixer-footer-more");
+    overflow->setText(QStringLiteral("⋮"));
+    overflow->setAutoRaise(true);
+    overflow->setFixedSize(23,23);
+    overflow->setToolTip("Mixer options");
+    overflow->setAccessibleName("Mixer options");
+    overflow->setMenu(state->menuButton->menu());
+    overflow->setPopupMode(QToolButton::InstantPopup);
+    row->insertWidget(3,overflow);
+    state->overflowProxy=overflow;
+    state->syncFooterVisibility();
+    return true;
+}
 bool FrontAudioControls::eventFilter(QObject *watched,QEvent *event){
     if(event->type()==QEvent::Paint){
         for(const auto &row:state->rows)
@@ -1337,8 +1396,9 @@ bool FrontAudioControls::eventFilter(QObject *watched,QEvent *event){
     }
     if(watched==state->native&&(event->type()==QEvent::Resize||event->type()==QEvent::Show))
         state->gridDebounce.start();
-    if(watched==state->menuButton&&
-       (event->type()==QEvent::Show||event->type()==QEvent::Hide)){
+    if((watched==state->menuButton||watched==state->genericOverflow||watched==state->footerDock)&&
+       (event->type()==QEvent::Show||event->type()==QEvent::Hide||
+        event->type()==QEvent::ParentChange||event->type()==QEvent::WindowStateChange)){
         QTimer::singleShot(0,this,[this]{state->syncFooterVisibility();});
     }
     if(state->orderingUnlocked){
@@ -1403,11 +1463,18 @@ void FrontAudioControls::populateSettingsMenu(QMenu *menu){
                  state->hiddenButton);
         addProxy("Switch mixer layout",state->layoutButton);
         addProxy("Advanced Audio Properties",state->advancedButton);
+        state->nativeOptions=state->findNativeOptions();
         if(state->nativeOptions){
-            // QMenu::menuAction is OBS-owned and not deleted by our popup.
-            if(state->nativeOptions->title().isEmpty())
-                state->nativeOptions->setTitle("Mixer options");
-            menu->addMenu(state->nativeOptions);
+            // OBS's options menu contains live QWidgetActions. Open the
+            // original popup after this menu closes; do not reparent it
+            // or share its menuAction with the transient overflow.
+            QPointer<QMenu> native=state->nativeOptions;
+            auto *options=menu->addAction("Mixer options");
+            options->setObjectName("aftermarket-native-mixer-options");
+            connect(options,&QAction::triggered,this,[this,native,menu]{
+                const auto pos=menu->pos();
+                QTimer::singleShot(0,this,[native,pos]{if(native)native->popup(pos);});
+            });
         }else addProxy("Mixer options",state->optionsButton);
         menu->addSeparator();
     }
@@ -1491,6 +1558,7 @@ void FrontAudioControls::populateSettingsMenu(QMenu *menu){
 void FrontAudioControls::refresh(){
     if(!state->native||state->busy)return;
     state->normalizeSourceNameWidths();
+    if(state->compactFooter)state->syncFooterVisibility();
     if(!state->query)return;
     state->busy=true;
     const auto available=state->query();

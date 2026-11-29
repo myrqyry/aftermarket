@@ -129,6 +129,29 @@ int main(int argc,char **argv){
  findEntry("Advanced")->trigger();
  REQUIRE(hiddenClicks==1&&orientationClicks==1&&advancedClicks==1);
  REQUIRE(findEntry("Options")); // original OBS options remain reachable
+ auto *optionsEntry=nativeMenu.findChild<QAction*>("aftermarket-native-mixer-options");
+ REQUIRE(optionsEntry);
+ optionsEntry->trigger();app.processEvents();
+ REQUIRE(nativeOptions->isVisible());nativeOptions->hide();app.processEvents();
+ QWidget compactFooter;
+ auto *compactLayout=new QHBoxLayout(&compactFooter);
+ compactLayout->addWidget(new QPushButton("AudioBus",&compactFooter));
+ compactLayout->addStretch();
+ more->setMenu(&nativeMenu);
+ compactFooter.show();
+ REQUIRE(ui.setFooterHost(&compactFooter));
+ app.processEvents();
+ auto *layoutProxy=compactFooter.findChild<QToolButton*>("aftermarket-mixer-layout");
+ auto *advancedProxy=compactFooter.findChild<QToolButton*>("aftermarket-mixer-advanced");
+ auto *fallback=compactFooter.findChild<QToolButton*>("aftermarket-mixer-footer-more");
+ REQUIRE(layoutProxy&&advancedProxy&&fallback&&fallback->isHidden()&&footer->isHidden());
+ layoutProxy->click();advancedProxy->click();
+ REQUIRE(orientationClicks==2&&advancedClicks==2);
+ more->hide();app.processEvents();
+ REQUIRE(!fallback->isHidden()&&footer->isHidden()&&fallback->menu()==&nativeMenu);
+ more->show();app.processEvents();
+ REQUIRE(fallback->isHidden()&&footer->isHidden());
+
  // Manual order mode is opt-in; dragging the name moves the original channel.
  auto *unlock=findEntry("Unlock channel ordering");
  REQUIRE(unlock&&unlock->isCheckable()&&!unlock->isChecked());
@@ -370,6 +393,7 @@ int main(int argc,char **argv){
  REQUIRE(!ui.knobs());
  ui.detach();
  REQUIRE(footer->isVisible());
+ REQUIRE(!compactFooter.findChild<QToolButton*>("aftermarket-mixer-layout"));
  REQUIRE(ui.rowCount()==0);
  REQUIRE(!two->findChild<QWidget*>("aftermarket-source-adjustments"));
  REQUIRE(one->layout()->count()==2&&two->layout()->count()==2);
