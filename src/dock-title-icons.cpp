@@ -515,10 +515,10 @@ QDockWidget *DockTitleIcons::tabDock(QTabBar *bar,int index) const{
     return nullptr;
 }
 void DockTitleIcons::restoreTabTitle(QDockWidget *dock){
-    const auto placeholder=tabTitles_.take(dock);
-    if(!placeholder)return;
-    if(dock->titleBarWidget()==placeholder)dock->setTitleBarWidget(nullptr);
-    delete placeholder.data();
+    const auto collapsedTitle=tabTitles_.take(dock);
+    if(!collapsedTitle)return;
+    if(dock->titleBarWidget()==collapsedTitle)dock->setTitleBarWidget(nullptr);
+    delete collapsedTitle.data();
 }
 void DockTitleIcons::setTitleTabs(bool enabled){
     if(titleTabs_==enabled)return;
@@ -704,12 +704,12 @@ void DockTitleIcons::refreshTabs(){
     for(auto *dock:wanted){
         restoreTitle(dock);restoreNativeButtons(dock);
         if(tabTitles_.contains(dock))continue;
-        auto *placeholder=new QWidget(dock);
-        placeholder->setObjectName("aftermarket-tab-title-placeholder");
-        placeholder->setFixedHeight(0);
-        placeholder->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Fixed);
-        tabTitles_.insert(dock,placeholder);
-        dock->setTitleBarWidget(placeholder);
+        auto *collapsedTitle=new QWidget(dock);
+        collapsedTitle->setObjectName("aftermarket-collapsed-tab-title");
+        collapsedTitle->setFixedHeight(0);
+        collapsedTitle->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Fixed);
+        tabTitles_.insert(dock,collapsedTitle);
+        dock->setTitleBarWidget(collapsedTitle);
     }
 }
 void DockTitleIcons::scheduleRefresh(){
