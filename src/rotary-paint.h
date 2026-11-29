@@ -59,7 +59,27 @@ inline void paintSoftSurface(QPainter &p,const QRectF &face,const QColor &surfac
     rim.setColorAt(0,pressed?low:high);
     rim.setColorAt(.48,surface);
     rim.setColorAt(1,pressed?high:low);
-    p.save();p.setPen(Qt::NoPen);p.setBrush(rim);
+    p.save();p.setPen(Qt::NoPen);
+    // A bounded contact shoulder gives raised rubber a soft edge against
+    // its panel. Three nested vector fills approximate a short falloff;
+    // no blur buffer, effect object, cache or extra animation is needed.
+    // A depressed control loses its outer relief completely.
+    if(!pressed){
+        const qreal spread=qBound(.65,diameter*.065,1.7);
+        for(int i=3;i>=1;--i){
+            const qreal extension=spread*i/3.;
+            const auto shoulder=face.adjusted(-extension,-extension,extension,extension);
+            auto upper=high,lower=low;
+            upper.setAlphaF((4-i)*.065);
+            lower.setAlphaF((4-i)*.10);
+            QLinearGradient contact(shoulder.topLeft(),shoulder.bottomRight());
+            contact.setColorAt(0,upper);contact.setColorAt(1,lower);
+            p.setBrush(contact);
+            if(radius<0)p.drawEllipse(shoulder);
+            else p.drawRoundedRect(shoulder,radius+extension,radius+extension);
+        }
+    }
+    p.setBrush(rim);
     if(radius<0)p.drawEllipse(face);else p.drawRoundedRect(face,radius,radius);
     const auto inner=face.adjusted(edge,edge,-edge,-edge);
     if(inner.isValid()){
@@ -100,16 +120,17 @@ inline void paintRotaryFace(QPainter &p,const QRectF &ring,const QRectF &face,
                             const QBrush &accent,double start,double sweep,
                             double activeStart,double activeSweep,double pointer,
                             double scale=1.0,bool compact=false,bool showPointer=true,bool pressed=false){
+    const bool material=softTouchMaterialEnabled();
+    if(material&&face.isValid())
+        paintSoftSurface(p,face,materialMix(palette.color(group,QPalette::Window),
+            palette.color(group,QPalette::Button),.25),pressed);
     p.setBrush(Qt::NoBrush);
     p.setPen(QPen(palette.color(group,QPalette::Mid),qMax(1.,3.*scale),Qt::SolidLine,Qt::RoundCap));
     p.drawArc(ring,qRound(start*16),qRound(sweep*16));
     p.setPen(QPen(accent,qMax(1.5,3.5*scale),Qt::SolidLine,Qt::RoundCap));
     if(std::abs(activeSweep)>.01)p.drawArc(ring,qRound(activeStart*16),qRound(activeSweep*16));
     if(!face.isValid())return;
-    if(softTouchMaterialEnabled())
-        paintSoftSurface(p,face,materialMix(palette.color(group,QPalette::Window),
-            palette.color(group,QPalette::Button),.25),pressed);
-    else {
+    if(!material) {
         p.setPen(QPen(palette.color(group,QPalette::Mid),qMax(.65,scale)));
         p.setBrush(palette.color(group,QPalette::Button));p.drawEllipse(face);
     }

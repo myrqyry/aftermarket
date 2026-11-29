@@ -11,6 +11,7 @@ printf '[General]\nFirstRun=true\n' >"$cfg/user.ini"
 if [[ -n "${ROTARY_MATERIAL_FILE:-}" ]]; then
   mkdir -p "$cfg/themes"
   cp "$ROTARY_MATERIAL_FILE" "$cfg/themes/"
+  if [[ -n "${ROTARY_MATERIAL_BASE:-}" ]]; then cp "$ROTARY_MATERIAL_BASE" "$cfg/themes/"; fi
   printf '\n[Appearance]\nTheme=%s\nFontScale=10\nDensity=-2\n' "$ROTARY_MATERIAL_ID" >>"$cfg/user.ini"
 fi
 printf '{"enabled":true,"motion":false,"mixerBackside":true,"gradient":{"knobs":true,"knobMeters":true},"rules":[]}\n' >"$cfg/plugin_config/aftermarket/rules.json"

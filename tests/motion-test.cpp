@@ -16,6 +16,26 @@
 int main(int argc,char **argv) {
  QApplication app(argc,argv);
  app.setStyle("Fusion");
+ // Raised faces have a small contact-shadow shoulder, while pressed
+ // faces remain inset. Test actual raster output on both palette tones.
+ for(const auto surface:{QColor("#242932"),QColor("#eee5da")}){
+    auto render=[&](bool pressed,qreal dpr){
+        QImage im(QSize(qRound(48*dpr),qRound(48*dpr)),QImage::Format_ARGB32_Premultiplied);
+        im.setDevicePixelRatio(dpr);im.fill(Qt::transparent);
+        {QPainter p(&im);p.setRenderHint(QPainter::Antialiasing);
+         augment::paintSoftSurface(p,QRectF(12,12,24,24),surface,pressed,5);}
+        return im;
+    };
+    for(qreal dpr:{1.,2.}){
+        auto raised=render(false,dpr),pressed=render(true,dpr);
+        auto alpha=[&](const QImage &im,int x,int y){return im.pixelColor(qRound(x*dpr),qRound(y*dpr)).alpha();};
+        REQUIRE(alpha(raised,24,36)>0&&alpha(raised,24,11)>0);
+        REQUIRE(alpha(pressed,24,36)==0&&alpha(pressed,24,11)==0);
+        REQUIRE(alpha(raised,24,39)==0&&alpha(raised,24,8)==0);
+        REQUIRE(alpha(raised,24,24)==255&&alpha(pressed,24,24)==255);
+        REQUIRE(raised!=pressed);
+    }
+ }
  augment::MotionTrack track;
  track.reset(0);
  track.retarget(1, 0, 200);
