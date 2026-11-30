@@ -73,8 +73,17 @@ static void probe(){
  check("attached",stack&&flip&&stack->count()==2);
  if(!stack||!flip){mainWindow->close();return;}
  original=stack->widget(0);alternate=stack->widget(1);
+ // Seed real native mixer channels before sampling either face. An empty
+ // mixer can be a uniform theme-colored rectangle, indistinguishable
+ // from the edge-on frame. The geometry assertion requires visible content.
+   auto *ss=obs_frontend_get_current_scene();auto *scene=ss?obs_scene_from_source(ss):nullptr;
+   if(scene)for(const char *label:{"Fixture voice","Fixture music"}){
+       auto *source=obs_source_create("am_flip_audio",label,nullptr,nullptr);
+       if(source){obs_scene_add(scene,source);obs_source_release(source);}
+   }
+   if(ss)obs_source_release(ss);
  dock->setFloating(false);dock->show();dock->raise();mainWindow->resizeDocks({dock},{370},Qt::Horizontal);
- QTimer::singleShot(500,qApp,[]{
+ QTimer::singleShot(1200,qApp,[]{
    if(!stack||!flip){mainWindow->close();return;}
    blog(LOG_INFO,"FLIPDETAIL visible=%d size=%dx%d dpr=%.2f style_animate=%d style=%s",stack->isVisible(),stack->width(),stack->height(),stack->devicePixelRatioF(),stack->style()->styleHint(QStyle::SH_Widget_Animate,nullptr,stack),stack->style()->metaObject()->className());
    for(auto *page:{original.data(),alternate.data()})if(page){
@@ -102,21 +111,29 @@ static void probe(){
      int nonBackground=0;
      for(int y=0;y<mid.height();++y)for(int x=0;x<mid.width();++x)
        if(mid.pixelColor(x,y)!=background)++nonBackground;
-     geometry=nonBackground==0&&frames[0]!=frames[1]&&frames[1]!=mid&&frames[3]!=mid&&frames[0]!=frames[4]&&frames[3]!=frames[4];
+     // Both real faces must contain visible information and contract
+     // toward the midpoint rather than merely change brightness.
+     auto extent=[&](const QImage &im){
+       int left=im.width(),right=-1;
+       for(int y=0;y<im.height();++y)for(int x=0;x<im.width();++x)
+         if(im.pixelColor(x,y)!=background){left=qMin(left,x);right=qMax(right,x);}
+       return qMax(0,right-left+1);
+     };
+     const int front=extent(frames[0]),turning=extent(frames[1]),
+         emerging=extent(frames[3]),back=extent(frames[4]);
+     blog(LOG_INFO,"FLIPDETAIL face extents front=%d turning=%d midpoint=%d emerging=%d back=%d",
+          front,turning,nonBackground,emerging,back);
+     geometry=nonBackground==0&&front>0&&turning>0&&turning<front&&
+         emerging>0&&emerging<back&&frames[0]!=frames[4];
    }
    check("two_face_geometry",geometry);
    switchPage(false,"reverse_bounded_capture");
    check("one_overlay",stack->findChildren<QWidget*>("aftermarket-view-flip").size()==1);
  });
- QTimer::singleShot(1000,qApp,[]{
+ QTimer::singleShot(1900,qApp,[]{
    check("settled",stack&&stack->currentWidget()==original&&!stack->findChild<QWidget*>("aftermarket-view-flip"));
    check("identity",stack&&stack->widget(0)==original&&stack->widget(1)==alternate);
-   auto *ss=obs_frontend_get_current_scene();auto *scene=ss?obs_scene_from_source(ss):nullptr;
-   if(scene)for(const char *label:{"Fixture voice","Fixture music"}){
-       auto *source=obs_source_create("am_flip_audio",label,nullptr,nullptr);
-       if(source){obs_scene_add(scene,source);obs_source_release(source);}
-   }
-   if(ss)obs_source_release(ss);
+
    flip->click();
    auto *dock=mainWindow->findChild<QDockWidget*>("mixerDock");
    dock->setFloating(true);dock->resize(190,410);
