@@ -502,23 +502,21 @@ int main(int argc,char **argv){
     REQUIRE(bar->tabToolTip(0)=="Longer scene title");
     REQUIRE(bar->grab(bar->tabRect(0)).toImage()==hiddenName);
     a->setWindowTitle("Scenes");settle();
-    auto *firstMore=qobject_cast<QToolButton*>(bar->tabButton(0,QTabBar::RightSide));
     auto *secondMore=qobject_cast<QToolButton*>(bar->tabButton(1,QTabBar::RightSide));
-    REQUIRE(firstMore&&secondMore&&firstMore->objectName()=="aftermarket-tab-more");
-    REQUIRE(firstMore->menu()==titles.moreButton(a)->menu()&&secondMore->menu()==titles.moreButton(b)->menu());
+    REQUIRE(!bar->tabButton(0,QTabBar::RightSide)&&secondMore&&secondMore->objectName()=="aftermarket-tab-more");
+    REQUIRE(secondMore->menu()==titles.moreButton(b)->menu());
     REQUIRE(bar->currentIndex()==1);
     const auto inactiveGeometry=bar->tabRect(0),activeGeometry=bar->tabRect(1);
+    REQUIRE(inactiveGeometry.width()<=32);
     QEvent leave(QEvent::HoverLeave);QApplication::sendEvent(bar,&leave);settle();
-    const auto resting=firstMore->grab().toImage(),activeRest=secondMore->grab().toImage();
+    const auto activeRest=secondMore->grab().toImage();
     QHoverEvent inactiveHover(QEvent::HoverMove,inactiveGeometry.center(),bar->mapToGlobal(inactiveGeometry.center()),QPointF(-1,-1));
     QApplication::sendEvent(bar,&inactiveHover);settle();
-    REQUIRE(firstMore->grab().toImage()==resting);
-    REQUIRE(firstMore->testAttribute(Qt::WA_TransparentForMouseEvents));
-    REQUIRE(firstMore->focusPolicy()==Qt::NoFocus);
+    REQUIRE(!bar->tabButton(0,QTabBar::RightSide));
+    REQUIRE(secondMore->grab().toImage()==activeRest);
     QHoverEvent activeHover(QEvent::HoverMove,activeGeometry.center(),bar->mapToGlobal(activeGeometry.center()),QPointF(-1,-1));
     QApplication::sendEvent(bar,&activeHover);settle();
     REQUIRE(secondMore->grab().toImage()!=activeRest);
-    REQUIRE(!secondMore->testAttribute(Qt::WA_TransparentForMouseEvents));
     REQUIRE(bar->tabRect(0)==inactiveGeometry&&bar->tabRect(1)==activeGeometry);
     QApplication::sendEvent(bar,&leave);settle();
     REQUIRE(secondMore->grab().toImage()==activeRest);
@@ -532,7 +530,8 @@ int main(int argc,char **argv){
     secondMore->showMenu();settle();
     REQUIRE(correctMenu&&bar->currentIndex()==previous);
     bar->setCurrentIndex(0);settle();
-    REQUIRE(!firstMore->testAttribute(Qt::WA_TransparentForMouseEvents)&&secondMore->testAttribute(Qt::WA_TransparentForMouseEvents));
+    auto *firstMore=qobject_cast<QToolButton*>(bar->tabButton(0,QTabBar::RightSide));
+    REQUIRE(firstMore&&firstMore->menu()==titles.moreButton(a)->menu()&&!bar->tabButton(1,QTabBar::RightSide));
     bar->setCurrentIndex(1);settle();
 
     REQUIRE(!bar->tabIcon(0).isNull()&&!bar->tabIcon(1).isNull());
@@ -548,7 +547,8 @@ int main(int argc,char **argv){
     REQUIRE(bar->tabIcon(0).pixmap(QSize(14,14)).toImage()!=sceneIcon);
     bar->moveTab(0,1);settle();
     REQUIRE(bar->tabText(1)=="Scenes");
-    REQUIRE(qobject_cast<QToolButton*>(bar->tabButton(1,QTabBar::RightSide))->menu()==titles.moreButton(a)->menu());
+    REQUIRE(!bar->tabButton(1,QTabBar::RightSide));
+    REQUIRE(qobject_cast<QToolButton*>(bar->tabButton(0,QTabBar::RightSide))->menu()==titles.moreButton(b)->menu());
     REQUIRE(!bar->tabIcon(1).isNull());
     bar->moveTab(1,0);settle();
 

@@ -76,7 +76,8 @@ protected:
     void paintEvent(QPaintEvent *) override {
         QPainter p(this);
         const auto group=isEnabled()?QPalette::Active:QPalette::Disabled;
-        paintGlyph(p,palette().color(group,QPalette::WindowText),size(),devicePixelRatioF());
+        const auto titleInk=parentWidget()?parentWidget()->property("aftermarket-title-ink").value<QColor>():QColor{};
+        paintGlyph(p,titleInk.isValid()?titleInk:palette().color(group,QPalette::WindowText),size(),devicePixelRatioF());
     }
 private:
     void paintGlyph(QPainter &p,const QColor &stroke,QSize extent,qreal dpr) const {
@@ -564,10 +565,9 @@ void DockTitleIcons::applyTabStyle(QTabBar *bar,QDockWidget *dock){
     for(const auto &key:QStringList{"font-size","font-weight","font-family","font-style"})
         if(declarations.contains(key))rule+=key+":"+declarations.value(key)+";";
     // Keep native titles intact for Qt's dock layout, accessibility and
-    // drag/drop. Limit inactive tabs to the icon plus the reserved menu
-    // slot; suppress only the label ink, not the native icon or controls.
+    // drag/drop. Inactive tabs show only the icon with compact padding.
     const auto next=entry.original+"\nQTabBar {"+rule+"} QTabBar::tab {"+rule+"border-radius: 8px;}"
-        "QTabBar::tab:!selected { color: transparent; width: 40px; max-width: 40px; }";
+        "QTabBar::tab:!selected { color: transparent; width: 14px; max-width: 14px; padding-left: 5px; padding-right: 5px; }";
     if(bar->styleSheet()!=next){
         entry.applied=next;bar->setStyleSheet(next);
     }
@@ -613,6 +613,13 @@ void DockTitleIcons::applyTabOverflow(QTabBar *bar){
     for(int i=0;i<bar->count();++i){
         auto *dock=tabDock(bar,i);
         auto *existing=bar->tabButton(i,QTabBar::RightSide);
+        if(i!=bar->currentIndex()){
+            if(existing&&existing->objectName()=="aftermarket-tab-more"){
+                bar->setTabButton(i,QTabBar::RightSide,nullptr);
+                existing->deleteLater();
+            }
+            continue;
+        }
         auto *source=dock?moreButton(dock):nullptr;
         // The native generic menu also links to the mixer's specialized menu
         // while tabified. Resolve the owned menu, not a transient alias.
@@ -721,7 +728,7 @@ void DockTitleIcons::refreshTabs(){
         bar->setAttribute(Qt::WA_Hover,true);
         bar->installEventFilter(this);
         connect(bar,&QTabBar::currentChanged,this,[this,bar](int){
-            if(tabStyles_.contains(bar))updateTabHover(bar,tabStyles_.value(bar).hoveredTab);
+            if(tabStyles_.contains(bar)){updateTabHover(bar,tabStyles_.value(bar).hoveredTab);scheduleRefresh();}
         });
         connect(bar,&QTabBar::tabMoved,this,[this,bar](int,int){
             if(tabStyles_.contains(bar))updateTabHover(bar,bar->underMouse()?bar->tabAt(bar->mapFromGlobal(QCursor::pos())):-1);

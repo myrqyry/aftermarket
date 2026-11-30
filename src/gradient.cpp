@@ -783,7 +783,100 @@ public:
         setFocusPolicy(Qt::NoFocus);
         hide();
     }
-    QImage titleMask;
+    QImage titleMask,titleBackdrop,titleForeground;
+    QColor nativeTitleInk;
+    QColor appliedTitleInk;
+    ~Layer() override {
+        if(auto *w=parentWidget();w&&appliedTitleInk.isValid()){
+            w->setProperty("aftermarket-title-ink",QVariant());
+            for(auto *child:w->findChildren<QWidget*>(QString(),Qt::FindDirectChildrenOnly))child->update();
+        }
+    }
+    void setTitleInk(const QColor &ink){
+        if(appliedTitleInk==ink)return;
+        appliedTitleInk=ink;
+        if(auto *w=parentWidget()){
+            w->setProperty("aftermarket-title-ink",ink);
+            for(auto *child:w->findChildren<QWidget*>(QString(),Qt::FindDirectChildrenOnly))
+                if(child!=this&&(child->property("aftermarket-header-button").toBool()||
+                    child->objectName()=="aftermarket-dock-title-icon"))child->update();
+        }
+    }
+    void cacheTitleForeground(const QImage &painted,const QImage &blank,const QPalette &palette){
+        titleForeground=QImage(painted.size(),QImage::Format_ARGB32_Premultiplied);
+        titleForeground.setDevicePixelRatio(painted.devicePixelRatio());titleForeground.fill(Qt::transparent);
+        nativeTitleInk=palette.color(QPalette::WindowText);
+        double strongest=0.;
+        // The native style's solid text pixels identify the actual QSS ink,
+        // which can differ from the widget's WindowText role.
+        for(int y=0;y<painted.height();++y)for(int x=0;x<painted.width();++x){
+            const auto a=painted.pixelColor(x,y),b=blank.pixelColor(x,y);
+            if(a.alpha()==0||a==b)continue;
+            const double r=a.red()-b.red(),g=a.green()-b.green(),v=a.blue()-b.blue();
+            const double strength=b.alpha()==0?double(a.alpha())*a.alpha():r*r+g*g+v*v;
+            if(strength>strongest){strongest=strength;nativeTitleInk=a;nativeTitleInk.setAlpha(255);}
+        }
+        // Recover coverage, not old background pixels. The old binary,
+        // dilated mask left a dark/bright outline around every glyph.
+        for(int y=0;y<painted.height();++y)for(int x=0;x<painted.width();++x){
+            const auto a=painted.pixelColor(x,y),b=blank.pixelColor(x,y);
+            if(a.alpha()==0||a==b)continue;
+            int alpha=0;
+            if(!b.alpha())alpha=a.alpha();
+            else{
+                const double r=nativeTitleInk.red()-b.red(),g=nativeTitleInk.green()-b.green(),v=nativeTitleInk.blue()-b.blue();
+                const double norm=r*r+g*g+v*v;
+                if(norm>0.)alpha=qBound(0,qRound(255.*((a.red()-b.red())*r+(a.green()-b.green())*g+(a.blue()-b.blue())*v)/norm),255);
+            }
+            if(alpha)titleForeground.setPixel(x,y,qRgba(alpha,alpha,alpha,alpha));
+        }
+    }
+    void compositeTitle(QPainter &p,QVector<QColor> colors,QRect area,const QPalette &palette){
+        if(titleBackdrop.isNull()||titleMask.isNull()||titleForeground.isNull()||!area.isValid())return;
+        const qreal alpha=spec.titlebarStrength<=100?.22*spec.titlebarStrength/100.:.22+.78*(spec.titlebarStrength-100)/100.;
+        const auto dpr=titleBackdrop.devicePixelRatio();
+        auto base=titleBackdrop.pixelColor(qBound(0,qRound(area.center().x()*dpr),titleBackdrop.width()-1),qBound(0,qRound(area.center().y()*dpr),titleBackdrop.height()-1));
+        if(!base.isValid()||base.alpha()<255)base=palette.color(QPalette::Window);
+        auto contrast=[&](const QColor &ink){
+            double worst=21.;
+            for(const auto &color:colors)worst=qMin(worst,materialContrast(ink,materialMix(base,color,alpha)));
+            return worst;
+        };
+        // Keep native pigment when legible; otherwise pick a stable dark
+        // or light ink using the whole palette (not the animation phase).
+        QColor ink=nativeTitleInk;
+        if(contrast(ink)<4.5){
+            const QColor dark("#101715"),light("#f6f8f4");
+            ink=contrast(dark)>contrast(light)?dark:light;
+            // A very mixed palette may need a contrast-safe pigment range.
+            // Only constrain stops that would otherwise make text illegible.
+            if(contrast(ink)<4.5){
+                if(alpha<.5&&materialContrast(nativeTitleInk,base)>materialContrast(ink,base))ink=nativeTitleInk;
+                for(auto &color:colors)if(materialContrast(ink,materialMix(base,color,alpha))<4.5)
+                    color=materialInk(color,ink,4.5,true);
+            }
+        }
+        setTitleInk(ink);
+        // Use the original header geometry and pattern; the two layers
+        // composite independently, so AA is correct at every strength.
+        const qreal wavelength=qBound(48.,parentWidget()->width()*.8,200.)*spec.scale/100.;
+        const qreal offset=patternOffset(spec.pattern,phase)*wavelength;
+        QLinearGradient linear(QPointF(-offset,0),QPointF(wavelength-offset,0));
+        linear.setSpread(QGradient::RepeatSpread);setPatternStops(linear,colors,spec.pattern,phase);
+        const auto brush=isSpatialGradient(spec.pattern)?spatialGradientBrush(colors,spec.pattern,phase,rect(),spec.scale):QBrush(linear);
+        QImage composed=titleBackdrop.copy();composed.setDevicePixelRatio(dpr);
+        {
+            QPainter layer(&composed);
+            layer.setRenderHint(QPainter::SmoothPixmapTransform);
+            layer.setOpacity(alpha);layer.fillRect(rect(),brush);layer.setOpacity(1);
+            // Color the recovered AA coverage in the chosen readable ink.
+            QImage label=titleForeground.copy();label.setDevicePixelRatio(dpr);
+            {QPainter lp(&label);lp.setCompositionMode(QPainter::CompositionMode_SourceIn);lp.fillRect(rect(),ink);}
+            layer.drawImage(QPoint(),label);
+            layer.setCompositionMode(QPainter::CompositionMode_DestinationIn);layer.drawImage(QPoint(),titleMask);
+        }
+        p.drawImage(QPoint(),composed);
+    }
     QString maskTitle;
     QRect titleMaskGeometry;
     QFont titleMaskFont;
@@ -793,7 +886,7 @@ public:
     qreal titleMaskDpr=0;
     Qt::LayoutDirection titleMaskDirection=Qt::LeftToRight;
     QStyle::State titleMaskState;
-    void paintTitleBackground(QPainter &p,QDockWidget *dock,const QBrush &gradient){
+    void paintTitleBackground(QPainter &p,QDockWidget *dock,const QVector<QColor> &colors){
         const qreal dpr=devicePixelRatioF();
         const QSize physical(qCeil(width()*dpr),qCeil(height()*dpr));
         if(physical.isEmpty()||physical.width()>8192||physical.height()>192)return;
@@ -821,23 +914,14 @@ public:
             };
             const auto painted=render(opt);auto blank=opt;blank.title.clear();
             const auto background=render(blank);
-            titleMask=QImage(physical,QImage::Format_ARGB32_Premultiplied);titleMask.setDevicePixelRatio(dpr);titleMask.fill(Qt::transparent);
-            // The offscreen style render and the backing store can differ
-            // in subpixel AA. Leave a physical-pixel guard around ink.
-            titleMask.fill(Qt::white);
-            for(int y=0;y<physical.height();++y)for(int x=0;x<physical.width();++x){
-                if(painted.pixel(x,y)==background.pixel(x,y))continue;
-                for(int yy=qMax(0,y-1);yy<=qMin(physical.height()-1,y+1);++yy)
-                    for(int xx=qMax(0,x-1);xx<=qMin(physical.width()-1,x+1);++xx)
-                        titleMask.setPixel(xx,yy,0);
-            }
+            titleMask=QImage(physical,QImage::Format_ARGB32_Premultiplied);
+            titleMask.setDevicePixelRatio(dpr);titleMask.fill(Qt::white);
+            titleBackdrop=QImage(physical,QImage::Format_ARGB32_Premultiplied);
+            titleBackdrop.setDevicePixelRatio(dpr);titleBackdrop.fill(dock->palette().color(QPalette::Window));
+            {QPainter bp(&titleBackdrop);bp.drawImage(QPoint(),background);}
+            cacheTitleForeground(painted,background,dock->palette());
         }
-        // Keep native text pixels untouched, including antialiased edges.
-        // A restrained translucent wash keeps the active theme readable.
-        QImage tint(physical,QImage::Format_ARGB32_Premultiplied);tint.setDevicePixelRatio(dpr);tint.fill(Qt::transparent);
-        {QPainter layer(&tint);layer.setRenderHint(QPainter::SmoothPixmapTransform);layer.setOpacity(.22*spec.titlebarStrength/100.);layer.fillRect(rect(),gradient);
-         layer.setOpacity(1);layer.setCompositionMode(QPainter::CompositionMode_DestinationIn);layer.drawImage(QPoint(0,0),titleMask);}
-        p.drawImage(QPoint(0,0),tint);
+        compositeTitle(p,colors,rect(),dock->palette());
     }
     QString tabMaskKey;
     QString tabStateKey(QTabBar *bar) const{
@@ -851,9 +935,11 @@ public:
         }
         return key;
     }
-    void paintTabBackground(QPainter &p,QTabBar *bar,const QBrush &gradient){
-        // Cache native-label coverage; keep the original Qt text and icons
-        // untouched. The native tab bar remains the only interactive widget.
+    void paintTabBackground(QPainter &p,QTabBar *bar,const QVector<QColor> &colors){
+        // Only the selected tab is a title surface. Inactive icon tabs
+        // retain the native background, not a competing saturated pill.
+        const int active=bar->currentIndex();
+        if(active<0||active>=bar->count())return;
         const qreal dpr=devicePixelRatioF();
         const QSize physical(qCeil(width()*dpr),qCeil(height()*dpr));
         if(physical.isEmpty()||physical.width()>8192||physical.height()>192)return;
@@ -868,7 +954,7 @@ public:
             for(auto *im:{&ink,&blank}){im->setDevicePixelRatio(dpr);im->fill(Qt::transparent);}
             auto render=[&](QImage &im,bool text){
                 QPainter painter(&im);painter.setFont(bar->font());
-                for(int i=0;i<bar->count();++i){
+                for(int i=active;i<=active;++i){
                     QStyleOptionTab opt;opt.initFrom(bar);opt.rect=bar->tabRect(i);opt.shape=bar->shape();
                     opt.tabIndex=i;opt.documentMode=bar->documentMode();
                     opt.position=i==0?QStyleOptionTab::Beginning:i==bar->count()-1?QStyleOptionTab::End:QStyleOptionTab::Middle;
@@ -884,10 +970,17 @@ public:
                     const auto textRect=bar->style()->subElementRect(QStyle::SE_TabBarTabText,&opt,bar);
                     opt.text=text?bar->fontMetrics().elidedText(bar->tabText(i),bar->elideMode(),qMax(0,textRect.width())):QString();
                     if(!text)opt.icon=QIcon();
+                    if(!text){
+                        QPainter bg(&titleBackdrop);
+                        bar->style()->drawControl(QStyle::CE_TabBarTabShape,&opt,&bg,bar);
+                    }
                     bar->style()->drawControl(QStyle::CE_TabBarTabLabel,&opt,&painter,bar);
                 }
             };
+            titleBackdrop=QImage(physical,QImage::Format_ARGB32_Premultiplied);
+            titleBackdrop.setDevicePixelRatio(dpr);titleBackdrop.fill(bar->palette().color(QPalette::Window));
             render(ink,true);render(blank,false);
+            cacheTitleForeground(ink,blank,bar->palette());
             titleMask=QImage(physical,QImage::Format_ARGB32_Premultiplied);
             titleMask.setDevicePixelRatio(dpr);titleMask.fill(Qt::transparent);
             // Tint the individual tab silhouettes, not their bounding strip.
@@ -896,25 +989,14 @@ public:
                 QPainter shapePainter(&titleMask);
                 shapePainter.setRenderHint(QPainter::Antialiasing);
                 shapePainter.setPen(Qt::NoPen);shapePainter.setBrush(Qt::white);
-                for(int i=0;i<bar->count();++i){
-                    // Leave a pixel of guard around the native antialiased edge.
-                    const QRectF r=QRectF(bar->tabRect(i)).adjusted(1,1,-1,-1);
-                    if(!r.isValid())continue;
+                const QRectF r=QRectF(bar->tabRect(active)).adjusted(1,1,-1,-1);
+                if(r.isValid()){
                     const auto radius=shapeRadius(r);
                     shapePainter.drawRoundedRect(r,radius,radius);
                 }
             }
-            for(int y=0;y<physical.height();++y)for(int x=0;x<physical.width();++x)
-                if(ink.pixel(x,y)!=blank.pixel(x,y))
-                    for(int yy=qMax(0,y-1);yy<=qMin(physical.height()-1,y+1);++yy)
-                        for(int xx=qMax(0,x-1);xx<=qMin(physical.width()-1,x+1);++xx)
-                            titleMask.setPixel(xx,yy,0);
-
         }
-        QImage tint(physical,QImage::Format_ARGB32_Premultiplied);tint.setDevicePixelRatio(dpr);tint.fill(Qt::transparent);
-        {QPainter layer(&tint);layer.setOpacity(.22*spec.titlebarStrength/100.);layer.fillRect(rect(),gradient);
-         layer.setOpacity(1);layer.setCompositionMode(QPainter::CompositionMode_DestinationIn);layer.drawImage(QPoint(),titleMask);}
-        p.drawImage(QPoint(),tint);
+        compositeTitle(p,colors,bar->tabRect(active),bar->palette());
     }
     void paintEvent(QPaintEvent *) override {
         if(!parentWidget())return;
@@ -935,10 +1017,17 @@ public:
         setPatternStops(gradient,colors,spec.pattern,phase);
         const bool spatial=isSpatialGradient(spec.pattern);
         if(auto *bar=qobject_cast<QTabBar*>(parentWidget());bar&&spec.titlebarFill){
-            paintTabBackground(painter,bar,spatial?spatialGradientBrush(colors,spec.pattern,phase,rect(),spec.scale):QBrush(gradient));return;
+            paintTabBackground(painter,bar,colors);return;
         }
         if(auto *dock=qobject_cast<QDockWidget*>(parentWidget());dock&&spec.titlebarFill){
-            paintTitleBackground(painter,dock,spatial?spatialGradientBrush(colors,spec.pattern,phase,rect(),spec.scale):QBrush(gradient));return;
+            paintTitleBackground(painter,dock,colors);return;
+        }
+        if(appliedTitleInk.isValid()){
+            if(auto *w=parentWidget()){
+                w->setProperty("aftermarket-title-ink",QVariant());
+                for(auto *child:w->findChildren<QWidget*>(QString(),Qt::FindDirectChildrenOnly))if(child!=this)child->update();
+            }
+            appliedTitleInk=QColor{};
         }
         painter.setOpacity(spec.accentStrength/100.);
         if(auto *s=qobject_cast<QSlider*>(parentWidget())) {

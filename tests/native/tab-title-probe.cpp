@@ -65,18 +65,15 @@ static void verify(){
  bool animated=false;
  if(layer){const auto initial=layer->grab().toImage();for(int i=0;i<4&&!animated;++i){QTest::qWait(100);animated=initial!=layer->grab().toImage();}}
  check("gradient_motion",animated);
- auto *moreA=qobject_cast<QToolButton*>(t->tabButton(idx(t,a),QTabBar::RightSide));
  auto *moreB=qobject_cast<QToolButton*>(t->tabButton(idx(t,b),QTabBar::RightSide));
- check("tab_overflow_slots",moreA&&moreB&&moreA->objectName()=="aftermarket-tab-more"&&moreB->objectName()=="aftermarket-tab-more");
+ check("tab_overflow_slots",!t->tabButton(idx(t,a),QTabBar::RightSide)&&moreB&&moreB->objectName()=="aftermarket-tab-more");
  bool reveal=false,conceal=false,correct=false,stable=false,inactiveClean=false;
- if(moreA&&moreB){
+ if(moreB){
     const auto rA=t->tabRect(idx(t,a)),rB=t->tabRect(idx(t,b));
     QCursor::setPos(b->widget()->mapToGlobal(b->widget()->rect().center()));QTest::qWait(120);
-    const auto restingA=moreA->grab().toImage(),restingB=moreB->grab().toImage();
+    const auto restingB=moreB->grab().toImage();
     QCursor::setPos(t->mapToGlobal(rA.center()));QTest::qWait(180);
-    inactiveClean=moreA->grab().toImage()==restingA&&moreA->testAttribute(Qt::WA_TransparentForMouseEvents);
-    QCursor::setPos(moreA->mapToGlobal(moreA->rect().center()));QTest::qWait(180);
-    inactiveClean&=moreA->grab().toImage()==restingA;
+    inactiveClean=!t->tabButton(idx(t,a),QTabBar::RightSide)&&moreB->grab().toImage()==restingB&&rA.width()<=32;
     QCursor::setPos(t->mapToGlobal(rB.center()));QTest::qWait(180);
     reveal=moreB->grab().toImage()!=restingB;
     stable=t->tabRect(idx(t,a))==rA&&t->tabRect(idx(t,b))==rB;
@@ -106,7 +103,7 @@ static void verify(){
  QTest::mouseClick(t,Qt::LeftButton,Qt::NoModifier,t->tabRect(idx(t,a)).center());QTest::qWait(150);
  check("switch_tab",t->currentIndex()==idx(t,a)&&a->widget()->geometry().top()==0);
  auto *switchedA=t->tabButton(idx(t,a),QTabBar::RightSide),*switchedB=t->tabButton(idx(t,b),QTabBar::RightSide);
- check("tab_active_hit_target",switchedA&&switchedB&&!switchedA->testAttribute(Qt::WA_TransparentForMouseEvents)&&switchedB->testAttribute(Qt::WA_TransparentForMouseEvents));
+ check("tab_active_hit_target",switchedA&&!switchedB&&!switchedA->testAttribute(Qt::WA_TransparentForMouseEvents));
 
  check("active_title_expands",t->tabRect(idx(t,a)).width()>t->tabRect(idx(t,b)).width());
  t->grab().save(qEnvironmentVariable("PRESET_ROOT")+"/active-tab-switched.png");

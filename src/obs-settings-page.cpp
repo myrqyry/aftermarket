@@ -326,7 +326,7 @@ void ObsSettingsPage::attach(QDialog *dialog){
         strengthForm->addRow(label,spin);return spin;
     };
     entry->titlebarStrength=strength("aftermarket-setting-titlebar-strength","Titlebar strength",200,spec.titlebarStrength,
-        "Full dock header and title-tab tint. 100% is the original wash; 0% restores the native background.");
+        "Full dock header and active-tab gradient. 200% is full color with readable title ink; 0% restores the native background.");
     entry->accentStrength=strength("aftermarket-setting-accent-strength","Accent strength",100,spec.accentStrength,
         "Gradient underlines, slider tracks, progress and gain rings. 0% retains native value cues; meter colors are unchanged.");
     surfaceGroup.second->addLayout(strengthForm);

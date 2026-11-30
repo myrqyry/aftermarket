@@ -9,6 +9,15 @@ mkdir -p "$cfg/plugins/aftermarket/bin/64bit" "$cfg/plugins/tab-probe/bin/64bit"
 cp "$module" "$cfg/plugins/aftermarket/bin/64bit/aftermarket.so"
 printf '[General]\nFirstRun=true\nConfirmOnExit=false\n' >"$cfg/user.ini"
 printf '{"enabled":true,"motion":true,"collapsiblePropertyGroups":true,"rules":[],"gradient":{"enabled":true,"titlebars":true,"titlebarFill":%s,"sliders":false,"progress":false,"pattern":"flow","period":1200,"colors":["#31748f","#c4a7e7"]}}\n' "${TAB_TITLE_FILL:-true}" >"$cfg/plugin_config/aftermarket/rules.json"
+if [[ "${CURRENT_HEADER_STYLE:-0}" == 1 ]]; then
+ python3 - "$cfg/plugin_config/aftermarket/rules.json" <<'PY2'
+import json,sys
+from pathlib import Path
+p=Path(sys.argv[1]);d=json.loads(p.read_text())
+d['gradient'].update(pattern='vortex',period=4000,scale=125,colors=[],titlebars=False,titlebarFill=True,titlebarStrength=200)
+p.write_text(json.dumps(d))
+PY2
+fi
 if [[ -n "${SECTION_TEST_THEME:-}" ]]; then
  cp -a "$HOME/.config/obs-studio/themes" "$cfg/"
  printf '\n[Appearance]\nTheme=%s\nFontScale=10\nDensity=-2\n' "$SECTION_TEST_THEME" >>"$cfg/user.ini"

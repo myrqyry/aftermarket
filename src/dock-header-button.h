@@ -81,7 +81,8 @@ protected:
         painter.setRenderHint(QPainter::Antialiasing);
         const auto pal=palette();
         const auto group=isEnabled()?QPalette::Active:QPalette::Disabled;
-        const QColor foreground=pal.color(group,QPalette::ButtonText);
+        const auto titleInk=parentWidget()?parentWidget()->property("aftermarket-title-ink").value<QColor>():QColor{};
+        QColor foreground=titleInk.isValid()?titleInk:pal.color(group,QPalette::ButtonText);
         const QColor accent=pal.color(group,QPalette::Highlight);
         const QColor base=pal.color(group,QPalette::Button);
         const bool active=isCheckable()&&isChecked();
@@ -90,12 +91,15 @@ protected:
         const auto radius=shapeRadius(face);
         if(softTouchMaterialEnabled()){
             const auto material=materialSurface(this,group);
+            if(titleInk.isValid())foreground=materialInk(pal.color(group,QPalette::ButtonText),material,4.5);
             paintSoftSurface(painter,face,material,isDown()||active,radius);
             if(isEnabled())paintBuriedLight(painter,face,accent,active?1.:feedback/36.,radius);
         }else if(active||feedback>0){
             painter.setPen(QPen(active?accent:pal.color(group,QPalette::Mid),
                                 active?1.0:0.7));
-            painter.setBrush(paletteBlend(base,accent,feedback));
+            const auto surface=paletteBlend(base,accent,feedback);
+            if(titleInk.isValid())foreground=materialInk(pal.color(group,QPalette::ButtonText),surface,4.5);
+            painter.setBrush(surface);
             painter.drawRoundedRect(face,radius,radius);
         }
         const qreal cx=width()/2.0,cy=height()/2.0;
