@@ -781,6 +781,8 @@ static bool startCustomUi(){
         };
         services.healthPlacement=[]{return healthStats?int(healthStats->placement()):0;};
         services.setHealthPlacement=[](int value){return healthStats&&healthStats->setPlacement(static_cast<augment::HealthPlacement>(value));};
+        services.diskWarningGiB=[]{return healthStats?healthStats->diskWarningGiB():5;};
+        services.setDiskWarningGiB=[](int value){return healthStats&&healthStats->setDiskWarningGiB(value);};
         services.healthStatsEnabled=[]{return healthStats&&healthStats->enabled();};
         services.setHealthStats=[](bool enabled){
             if(!healthStats||!healthStats->setEnabled(enabled))return false;

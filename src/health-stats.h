@@ -24,10 +24,13 @@ struct HealthSample {
 class HealthPolicy {
 public:
     QStringList update(const HealthSample&);
+    void setDiskWarningGiB(int value){diskWarningGiB_=qBound(1,value,1000);states_.remove("Recording disk space");}
+    int diskWarningGiB()const{return diskWarningGiB_;}
     void reset(){previous_.reset();states_.clear();}
 private:
     struct State {int high=0,hold=0;};
     QHash<QString,State> states_;
+    int diskWarningGiB_=5;
     std::optional<HealthSample> previous_;
 };
 enum class HealthPlacement {StatusBar=0,MenuBar=1,Both=2,CommandField=3};
@@ -40,6 +43,8 @@ public:
     bool setEnabled(bool);
     HealthPlacement placement()const{return placement_;}
     bool setPlacement(HealthPlacement);
+    int diskWarningGiB()const{return policy_.diskWarningGiB();}
+    bool setDiskWarningGiB(int value);
     void poll();
     void setCommandField(QLineEdit *);
 protected:

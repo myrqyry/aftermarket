@@ -48,7 +48,8 @@ struct ObsSettingsPage::Entry {
     QPointer<QWidget> page;
     QPointer<QLabel> message;
     QPointer<QComboBox> ellipsis,propertyColumns,gradientPattern,tooltipWidth,healthPlacement;
-    int columnsBaseline=0,tooltipBaseline=360,healthPlacementBaseline=0;
+    int columnsBaseline=0,tooltipBaseline=360,healthPlacementBaseline=0,diskWarningBaseline=5;
+    QPointer<QSpinBox> diskWarning;
     QPointer<QPushButton> applyButton;
     QHash<QString,QPointer<QCheckBox>> flags;
     QHash<QString,bool> baseline;
@@ -224,7 +225,16 @@ void ObsSettingsPage::attach(QDialog *dialog){
             form->addRow("Alert placement",entry->healthPlacement);healthGroup.second->addLayout(form);
             entry->healthPlacement->setToolTip("Command field shows alerts inside the launcher; if hidden, alerts fall back to the status bar. Top placement uses the Settings corner.");
         }
-        describe(healthGroup,"Conditional alerts for new frame drops, stream reconnects, sustained CPU/GPU pressure, congestion or less than 5 GiB free on the configured recording disk. Hidden while healthy; hover or click for details.");
+        if(services_.diskWarningGiB&&services_.setDiskWarningGiB){
+            auto *form=formLayout();entry->diskWarning=new QSpinBox(healthGroup.first);
+            entry->diskWarning->setObjectName("aftermarket-setting-disk-warning");
+            entry->diskWarning->setRange(1,1000);entry->diskWarning->setSuffix(" GiB");
+            entry->diskWarningBaseline=services_.diskWarningGiB();
+            entry->diskWarning->setValue(entry->diskWarningBaseline);
+            form->addRow("Recording disk warning below",entry->diskWarning);healthGroup.second->addLayout(form);
+            entry->diskWarning->setToolTip("Amber below this threshold; red below 1 GiB. Uses the active recording destination.");
+        }
+        describe(healthGroup,"Amber for sustained pressure or low recording space; red for output impairment or critically low space. Hidden while healthy; hover or click for details.");
     }
     auto textures=section(appearance,"Surface textures");
     entry->textures=new SurfaceTextureEditor(*controller_,textures.first);
@@ -406,6 +416,7 @@ void ObsSettingsPage::attach(QDialog *dialog){
     entry->propertyColumns->addItem("Up to 2 columns",2);
     entry->propertyColumns->addItem("Up to 3 columns",3);
     if(entry->healthPlacement)entry->healthPlacementBaseline=entry->healthPlacement->currentData().toInt();
+    if(entry->diskWarning)entry->diskWarningBaseline=entry->diskWarning->value();
     entry->columnsBaseline=controller_->propertyColumns();
     entry->propertyColumns->setCurrentIndex(entry->propertyColumns->findData(entry->columnsBaseline));
     propertyForm->addRow("Source / filter settings",entry->propertyColumns);
@@ -462,6 +473,7 @@ void ObsSettingsPage::attach(QDialog *dialog){
         if(entry->knobSources&&entry->knobSources->text()!=spec.knobSources.join(", "))
             changed=true;
         if(entry->healthPlacement&&entry->healthPlacement->currentData().toInt()!=entry->healthPlacementBaseline)changed=true;
+        if(entry->diskWarning&&entry->diskWarning->value()!=entry->diskWarningBaseline)changed=true;
         if(entry->tooltipWidth&&entry->tooltipWidth->currentData().toInt()!=entry->tooltipBaseline)changed=true;
         if(entry->propertyColumns&&entry->propertyColumns->currentData().toInt()!=entry->columnsBaseline)
             changed=true;
@@ -484,6 +496,7 @@ void ObsSettingsPage::attach(QDialog *dialog){
     };
     if(entry->textures)entry->textures->changed=updateDirty;
     if(entry->healthPlacement)QObject::connect(entry->healthPlacement,&QComboBox::currentIndexChanged,page,[updateDirty](int){updateDirty();});
+    if(entry->diskWarning)QObject::connect(entry->diskWarning,&QSpinBox::valueChanged,page,[updateDirty](int){updateDirty();});
     QObject::connect(entry->tooltipWidth,&QComboBox::currentIndexChanged,page,[updateDirty](int){updateDirty();});
     QObject::connect(entry->propertyColumns,qOverload<int>(&QComboBox::currentIndexChanged),page,[updateDirty](int){updateDirty();});
     QObject::connect(entry->ellipsis,qOverload<int>(&QComboBox::currentIndexChanged),
@@ -588,6 +601,16 @@ bool ObsSettingsPage::commit(const std::shared_ptr<Entry> &entry){
             auto write=[this](int value,QString &e){
                 if(services_.setHealthPlacement(value))return true;
                 e="Unable to save the performance alert placement.";return false;
+            };
+            changes.append({[write,next](QString&e){return write(next,e);},[write,old]{QString ignored;write(old,ignored);}});
+        }
+    }
+    if(entry->diskWarning&&services_.setDiskWarningGiB){
+        const int old=entry->diskWarningBaseline,next=entry->diskWarning->value();
+        if(old!=next){
+            auto write=[this](int value,QString &error){
+                if(services_.setDiskWarningGiB(value))return true;
+                error="Unable to save the recording disk warning threshold.";return false;
             };
             changes.append({[write,next](QString&e){return write(next,e);},[write,old]{QString ignored;write(old,ignored);}});
         }
@@ -724,6 +747,7 @@ bool ObsSettingsPage::commit(const std::shared_ptr<Entry> &entry){
     for(auto it=entry->flags.cbegin();it!=entry->flags.cend();++it)
         if(it.value())entry->baseline[it.key()]=it.value()->isChecked();
     if(entry->healthPlacement)entry->healthPlacementBaseline=entry->healthPlacement->currentData().toInt();
+    if(entry->diskWarning)entry->diskWarningBaseline=entry->diskWarning->value();
     entry->columnsBaseline=controller_->propertyColumns();
     entry->tooltipBaseline=controller_->tooltipWidth();
     if(entry->textures)entry->textures->acceptSaved(controller_->textureSettings());

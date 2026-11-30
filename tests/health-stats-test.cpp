@@ -43,6 +43,11 @@ int main(int argc,char**argv){
  disk.recordingFreeBytes=8ULL*1024*1024*1024;
  for(int i=0;i<6;++i)diskPolicy.update(disk);
  CHECK(diskPolicy.update(disk).isEmpty());
+ diskPolicy.setDiskWarningGiB(10);
+ disk.recordingFreeBytes=8ULL*1024*1024*1024;
+ CHECK(diskPolicy.update(disk).contains("Recording disk space"));
+ diskPolicy.reset();
+ diskPolicy.setDiskWarningGiB(5);
  disk.recordingFreeBytes=0;
  CHECK(diskPolicy.update(disk).contains("Recording disk space"));
  disk.recordingFreeBytes.reset();
@@ -78,6 +83,22 @@ int main(int argc,char**argv){
   auto*b=main.findChild<QToolButton*>("aftermarket-health-stats");CHECK(b&&b->isHidden()&&widget.enabled());
   sample.recordingFreeBytes=4ULL*1024*1024*1024;
   widget.poll();CHECK(!b->isHidden()&&b->text().contains("4.0 GiB")&&b->toolTip().contains("Recording disk free: 4.0 GiB"));
+  CHECK(b->property("alertSeverity").toString()=="warning");
+  auto hasColor=[&](const QColor &color){
+   const auto img=b->grab().toImage();
+   int pixels=0;for(int y=0;y<img.height();++y)for(int x=0;x<img.width();++x)
+    if(img.pixelColor(x,y)==color)++pixels;
+   return pixels>10;
+  };
+  CHECK(hasColor(QColor("#efb64d")));
+  CHECK(widget.setDiskWarningGiB(10));
+  CHECK(widget.diskWarningGiB()==10);
+  CHECK(!widget.setDiskWarningGiB(0));
+  sample.recordingFreeBytes=8ULL*1024*1024*1024;widget.poll();
+  CHECK(!b->isHidden()&&b->text().contains("8.0 GiB"));
+  sample.recordingFreeBytes=512ULL*1024*1024;widget.poll();
+  CHECK(b->property("alertSeverity").toString()=="critical");
+  CHECK(hasColor(QColor("#b3263b")));
   sample.recordingFreeBytes.reset();widget.poll();CHECK(b->isHidden());
   widget.poll();sample.renderMissed=1;widget.poll();CHECK(!b->isHidden()&&b->text().contains("Rendering"));
   // New command-field placement keeps the field stationary, does not
@@ -143,6 +164,6 @@ int main(int argc,char**argv){
   CHECK(widget.setEnabled(false)&&b->isHidden());
  }
  CHECK(!main.findChild<QToolButton*>("aftermarket-health-stats"));
- {HealthStats widget(&main,tmp.filePath("health.ini"),[&]{return sample;},false);CHECK(!widget.enabled()&&widget.placement()==HealthPlacement::MenuBar);}
+ {HealthStats widget(&main,tmp.filePath("health.ini"),[&]{return sample;},false);CHECK(!widget.enabled()&&widget.placement()==HealthPlacement::MenuBar&&widget.diskWarningGiB()==10);}
  return 0;
 }

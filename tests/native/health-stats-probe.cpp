@@ -16,6 +16,7 @@
 #include <QListWidget>
 #include <QDir>
 #include <QStorageInfo>
+#include <QSpinBox>
 #include <util/config-file.h>
 #include <util/bmem.h>
 OBS_DECLARE_MODULE()
@@ -41,6 +42,19 @@ static void probe(){
  // exercise the healthy and recovery cases independently.
  const bool normal=button&&button->toolTip().startsWith("Performance normal");
  check("visibility_matches_sample",button&&(normal?button->isHidden():button->isVisible()&&!button->text().isEmpty()));
+ // This fixture configures a very high threshold on its own profile.
+ // Check a REAL visible, themed warning, not just its dynamic property.
+ bool colored=false;
+ if(button&&field&&button->isVisible()){
+  const auto img=button->grab().toImage();
+  const auto bg=QColor(button->property("alertSeverity").toString()=="critical"?"#b3263b":"#efb64d");
+  int pixels=0;
+  for(int y=0;y<img.height();++y)for(int x=0;x<img.width();++x)
+   if(img.pixelColor(x,y)==bg)++pixels;
+  colored=pixels>10&&field->rect().contains(button->geometry())&&field->textMargins().right()>button->width();
+ }
+ check("colored_command_alert",colored);
+
  if(button&&button->isVisible())main->menuBar()->grab().save(qEnvironmentVariable("PRESET_ROOT")+"/alert.png");
  auto *settings=main->findChild<QAction*>("action_Settings");
  if(!settings){check("settings",false);main->close();return;}
@@ -50,8 +64,11 @@ static void probe(){
   auto *toggle=dialog?dialog->findChild<QCheckBox*>("aftermarket-setting-health-stats"):nullptr;
   check("settings",toggle&&toggle->isChecked());
   auto*placement=dialog?dialog->findChild<QComboBox*>("aftermarket-setting-health-placement"):nullptr;
+  auto *disk=dialog?dialog->findChild<QSpinBox*>("aftermarket-setting-disk-warning"):nullptr;
   auto*buttons=dialog?dialog->findChild<QDialogButtonBox*>():nullptr;
   auto apply=[&]{if(buttons&&buttons->button(QDialogButtonBox::Apply))buttons->button(QDialogButtonBox::Apply)->click();};
+  check("disk_threshold_setting",disk&&disk->value()==1000);
+  if(disk){disk->setValue(5);apply();qApp->processEvents();}
   if(placement&&button){
    placement->setCurrentIndex(placement->findData(0));apply();qApp->processEvents();
    check("bottom_placement",button->parentWidget()==main->statusBar());
