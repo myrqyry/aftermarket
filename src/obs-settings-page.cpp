@@ -3,6 +3,7 @@
 #include "augment.h"
 #include "dock-title-icons.h"
 #include "gradient.h"
+#include "surface-texture-editor.h"
 #include "palette-preview.h"
 #include <QGroupBox>
 #include <QColorDialog>
@@ -54,6 +55,7 @@ struct ObsSettingsPage::Entry {
     QPointer<QLineEdit> gradientColors,knobSources;
     QPointer<QSpinBox> gradientPeriod,gradientScale,titlebarStrength,accentStrength;
     QPointer<QSlider> stripeStrength;
+    QPointer<SurfaceTextureEditor> textures;
     QJsonObject gradientBaseline,listRowsBaseline;
     QString existingMode;
     bool editPending=false;
@@ -224,6 +226,22 @@ void ObsSettingsPage::attach(QDialog *dialog){
         }
         describe(healthGroup,"Conditional alerts for new frame drops, stream reconnects, sustained CPU/GPU pressure or congestion. Hidden while healthy; hover or click for details.");
     }
+    auto textures=section(appearance,"Surface textures");
+    entry->textures=new SurfaceTextureEditor(*controller_,textures.first);
+    textures.second->addWidget(entry->textures);
+    textures.first->setVisible(!controller_->textureRoles().isEmpty()&&!controller_->texturePatterns().isEmpty());
+    QObject::connect(tabs,&QTabWidget::currentChanged,page,[entry,textures](int index){
+        if(index==0&&entry->textures){
+            entry->textures->refreshChoices();
+            textures.first->setVisible(!entry->textures->isHidden());
+        }
+    });
+    QObject::connect(nav,&QListWidget::currentRowChanged,page,[entry,textures,tabs,stack,page](int index){
+        if(index==stack->indexOf(page)&&tabs->currentIndex()==0&&entry->textures){
+            entry->textures->refreshChoices();
+            textures.first->setVisible(!entry->textures->isHidden());
+        }
+    });
     appearance.second->addStretch(1);
 
     auto menus=makeTab("Menus");
@@ -428,6 +446,7 @@ void ObsSettingsPage::attach(QDialog *dialog){
         for(auto it=entry->flags.cbegin();it!=entry->flags.cend();++it)
             if(it.value()&&it.value()->isChecked()!=entry->baseline.value(it.key(),false))
                 changed=true;
+        if(entry->textures&&entry->textures->dirty())changed=true;
         GradientSpec spec;
         GradientSpec::parse(entry->gradientBaseline,spec);
         QStringList originalColors;
@@ -463,6 +482,7 @@ void ObsSettingsPage::attach(QDialog *dialog){
             // Do not disable native Apply: OBS may have OTHER unsaved fields.
         }
     };
+    if(entry->textures)entry->textures->changed=updateDirty;
     if(entry->healthPlacement)QObject::connect(entry->healthPlacement,&QComboBox::currentIndexChanged,page,[updateDirty](int){updateDirty();});
     QObject::connect(entry->tooltipWidth,&QComboBox::currentIndexChanged,page,[updateDirty](int){updateDirty();});
     QObject::connect(entry->propertyColumns,qOverload<int>(&QComboBox::currentIndexChanged),page,[updateDirty](int){updateDirty();});
@@ -683,6 +703,13 @@ bool ObsSettingsPage::commit(const std::shared_ptr<Entry> &entry){
                             if(c)c->setGradientSettings(originalGradient,&ignored);
                         }});
     }
+    if(entry->textures&&entry->textures->dirty()){
+        const auto previous=controller_->textureSettings();
+        const auto next=entry->textures->settings();
+        const auto expected=entry->textures->baseline();
+        changes.append({[c,next,expected](QString &e){return c&&c->setTextureSettings(next,&e,&expected);},
+                        [c,previous]{if(c)c->setTextureSettings(previous);}});
+    }
     int applied=0;
     for(const auto &change:changes){
         if(!change.apply(error)){
@@ -699,6 +726,7 @@ bool ObsSettingsPage::commit(const std::shared_ptr<Entry> &entry){
     if(entry->healthPlacement)entry->healthPlacementBaseline=entry->healthPlacement->currentData().toInt();
     entry->columnsBaseline=controller_->propertyColumns();
     entry->tooltipBaseline=controller_->tooltipWidth();
+    if(entry->textures)entry->textures->acceptSaved(controller_->textureSettings());
     entry->gradientBaseline=controller_->gradientSettings();
     entry->listRowsBaseline=controller_->listRowSettings();
     entry->existingMode=mode==Qt::ElideMiddle?"middle":"end";

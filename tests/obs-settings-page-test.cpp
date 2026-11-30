@@ -19,6 +19,8 @@
 #include <QDockWidget>
 #include <QTemporaryDir>
 #include <QFile>
+#include <QDir>
+#include <QJsonArray>
 #include <QSettings>
 #include <QSignalBlocker>
 #include <QTabWidget>
@@ -307,6 +309,54 @@ int main(int argc,char **argv){
         REQUIRE(dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Apply)->isEnabled());
 
         dialog->close();QApplication::processEvents();
+    }
+    {
+        // Compatible theme roles and validated assets are opt-in.
+        QDir().mkpath(dir.filePath("patterns"));
+        QDir::setSearchPaths("theme",{dir.path()});
+        QFile tile(dir.filePath("patterns/grid.svg"));REQUIRE(tile.open(QIODevice::WriteOnly));
+        tile.write("<svg xmlns='http://www.w3.org/2000/svg' width='8' height='8'><path fill='#908caa' fill-opacity='0.12' d='M0 0h1v8H0z'/></svg>");tile.close();
+        const QString native="QDialog {background-color:#202020; /* aftermarket-surface:settings */ background-image:none;} QPushButton {/* aftermarket-surface:buttons */ background-image:none;}";
+        app.setStyleSheet(native);
+        auto *dialog=openSettings();bridge->scan();
+        dialog->findChild<QListWidget*>("listWidget")->setCurrentRow(9);
+        auto *surface=dialog->findChild<QComboBox*>("aftermarket-texture-surface");
+        auto *mode=dialog->findChild<QComboBox*>("aftermarket-texture-mode");
+        auto *pattern=dialog->findChild<QComboBox*>("aftermarket-texture-pattern");
+        auto *strength=dialog->findChild<QSpinBox*>("aftermarket-texture-strength");
+        auto *add=dialog->findChild<QPushButton*>("aftermarket-texture-add");
+        auto *ink=dialog->findChild<QLineEdit*>("aftermarket-texture-ink");
+        REQUIRE(surface&&mode&&pattern&&strength&&add&&ink);
+        REQUIRE(surface->count()==2&&mode->currentData().toString()=="inherit");
+        surface->setCurrentIndex(surface->findData("settings"));
+        mode->setCurrentIndex(mode->findData("custom"));
+        REQUIRE(pattern->currentData().toString()=="grid.svg");
+        strength->setValue(75);
+        ink->setText("#aabbcc");
+        add->click();strength->setValue(35);
+        surface->setCurrentIndex(surface->findData("buttons"));
+        mode->setCurrentIndex(mode->findData("none"));
+        REQUIRE(controller.textureSettings().isEmpty()&&app.styleSheet()==native);
+        auto *apply=dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Apply);
+        REQUIRE(apply->isEnabled());apply->click();app.processEvents();
+        const auto saved=controller.textureSettings();
+        auto layers=saved.value("settings").toObject().value("layers").toArray();
+        REQUIRE(layers.size()==2&&layers[0].toObject().value("strength").toInt()==75);
+        REQUIRE(layers[1].toObject().value("strength").toInt()==35);
+        REQUIRE(saved.value("buttons").toObject().value("mode").toString()=="none");
+        REQUIRE(app.styleSheet()!=native);
+        mode->setCurrentIndex(mode->findData("inherit"));
+        dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Cancel)->click();
+        app.processEvents();REQUIRE(controller.textureSettings()==saved);
+        dialog=openSettings();bridge->scan();
+        surface=dialog->findChild<QComboBox*>("aftermarket-texture-surface");
+        mode=dialog->findChild<QComboBox*>("aftermarket-texture-mode");
+        REQUIRE(surface&&mode);
+        surface->setCurrentIndex(surface->findData("buttons"));
+        REQUIRE(mode->currentData().toString()=="none");
+        dialog->close();app.processEvents();
+        REQUIRE(controller.setTextureSettings({}));
+        app.setStyleSheet({});
     }
     {
         auto *dialog=openSettings();

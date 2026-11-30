@@ -1,5 +1,24 @@
 # Active work
 
+## Native surface texture overrides (2026-11-29)
+
+Theme-agnostic opt-in marker contract, Colorway independently defines nine
+surface roles. SurfaceTextures validates local single-ink SVG geometry,
+scales explicit fill alpha, recolors, rasterizes and composes up to three
+layers at bounded seamless dimensions; Qt renders cached static PNG tiles.
+Only marked background-image values in resolved QSS are replaced. No
+original asset or theme mutation. Inherit/none/custom, persistent rules.json
+with conflict detection, safe-mode teardown and theme-change reapplication.
+SurfaceTextureEditor in native Aftermarket Appearance, conditional detection,
+live tile preview, add/remove/reorder layers, strength/scale/quarter-turn/ink,
+native Apply/Cancel/OK. Missing assets on runtime theme switch inherit.
+RED/green renderer and settings tests; 50/50 CTest; isolated OBS native
+7/7 checks with actual Neumorphic 90s Anime at density -2 and 24 patterns.
+Evidence /tmp/am-surface-native.1nTfi9/editor.png, applied.png and obs.log.
+No arbitrary rotation, arbitrary SVG imports, unmarked selectors or
+per-theme-specific override profiles; 512px tile limit is explicit.
+
+
 ## 2026-11-29 Independent gradient intensity controls
 
 Add persisted titlebarStrength (0–200%, default 100 = original .22

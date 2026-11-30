@@ -3,6 +3,7 @@
 #include "app-text-elision.h"
 #include "menu-layout.h"
 #include "theme-picker.h"
+#include "surface-textures.h"
 #include "motion.h"
 #include "gradient.h"
 #include <QElapsedTimer>
@@ -254,7 +255,7 @@ struct Rules {
     };
     std::vector<Custom> customEntries;
     GradientSpec gradient;
-    QJsonObject gradientRaw;
+    QJsonObject gradientRaw,textureRaw;
     explicit Rules(QString file, Logger sink): path(std::move(file)), logger(std::move(sink)) {
         if (!QFileInfo::exists(path)) {
             QDir().mkpath(QFileInfo(path).absolutePath());
@@ -285,7 +286,7 @@ struct Rules {
              (root.value("tooltipWidth").toInt(-1)!=0&&(root.value("tooltipWidth").toInt(-1)<160||root.value("tooltipWidth").toInt(-1)>640)))) ||
             !validListRows(root.value("listRows"))) return false;
         GradientSpec nextGradient;
-        if(!GradientSpec::parse(root.value("gradient"),nextGradient))return false;
+        if(!GradientSpec::parse(root.value("gradient"),nextGradient)||!SurfaceTextures::valid(root.value("textures")))return false;
         std::vector<Rule> next;
         for (const auto &v : root.value("rules").toArray()) {
             if (!v.isObject()) return false;
@@ -390,6 +391,7 @@ struct Rules {
         entries = std::move(next);
         gradient=nextGradient;
         gradientRaw=root.value("gradient").toObject();
+        textureRaw=root.value("textures").toObject();
         return true;
     }
     void refresh() {
@@ -776,10 +778,12 @@ struct Controller::State {
     QHash<QMenu*,Overlay*> menus;
     bool suspended=false;
     GradientController gradients;
+    SurfaceTextures textures;
     TooltipWidth tooltips;
     QFileSystemWatcher watcher;
     QTimer reload;
     void refreshGradients(){
+        textures.configure(rules.textureRaw,rules.enabled&&!suspended);
         tooltips.configure(rules.enabled&&!suspended?rules.tooltipWidth:0);
         auto spec=rules.gradient;spec.enabled &= rules.enabled&&!suspended;spec.knobs &= rules.enabled&&!suspended;
         const bool motion=rules.enabled&&rules.motion&&!suspended;
@@ -843,7 +847,7 @@ bool fail(QString *error, const QString &message) {
     if (error) *error=message;
     return false;
 }
-bool editRules(Rules &current, const QJsonObject &entry, bool remove, QString *error, const bool *motion=nullptr, const QJsonObject *gradient=nullptr, const QJsonObject *expected=nullptr, const bool *compactMenus=nullptr, const bool *overflow=nullptr, const bool *hidden=nullptr, const QJsonObject *custom=nullptr,const QString *removeCustom=nullptr,const bool *submenuSelections=nullptr,const bool *modernTransforms=nullptr,const bool *collapsibleGroups=nullptr,const bool *mixerBackside=nullptr,const QJsonObject *listRows=nullptr,const bool *hamburgerMenuBar=nullptr,const int *propertyColumns=nullptr,const int *tooltipWidth=nullptr) {
+bool editRules(Rules &current, const QJsonObject &entry, bool remove, QString *error, const bool *motion=nullptr, const QJsonObject *gradient=nullptr, const QJsonObject *expected=nullptr, const bool *compactMenus=nullptr, const bool *overflow=nullptr, const bool *hidden=nullptr, const QJsonObject *custom=nullptr,const QString *removeCustom=nullptr,const bool *submenuSelections=nullptr,const bool *modernTransforms=nullptr,const bool *collapsibleGroups=nullptr,const bool *mixerBackside=nullptr,const QJsonObject *listRows=nullptr,const bool *hamburgerMenuBar=nullptr,const int *propertyColumns=nullptr,const int *tooltipWidth=nullptr,const QJsonObject *textures=nullptr) {
     // Read the actual latest file, not the controller's last-good cache.
     QFile in(current.path);
     if (!in.open(QIODevice::ReadOnly)) return fail(error,"Cannot read rules.json");
@@ -853,7 +857,11 @@ bool editRules(Rules &current, const QJsonObject &entry, bool remove, QString *e
     if (before.size()>maxRuleBytes || !validator.parse(before))
         return fail(error,"Invalid rules.json; fix the file before editing.");
     auto root=QJsonDocument::fromJson(before).object();
-    if (gradient) {
+    if(textures){
+        if(expected&&root.value("textures").toObject()!=*expected)return fail(error,"Texture settings changed elsewhere. Reopen settings.");
+        root["textures"]=*textures;
+    }
+    else if (gradient) {
         if(expected&&root.value("gradient").toObject()!=*expected)
             return fail(error,"Settings changed elsewhere. Reload before applying.");
         root["gradient"]=*gradient;
@@ -932,6 +940,15 @@ bool editRules(Rules &current, const QJsonObject &entry, bool remove, QString *e
 void Controller::setMeterProvider(MeterProvider provider) {state->gradients.setMeterProvider(std::move(provider));}
 void Controller::setAudioProvider(AudioProvider provider,AudioReset reset) {
     state->gradients.setAudioProvider(std::move(provider),std::move(reset));
+}
+QJsonObject Controller::textureSettings() const {state->rules.refresh();return state->rules.textureRaw;}
+QStringList Controller::textureRoles() const{return state->textures.roles();}
+QStringList Controller::texturePatterns() const{return state->textures.patterns();}
+void Controller::refreshTextures(){state->textures.refresh();}
+bool Controller::setTextureSettings(const QJsonObject &spec,QString *error,const QJsonObject *expected){
+    if(!state->textures.preflight(spec,error))return false;
+    if(!editRules(state->rules,{},false,error,nullptr,nullptr,expected,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,&spec))return false;
+    state->refreshGradients();return true;
 }
 QJsonObject Controller::gradientSettings() const {state->rules.refresh();return state->rules.gradientRaw;}
 bool Controller::setGradientSettings(const QJsonObject &spec,QString *error,const QJsonObject *expected) {

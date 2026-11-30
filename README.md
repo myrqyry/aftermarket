@@ -414,3 +414,24 @@ The bundled libebur128 library and its queue header retain their original
 MIT and BSD-3-Clause terms; see the [third-party notices](third_party/libebur128/THIRD_PARTY_NOTICES.txt).
 OBS Studio, Qt, and separately installed companion plugins retain their own
 licenses. This license does not imply endorsement by their maintainers.
+
+### Surface textures
+
+In OBS Settings → Aftermarket → Appearance, the Surface textures editor
+appears when the applied theme declares compatible surface slots and local
+validated SVG tiles exist. Each role can inherit the theme, explicitly
+disable its texture, or use up to three ordered layers with independent
+pattern, strength (0–300%), scale (25–200%), quarter-turn rotation and ink.
+The editor stages changes until native Apply/OK, and previews the actual
+composed tile. Overrides persist by role across compatible palettes.
+
+Themes opt in with a comment immediately before a background-image
+declaration, e.g. `/* aftermarket-surface:workspace */ background-image: ...;`.
+Aftermarket discovers these markers in the resolved Qt stylesheet and
+validated SVGs in the theme search path's patterns directory. It replaces
+only the marked image values in memory, using cached local PNG tiles;
+it never rewrites theme files or requires Colorway. Inherit, safe mode,
+unsupported theme switches and unload restore native appearance. Layers
+must form a seamless repeating tile within 512×512 pixels. Imported SVGs
+must be static single-ink shapes with explicit inherited fill alpha;
+external resources, scripts, filters and arbitrary CSS are rejected.

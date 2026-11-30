@@ -26,6 +26,11 @@ public:
     bool runtimeSafeMode() const;
     void setMeterProvider(MeterProvider);
     void setAudioProvider(AudioProvider provider,AudioReset reset={});
+    QJsonObject textureSettings() const;
+    QStringList textureRoles() const;
+    QStringList texturePatterns() const;
+    bool setTextureSettings(const QJsonObject &,QString *error=nullptr,const QJsonObject *expected=nullptr);
+    void refreshTextures();
     QJsonObject gradientSettings() const;
     bool setGradientSettings(const QJsonObject &, QString *error = nullptr, const QJsonObject *expected = nullptr);
     bool hasHiddenRule(const QJsonObject &selector) const;

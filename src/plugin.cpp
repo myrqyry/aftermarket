@@ -853,6 +853,7 @@ static void frontendEvent(enum obs_frontend_event event, void *) {
                 event==OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGED)
             sourceInspector->refresh();
     }
+    if(event==OBS_FRONTEND_EVENT_THEME_CHANGED&&controller)controller->refreshTextures();
     if(event==OBS_FRONTEND_EVENT_FINISHED_LOADING){
         frontendReady=true;
         if(toolsMenu)toolsMenu->setState(uiActive,frontendReady);
