@@ -473,6 +473,29 @@ int main(int argc,char **argv){
    REQUIRE(titles.moreButton(dock)->isVisible());
    REQUIRE(!titles.glyph(dock)->isVisible());
  }
+ // A switch has a finite, non-interactive accent transition; disabling
+ // interface motion must leave no animated overlay.
+ {
+   QMainWindow window;window.setCentralWidget(new QLabel("Preview"));
+   auto *a=new QDockWidget("Alpha",&window),*b=new QDockWidget("Beta",&window);
+   a->setObjectName("scenesDock");b->setObjectName("sourcesDock");
+   a->setWidget(new QLabel("Alpha"));b->setWidget(new QLabel("Beta"));
+   window.addDockWidget(Qt::LeftDockWidgetArea,a);window.addDockWidget(Qt::LeftDockWidgetArea,b);
+   window.tabifyDockWidget(a,b);window.resize(800,550);window.show();b->raise();
+   auto wait=[&](int ms){QEventLoop loop;QTimer::singleShot(ms,&loop,&QEventLoop::quit);loop.exec();};
+   bool motion=true;augment::Panels panels(nullptr,[&]{return motion;});
+   augment::DockTitleIcons titles(&window,&panels,tmp.filePath("tab-motion.ini"));wait(100);
+   auto *bar=window.findChild<QTabBar*>();REQUIRE(bar&&bar->count()==2);
+   auto *indicator=bar->findChild<QWidget*>("aftermarket-tab-switch");
+   REQUIRE(indicator&&indicator->testAttribute(Qt::WA_TransparentForMouseEvents)&&!indicator->isVisible());
+   bar->setCurrentIndex(1-bar->currentIndex());wait(40);
+   REQUIRE(indicator->isVisible());
+   const auto first=indicator->grab().toImage();wait(65);
+   REQUIRE(indicator->isVisible()&&indicator->grab().toImage()!=first);
+   wait(200);REQUIRE(!indicator->isVisible());
+   motion=false;bar->setCurrentIndex(1-bar->currentIndex());wait(40);
+   REQUIRE(!indicator->isVisible());
+ }
  // A native tab group uses the actual Qt tab strip as its single header.
  {
    QMainWindow window;window.setCentralWidget(new QLabel("Preview"));
@@ -491,6 +514,7 @@ int main(int argc,char **argv){
     auto *bar=window.findChild<QTabBar*>();
     REQUIRE(bar&&bar->count()==2&&bar->isVisible()&&bar->isMovable());
     REQUIRE(bar->property("aftermarket-title-tabs").toBool());
+    REQUIRE(bar->styleSheet().contains("border-top-left-radius: 3px;")&&bar->styleSheet().contains("border-bottom-left-radius: 0px;"));
     REQUIRE(bar->tabText(0)=="Scenes"&&bar->tabText(1)=="Sources");
     REQUIRE(bar->tabToolTip(0)=="Scenes");
     REQUIRE(bar->tabRect(0).width()<bar->tabRect(1).width());

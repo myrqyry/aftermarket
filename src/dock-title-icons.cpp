@@ -17,6 +17,8 @@
 #include <QHoverEvent>
 #include <QCursor>
 #include <QTimer>
+#include <QVariantAnimation>
+#include "material-shape.h"
 #include <QStyle>
 #include <QAction>
 #include <QActionGroup>
@@ -34,6 +36,72 @@
 
 namespace augment {
 namespace {
+// The accent travels across the bottom edge of the native strip. It
+// never captures a stale title or intercepts a native tab interaction.
+class TabSwitchIndicator final : public QWidget {
+public:
+    explicit TabSwitchIndicator(QTabBar *bar,std::function<bool()> enabled)
+        :QWidget(bar),motionEnabled(std::move(enabled)){
+        setObjectName("aftermarket-tab-switch");
+        setAttribute(Qt::WA_TransparentForMouseEvents);
+        setAttribute(Qt::WA_NoSystemBackground);
+        setFocusPolicy(Qt::NoFocus);
+        animation.setStartValue(0.);
+        animation.setEndValue(1.);
+        animation.setDuration(180);
+        animation.setEasingCurve(QEasingCurve::OutCubic);
+        connect(&animation,&QVariantAnimation::valueChanged,this,[this](const QVariant &v){
+            if(!motionEnabled()){cancel();return;}
+            progress=v.toReal();update();
+        });
+        connect(&animation,&QVariantAnimation::finished,this,[this]{hide();});
+        hide();
+    }
+    void refresh(QTabBar *bar){
+        const int index=bar->currentIndex();
+        if(index<0||index>=bar->count()){cancel();previousId=0;return;}
+        const quintptr id=bar->tabData(index).toULongLong();
+        const QRectF target=bar->tabRect(index).intersected(bar->rect());
+        if(!target.isValid()){cancel();return;}
+        if(!previousId){previousId=id;destination=target;return;}
+        if(id!=previousId){
+            const auto start=isVisible()?interpolated():destination;
+            cancel();
+            previousId=id;origin=start;destination=target;
+            if(!motionEnabled()||!bar->isVisible())return;
+            progress=0;
+            setGeometry(bar->rect());raise();show();
+            animation.start();
+        }else{
+            destination=target;
+            if(isVisible()){
+                if(!motionEnabled()){cancel();return;}
+                setGeometry(bar->rect());raise();update();
+            }
+        }
+    }
+    void cancel(){animation.stop();hide();}
+protected:
+    void paintEvent(QPaintEvent*) override{
+        const auto r=interpolated();
+        if(!r.isValid())return;
+        QPainter p(this);p.setRenderHint(QPainter::Antialiasing);
+        auto color=palette().color(QPalette::Highlight);
+        // Fade into the selected tab's own native/gradient highlight.
+        color.setAlphaF(qBound(0.,1.-qMax(0.,progress-.7)/.3,1.));
+        p.fillRect(QRectF(r.left()+1,r.bottom()-2,qMax(0.,r.width()-2),2),color);
+    }
+private:
+    QRectF interpolated()const{
+        return QRectF(origin.topLeft()+(destination.topLeft()-origin.topLeft())*progress,
+                      origin.size()+(destination.size()-origin.size())*progress);
+    }
+    std::function<bool()> motionEnabled;
+    QVariantAnimation animation;
+    QRectF origin,destination;
+    quintptr previousId=0;
+    qreal progress=0;
+};
 class TitleGlyph final : public QWidget {
 public:
     explicit TitleGlyph(DockTitleIcons::Kind kind,QWidget *parent)
@@ -566,7 +634,9 @@ void DockTitleIcons::applyTabStyle(QTabBar *bar,QDockWidget *dock){
         if(declarations.contains(key))rule+=key+":"+declarations.value(key)+";";
     // Keep native titles intact for Qt's dock layout, accessibility and
     // drag/drop. Inactive tabs show only the icon with compact padding.
-    const auto next=entry.original+"\nQTabBar {"+rule+"} QTabBar::tab {"+rule+"border-radius: 8px;}"
+    const auto next=entry.original+"\nQTabBar {"+rule+"} QTabBar::tab {"+rule+
+        "border-radius: 0px; border-top-left-radius: 3px; border-top-right-radius: 3px; border-bottom-left-radius: 0px; border-bottom-right-radius: 0px;}"
+        "QTabBar::tab:top {border-top-left-radius: 3px; border-top-right-radius: 3px; border-bottom-left-radius: 0px; border-bottom-right-radius: 0px;}"
         "QTabBar::tab:!selected { color: transparent; width: 14px; max-width: 14px; padding-left: 5px; padding-right: 5px; }";
     if(bar->styleSheet()!=next){
         entry.applied=next;bar->setStyleSheet(next);
@@ -656,6 +726,7 @@ void DockTitleIcons::updateTabHover(QTabBar *bar,int index){
 }
 void DockTitleIcons::restoreTabStyle(QTabBar *bar){
     const auto entry=tabStyles_.take(bar);
+    delete bar->findChild<QWidget*>("aftermarket-tab-switch",Qt::FindDirectChildrenOnly);
     bar->setAttribute(Qt::WA_Hover,entry.originalHover);
     for(int i=0;i<bar->count();++i){
         auto *button=bar->tabButton(i,QTabBar::RightSide);
@@ -727,6 +798,7 @@ void DockTitleIcons::refreshTabs(){
         tabStyles_[bar].originalHover=bar->testAttribute(Qt::WA_Hover);
         bar->setAttribute(Qt::WA_Hover,true);
         bar->installEventFilter(this);
+        new TabSwitchIndicator(bar,[panels=panels_]{return panels&&panels->motionAllowed();});
         connect(bar,&QTabBar::currentChanged,this,[this,bar](int){
             if(tabStyles_.contains(bar)){updateTabHover(bar,tabStyles_.value(bar).hoveredTab);scheduleRefresh();}
         });
@@ -736,7 +808,12 @@ void DockTitleIcons::refreshTabs(){
         connect(bar,&QObject::destroyed,this,[this,bar]{tabBars_.remove(bar);tabStyles_.remove(bar);scheduleRefresh();});
     }
     tabBars_=bars;
-    for(auto *bar:bars){applyTabStyle(bar,styleDocks.value(bar));applyTabIcons(bar);applyTabOverflow(bar);applyTabTooltips(bar);updateTabHover(bar,tabStyles_.value(bar).hoveredTab);}
+    for(auto *bar:bars){
+        applyTabStyle(bar,styleDocks.value(bar));applyTabIcons(bar);applyTabOverflow(bar);applyTabTooltips(bar);
+        updateTabHover(bar,tabStyles_.value(bar).hoveredTab);
+        if(auto *indicator=dynamic_cast<TabSwitchIndicator*>(bar->findChild<QWidget*>("aftermarket-tab-switch",Qt::FindDirectChildrenOnly)))
+            indicator->refresh(bar);
+    }
     for(auto *dock:wanted){
         restoreTitle(dock);restoreNativeButtons(dock);
         if(tabTitles_.contains(dock))continue;

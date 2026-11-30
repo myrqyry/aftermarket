@@ -991,8 +991,19 @@ public:
                 shapePainter.setPen(Qt::NoPen);shapePainter.setBrush(Qt::white);
                 const QRectF r=QRectF(bar->tabRect(active)).adjusted(1,1,-1,-1);
                 if(r.isValid()){
-                    const auto radius=shapeRadius(r);
-                    shapePainter.drawRoundedRect(r,radius,radius);
+                    // Match the dock-only title-tab QSS: shallow top
+                    // corners, flat bottom edge. Do not restore a capsule
+                    // when full-strength gradient fill is enabled.
+                    const auto radius=shapeRadius(r,3.);
+                    QPainterPath shape;
+                    shape.moveTo(r.left(),r.bottom());
+                    shape.lineTo(r.left(),r.top()+radius);
+                    shape.quadTo(r.topLeft(),QPointF(r.left()+radius,r.top()));
+                    shape.lineTo(r.right()-radius,r.top());
+                    shape.quadTo(r.topRight(),QPointF(r.right(),r.top()+radius));
+                    shape.lineTo(r.right(),r.bottom());
+                    shape.closeSubpath();
+                    shapePainter.drawPath(shape);
                 }
             }
         }
