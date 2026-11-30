@@ -1,6 +1,7 @@
 #include "quick-find.h"
 #include "source-performance.h"
 #include <obs.h>
+#include <obs.hpp>
 #include <obs-frontend-api.h>
 #include <QHash>
 #include <QSet>
@@ -242,6 +243,67 @@ bool validateQuickFindPlacement(const QuickFindEntry &entry,const QuickFindPlace
         scene=obs_sceneitem_is_group(item)?obs_sceneitem_group_get_scene(item):obs_scene_from_source(s);
     }
     return false;
+}
+
+std::optional<QString> inspectObsProperties(const QuickFindEntry &entry){
+    if(entry.id.isEmpty()||entry.type.isEmpty())return {};
+    Source owner(obs_get_source_by_uuid((entry.kind==QuickFindEntry::Filter?entry.ownerId:entry.id).toUtf8().constData()),obs_source_release);
+    if(!owner||obs_source_removed(owner.get())||obs_obj_is_private(owner.get()))return {};
+    Source source=owner;
+    if(entry.kind==QuickFindEntry::Filter){
+        struct Find {QString id;Source result;} find{entry.id,{}};
+        obs_source_enum_filters(owner.get(),[](obs_source_t*,obs_source_t *filter,void *opaque){
+            auto &f=*static_cast<Find*>(opaque);
+            if(uuid(filter)==f.id&&!obs_source_removed(filter))
+                if(auto *ref=obs_source_get_ref(filter))f.result=Source(ref,obs_source_release);
+        },&find);
+        source=std::move(find.result);
+    }
+    if(!source||obs_source_removed(source.get())||uuid(source.get())!=entry.id)return {};
+    if(entry.kind==QuickFindEntry::Scene){
+        if(!obs_source_is_scene(source.get()))return {};
+    }else if(utf(obs_source_get_unversioned_id(source.get()))!=entry.type)return {};
+    OBSProperties props(obs_source_properties(source.get()));
+    OBSDataAutoRelease settings(obs_source_get_settings(source.get()));
+    QStringList rows{utf(obs_source_get_name(source.get())).left(256),
+        "Source type: "+utf(obs_source_get_unversioned_id(source.get())).left(160),
+        "Declared property schema · scalar settings only; text and compound values hidden",""};
+    int count=0;
+    bool truncated=false;
+    auto walk=[&](auto &&self,obs_properties_t *list,const QString &prefix,int depth)->void{
+        if(!list)return;
+        if(depth>12){truncated=true;return;}
+        for(auto *p=obs_properties_first(list);p;obs_property_next(&p)){
+            if(count>=512){truncated=true;return;}
+            ++count;
+            const auto key=utf(obs_property_name(p)).left(160);
+            const auto path=prefix+key;
+            const auto label=utf(obs_property_description(p)).left(160);
+            QString type,value;
+            switch(obs_property_get_type(p)){
+                case OBS_PROPERTY_BOOL:type="bool";if(settings)value=obs_data_get_bool(settings,obs_property_name(p))?"true":"false";break;
+                case OBS_PROPERTY_INT:type="integer";if(settings)value=QString::number(obs_data_get_int(settings,obs_property_name(p)));break;
+                case OBS_PROPERTY_FLOAT:type="float";if(settings)value=QString::number(obs_data_get_double(settings,obs_property_name(p)),'g',12);break;
+                case OBS_PROPERTY_TEXT:type="text";break;
+                case OBS_PROPERTY_PATH:type="path";break;
+                case OBS_PROPERTY_LIST:type="list";break;
+                case OBS_PROPERTY_COLOR:case OBS_PROPERTY_COLOR_ALPHA:type="color";break;
+                case OBS_PROPERTY_BUTTON:type="button";break;
+                case OBS_PROPERTY_FONT:type="font";break;
+                case OBS_PROPERTY_EDITABLE_LIST:type="editable list";break;
+                case OBS_PROPERTY_FRAME_RATE:type="frame rate";break;
+                case OBS_PROPERTY_GROUP:type="group";break;
+                default:type="unknown";break;
+            }
+            rows.append(path+" ["+type+"]"+(label.isEmpty()?QString{}:" · "+label)+(value.isEmpty()?QString{}:" = "+value));
+            if(obs_property_get_type(p)==OBS_PROPERTY_GROUP)
+                self(self,obs_property_group_content(p),path+" / ",depth+1);
+        }
+    };
+    walk(walk,props,QString{},0);
+    if(!count)rows.append("No declared properties.");
+    if(truncated)rows.append("Property list truncated.");
+    return rows.join('\n');
 }
 
 bool performObsQuickFind(const QuickFindEntry &entry,QuickFind::Action action){

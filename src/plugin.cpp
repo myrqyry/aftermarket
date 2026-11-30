@@ -1,3 +1,6 @@
+#include <QPlainTextEdit>
+#include <QVBoxLayout>
+#include <QDialogButtonBox>
 #include <obs-module.h>
 #include <obs-frontend-api.h>
 #include <obs-hotkey.h>
@@ -639,8 +642,10 @@ static void stopCustomUi(){
     if(healthStats)healthStats->setCommandField(nullptr);
     commandCenter.reset();
     sourceActions.clear();
-    if(auto *main=static_cast<QWidget*>(obs_frontend_get_main_window()))
+    if(auto *main=static_cast<QWidget*>(obs_frontend_get_main_window())){
         for(auto *editor:main->findChildren<QDialog*>("aftermarket-note-editor"))delete editor;
+        for(auto *editor:main->findChildren<QDialog*>("aftermarket-property-schema"))delete editor;
+    }
     nativeNotes.reset();
     contextNotes.reset();
     if(sourceInspector){obs_frontend_remove_dock("aftermarket-source-inspector-dock");sourceInspector.clear();}
@@ -870,7 +875,27 @@ static bool startCustomUi(){
                     return ok;
                 }
                 return nativeActions&&nativeActions->triggerHotkey(id);
-            },openEntryNote);
+            },openEntryNote,[](const augment::QuickFindEntry &hit){
+                if(!frontendReady||!uiActive)return false;
+                auto *parent=static_cast<QWidget*>(obs_frontend_get_main_window());
+                const auto schema=augment::inspectObsProperties(hit);
+                if(!schema){
+                    QMessageBox::warning(parent,"Inspect properties","This source or filter is no longer available.");
+                    return false;
+                }
+                auto *dialog=new QDialog(parent);
+                dialog->setObjectName("aftermarket-property-schema");
+                dialog->setAttribute(Qt::WA_DeleteOnClose);
+                dialog->setWindowTitle("OBS property keys");
+                auto *layout=new QVBoxLayout(dialog);
+                auto *body=new QPlainTextEdit(dialog);body->setReadOnly(true);body->setPlainText(*schema);
+                layout->addWidget(body);
+                auto *buttons=new QDialogButtonBox(QDialogButtonBox::Close,dialog);
+                QObject::connect(buttons,&QDialogButtonBox::rejected,dialog,&QDialog::close);
+                layout->addWidget(buttons);
+                dialog->resize(640,420);dialog->show();
+                return true;
+            });
     if(healthStats&&commandCenter)healthStats->setCommandField(commandCenter->launcher());
     if(toolsMenu)toolsMenu->setState(true,frontendReady);
     return true;
@@ -886,6 +911,11 @@ static void frontendEvent(enum obs_frontend_event event, void *) {
     if(event==OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGING||
        event==OBS_FRONTEND_EVENT_SCENE_COLLECTION_CLEANUP)
         sourceActions.clear();
+    if(commandCenter&&(event==OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGING||event==OBS_FRONTEND_EVENT_SCENE_COLLECTION_CLEANUP)){
+        commandCenter->invalidateCollection();
+        if(auto *main=static_cast<QWidget*>(obs_frontend_get_main_window()))
+            for(auto *editor:main->findChildren<QDialog*>("aftermarket-property-schema"))editor->close();
+    }
     if(quickFind&&(event==OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGING||event==OBS_FRONTEND_EVENT_SCENE_COLLECTION_CLEANUP))
         quickFind->invalidateCollection();
     switch(event){

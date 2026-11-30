@@ -8,6 +8,15 @@ namespace {
 const char* name(void*){return "Aftermarket Quick Find fixture";}
 void* create(obs_data_t*,obs_source_t*){return new int(1);}
 void destroy(void* data){delete static_cast<int*>(data);}
+obs_properties_t *properties(void*){
+    auto *p=obs_properties_create();
+    obs_properties_add_bool(p,"enabled","Enabled");
+    obs_properties_add_text(p,"secret","Secret",OBS_TEXT_PASSWORD);
+    auto *child=obs_properties_create();
+    obs_properties_add_float(child,"strength","Strength",0.0,1.0,0.01);
+    obs_properties_add_group(p,"advanced","Advanced",OBS_GROUP_NORMAL,child);
+    return p;
+}
 }
 int main(int argc,char**argv){
     QApplication app(argc,argv);
@@ -16,7 +25,7 @@ int main(int argc,char**argv){
     info.id="aftermarket-quick-find-input-test";
     info.type=OBS_SOURCE_TYPE_INPUT;
     info.output_flags=OBS_SOURCE_AUDIO;
-    info.get_name=name;info.create=create;info.destroy=destroy;
+    info.get_name=name;info.create=create;info.destroy=destroy;info.get_properties=properties;
     obs_register_source(&info);
     obs_source_info filterInfo=info;
     filterInfo.id="aftermarket-quick-find-filter-test";
@@ -26,6 +35,9 @@ int main(int argc,char**argv){
     REQUIRE(scene);
     obs_data_t *settings=obs_data_create();
     obs_data_set_string(settings,"url","https://example.test/stream-endpoint");
+    obs_data_set_string(settings,"secret","must-not-be-displayed");
+    obs_data_set_bool(settings,"enabled",true);
+    obs_data_set_double(settings,"strength",0.75);
     auto *source=obs_source_create(info.id,"Stream Browser",settings,nullptr);
     obs_data_release(settings);
     REQUIRE(source);
@@ -74,6 +86,16 @@ int main(int argc,char**argv){
         }
     }
     REQUIRE(foundScene&&foundSource&&foundFilter);
+    const auto inspection=augment::inspectObsProperties(sourceHit);
+    REQUIRE(inspection.has_value());
+    REQUIRE(inspection->contains("advanced / strength"));
+    REQUIRE(inspection->contains("0.75"));
+    REQUIRE(inspection->contains("enabled"));
+    REQUIRE(inspection->contains("true"));
+    REQUIRE(!inspection->contains("must-not-be-displayed"));
+    REQUIRE(augment::inspectObsProperties(filterHit).has_value());
+    auto wrongOwner=filterHit;wrongOwner.ownerId=sourceHit.sceneId;
+    REQUIRE(!augment::inspectObsProperties(wrongOwner));
     REQUIRE(!scenes.isEmpty());
     REQUIRE(augment::QuickFind::search(all,"stream-endpoint").size()==1);
     REQUIRE(augment::QuickFind::search(all,"optical blur").size()==1);
@@ -83,6 +105,7 @@ int main(int argc,char**argv){
     REQUIRE(!sourceHit.placements.isEmpty());
     for(const auto &placement:sourceHit.placements)REQUIRE(augment::validateQuickFindPlacement(sourceHit,placement));
     obs_source_filter_remove(source,filter);
+    REQUIRE(!augment::inspectObsProperties(filterHit));
     REQUIRE(augment::quickFindGeneration()!=generation);
     REQUIRE(!augment::performObsQuickFind(filterHit,augment::QuickFind::Filters));
     obs_source_release(filter);

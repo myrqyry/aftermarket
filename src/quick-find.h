@@ -5,6 +5,7 @@
 #include <QStringList>
 #include <QTimer>
 #include <functional>
+#include <optional>
 
 class QLineEdit;
 class QListWidget;
@@ -88,5 +89,7 @@ void stopQuickFindWatch();
 void refreshQuickFindWatch();
 quint64 quickFindGeneration();
 bool validateQuickFindPlacement(const QuickFindEntry&,const QuickFindPlacement&);
+// GUI-thread, read-only declared property schema. Strings and compound values are never exposed.
+std::optional<QString> inspectObsProperties(const QuickFindEntry &entry);
 bool performObsQuickFind(const QuickFindEntry &entry,QuickFind::Action action);
 } // namespace augment

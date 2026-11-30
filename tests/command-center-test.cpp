@@ -8,6 +8,7 @@
 #include <QDialog>
 #include <QMessageBox>
 #include <QAbstractButton>
+#include <QPushButton>
 #include <QLabel>
 #include <QKeyEvent>
 #include <QInputMethodEvent>
@@ -24,13 +25,14 @@ int main(int argc,char **argv){
  main.menuBar()->setMinimumHeight(24);
  auto *corner=new QLabel("Action strip");corner->setFixedWidth(180);main.menuBar()->setCornerWidget(corner);
  main.resize(1000,500);main.show();settle();
- int searches=0,commands=0,runs=0;QString invoked;
+ int searches=0,commands=0,runs=0,inspections=0;QString invoked;
  augment::CommandCenter center(&main,[&]{++searches;return QList<augment::QuickFindEntry>{
   {augment::QuickFindEntry::Source,"mic-id",{},"Microphone","audio"},
   {augment::QuickFindEntry::Filter,"f-id","mic-id","Noise suppression","filter"}
  };},[&](const auto &entry){invoked=entry.id;++runs;return true;},
  [&]{++commands;return QList<augment::CommandChoice>{{"workspace","Workspace","Aftermarket",false},{"record","Start recording","OBS hotkey",true}};},
- [&](const QString &id){invoked=id;++runs;return true;});
+ [&](const QString &id){invoked=id;++runs;return true;},{},
+ [&](const auto &entry){invoked=entry.id;++inspections;return true;});
  settle();
  auto *field=main.findChild<QLineEdit*>("aftermarket-command-center");CHECK(field&&field->isVisible());
  CHECK(field->geometry().left()>main.menuBar()->actionGeometry(main.menuBar()->actions().last()).right());
@@ -75,6 +77,19 @@ int main(int argc,char **argv){
  input->setText("@noise");CHECK(list->count()==1&&searches==1);
  QMetaObject::invokeMethod(input,"returnPressed");settle();
  CHECK(invoked=="f-id"&&runs==1&&!popup->isVisible());
+ center.open("@noise");settle();
+ QKeyEvent inspect(QEvent::KeyPress,Qt::Key_Return,Qt::ShiftModifier);
+ QApplication::sendEvent(input,&inspect);settle();
+ CHECK(inspections==1&&invoked=="f-id"&&runs==1&&!popup->isVisible());
+ center.open("@mic");settle();
+ auto *inspectButton=popup->findChild<QPushButton*>("aftermarket-command-inspect-keys");CHECK(inspectButton&&inspectButton->isEnabled());
+ inspectButton->click();settle();CHECK(inspections==2&&invoked=="mic-id");
+ center.open("@mic");settle();
+ QKeyEvent staleInspect(QEvent::KeyPress,Qt::Key_Return,Qt::ShiftModifier);
+ QApplication::sendEvent(input,&staleInspect);
+ center.invalidateCollection();
+ settle();CHECK(inspections==2&&!popup->isVisible());
+
  center.open("/workspace");settle();CHECK(list->count()==1&&commands==1);
  QMetaObject::invokeMethod(input,"returnPressed");settle();CHECK(invoked=="workspace"&&runs==2);
  center.open("/record");settle();CHECK(list->count()==1);

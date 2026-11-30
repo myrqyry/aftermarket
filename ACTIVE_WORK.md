@@ -4521,3 +4521,15 @@ Paired actual Streaming Media/Aftermarket module native regression 7/7,
 exit 0. Startup phase covered by deterministic real-libobs provider fixture;
 native test exercises existing error/visibility/stop path.
 Evidence /tmp/am-media-health.buy1hH/obs.log.
+
+Lobster-inspired native property discovery (2026-11-30): command center
+search results now expose a read-only declared OBS schema via Shift+Enter
+or the Inspect property keys button. Exact UUID/type and filter ownership
+are revalidated; collection change invalidates pending inspection and closes
+dialogs. Bounded recursion/output, scalar readback only, no text/path/compound
+values. RED missing API, GREEN 52/52 CTests. Native isolated OBS 32.2.0
+20/20 checks, exit 0, including actual Color Source width 320 readback.
+Earlier native probes failed because fixed wall-clock cleanup raced queued
+dispatch; corrected probe waits for observed removal/dialog state with a
+bounded timeout. Evidence /tmp/am-command-native.9fVrNH/obs.log and
+/tmp/lobster-aftermarket-final-suite.log. No live installation or push.

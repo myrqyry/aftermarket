@@ -708,7 +708,13 @@ The popup starts with two modes, without enumerating sources or hotkeys:
   No shell commands, automatic execution, or new global default shortcut.
 
 Use Up/Down, Enter and Escape, or click a result. The catalog is populated
-once per mode per open and is local to the current popup.
+once per mode per open and is local to the current popup. With an @ result
+selected, use **Inspect property keys** or Shift+Enter for a read-only schema
+of the current source, scene or filter. Nested property paths include IDs,
+types and scalar boolean/integer/float values. Text, file paths and compound
+values are not exposed. The schema is a snapshot, not a live editor; reopen
+it for refreshed values. Removed targets and collection changes invalidate
+deferred inspection.
 
 Enable **Docks → Source Inspector** to follow the single selected scene item
 (in the preview scene in Studio Mode). Pin keeps that target while navigating.

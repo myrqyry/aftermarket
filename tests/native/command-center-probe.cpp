@@ -16,6 +16,9 @@
 #include <QMouseEvent>
 #include <QInputMethodEvent>
 #include <QPointer>
+#include <QPlainTextEdit>
+#include <QKeyEvent>
+#include <memory>
 OBS_DECLARE_MODULE()
 static QMainWindow *mainWindow=nullptr;
 static QPointer<QLineEdit> field,input;
@@ -117,10 +120,36 @@ static void probe(){
   obs_source_remove(second);obs_source_release(second);second=nullptr;
  });
  QTimer::singleShot(6300,qApp,[]{
-  check("removed_target_cleared",heading()!="CommandProbeUniqueBeta");
-  if(mainWindow)mainWindow->grab().save(QString::fromUtf8(qgetenv("PRESET_ROOT"))+"/command-center.png");
-  if(source){obs_source_remove(source);obs_source_release(source);source=nullptr;}
-  mainWindow->close();
+  // A busy native OBS event loop may deliver the inspector refresh and
+  // queued command callback later than a fixed wall-clock timer.
+  auto *removedTimer=new QTimer(qApp);
+  removedTimer->setInterval(100);
+  auto attempts=std::make_shared<int>(0);
+  QObject::connect(removedTimer,&QTimer::timeout,qApp,[removedTimer,attempts]{
+   if(++*attempts<80 && heading()=="CommandProbeUniqueBeta")return;
+   removedTimer->stop();removedTimer->deleteLater();
+   check("removed_target_cleared",heading()!="CommandProbeUniqueBeta");
+   check("property_query",open("@CommandProbeUniqueAlpha"));
+   auto *inspect=popup?popup->findChild<QPushButton*>("aftermarket-command-inspect-keys"):nullptr;
+   if(inspect&&inspect->isEnabled())inspect->click();
+   auto *schemaTimer=new QTimer(qApp);
+   schemaTimer->setInterval(100);
+   auto schemaAttempts=std::make_shared<int>(0);
+   QObject::connect(schemaTimer,&QTimer::timeout,qApp,[schemaTimer,schemaAttempts]{
+    if(++*schemaAttempts<80 && !mainWindow->findChild<QDialog*>("aftermarket-property-schema"))return;
+    schemaTimer->stop();schemaTimer->deleteLater();
+    auto *dialog=mainWindow->findChild<QDialog*>("aftermarket-property-schema");
+    auto *body=dialog?dialog->findChild<QPlainTextEdit*>():nullptr;
+    check("property_schema_live",dialog&&dialog->isVisible()&&body&&body->isReadOnly()&&
+        body->toPlainText().contains("width [integer]")&&body->toPlainText().contains("320"));
+    if(dialog)dialog->close();
+    if(mainWindow)mainWindow->grab().save(QString::fromUtf8(qgetenv("PRESET_ROOT"))+"/command-center.png");
+    if(source){obs_source_remove(source);obs_source_release(source);source=nullptr;}
+    mainWindow->close();
+   });
+   schemaTimer->start();
+  });
+  removedTimer->start();
  });
 }
 static void frontend(enum obs_frontend_event e,void*){
