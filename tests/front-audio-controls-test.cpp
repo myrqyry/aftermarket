@@ -560,6 +560,7 @@ int main(int argc,char **argv){
  auto *pairGrid=channel->findChild<QGridLayout*>("aftermarket-rotary-pairs");
  REQUIRE(center&&center->itemAt(0)->widget()==frame&&pairGrid&&pairGrid->itemAtPosition(1,1)->widget()==db);
  REQUIRE(mute->width()==mute->height()&&monitor->width()==monitor->height()&&mute->width()>=22);
+ REQUIRE(mute->styleSheet().contains("margin: 3px;")&&monitor->styleSheet().contains("border-width: 1px;"));
  REQUIRE(pairGrid->indexOf(adjust)>=0&&panRight->isVisible()&&syncRight->isVisible()&&!precise->isVisible());
  REQUIRE(panRight->mapTo(channel,QPoint()).x()>gain->mapTo(channel,QPoint()).x());
  REQUIRE(panRight->mapTo(channel,QPoint()).y()<syncRight->mapTo(channel,QPoint()).y());

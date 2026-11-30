@@ -9,7 +9,7 @@ mkdir -p "$cfg/plugins/aftermarket/bin/64bit" "$cfg/plugins/mixer-rotary-probe/b
 cp "$module" "$cfg/plugins/aftermarket/bin/64bit/aftermarket.so"
 printf '[General]\nFirstRun=true\n' >"$cfg/user.ini"
 if [[ -n "${ROTARY_MATERIAL_FILE:-}" ]]; then
-  mkdir -p "$cfg/themes"
+  cp -a "$HOME/.config/obs-studio/themes" "$cfg/"
   cp "$ROTARY_MATERIAL_FILE" "$cfg/themes/"
   if [[ -n "${ROTARY_MATERIAL_BASE:-}" ]]; then cp "$ROTARY_MATERIAL_BASE" "$cfg/themes/"; fi
   printf '\n[Appearance]\nTheme=%s\nFontScale=10\nDensity=-2\n' "$ROTARY_MATERIAL_ID" >>"$cfg/user.ini"

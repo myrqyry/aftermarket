@@ -357,6 +357,7 @@ struct FrontAudioControls::State {
         struct ButtonBounds {
             QPointer<QAbstractButton> button;
             QSize originalMin,originalMax,applied;
+            QString originalStyle,appliedStyle;
         };
         QList<ButtonBounds> circularButtons;
 
@@ -1137,7 +1138,7 @@ struct FrontAudioControls::State {
                 [button](const Row::ButtonBounds &b){return b.button==button;});
             if(it==r.circularButtons.end()){
                 if(!mixerCircle(button))continue;
-                r.circularButtons.append({button,button->minimumSize(),button->maximumSize(),QSize()});
+                r.circularButtons.append({button,button->minimumSize(),button->maximumSize(),QSize(),button->styleSheet(),{}});
                 it=std::prev(r.circularButtons.end());
             }
             const auto lo=button->minimumSize(),hi=button->maximumSize();
@@ -1161,11 +1162,18 @@ struct FrontAudioControls::State {
                 button->updateGeometry();
             }
             it->applied=square;
+            // Only adjust the painted geometry. Keep the native icon class,
+            // checked/warning state, icon asset, and full square click area.
+            if(button->styleSheet()!=it->appliedStyle)it->originalStyle=button->styleSheet();
+            const auto css=it->originalStyle+QStringLiteral("\nQAbstractButton { margin: 3px; padding: 1px; border-width: 1px; border-radius: %1px; }").arg(qMax(2,(side-6)/2-1));
+            if(button->styleSheet()!=css)button->setStyleSheet(css);
+            it->appliedStyle=css;
         }
     }
     void restoreCircularButtons(Row &r){
         for(auto &b:r.circularButtons)if(b.button){
             auto *w=b.button.data();auto lo=w->minimumSize(),hi=w->maximumSize();
+            if(w->styleSheet()==b.appliedStyle)w->setStyleSheet(b.originalStyle);
             if(lo.width()==b.applied.width())lo.setWidth(b.originalMin.width());
             if(lo.height()==b.applied.height())lo.setHeight(b.originalMin.height());
             if(hi.width()==b.applied.width())hi.setWidth(b.originalMax.width());

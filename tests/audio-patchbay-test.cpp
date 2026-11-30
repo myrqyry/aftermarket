@@ -220,7 +220,7 @@ int main(int argc,char **argv){
  const int left=canvas->width()-41;
  const int top=43+4*32-14; // selected Track 5 has an accent outline
  REQUIRE(shape.pixelColor(left+2,top+2)==shape.pixelColor(left-5,top+2));
- REQUIRE(shape.pixelColor(left+14,top)!=shape.pixelColor(left-5,top));
+ REQUIRE(shape.pixelColor(left+14,top+3)!=shape.pixelColor(left-5,top+3));
  // Different registered OBS source types must actually change the glyph.
  REQUIRE(bay.selectSource("browser"));
  const auto browserIcon=canvas->grab().toImage();
@@ -263,7 +263,7 @@ int main(int argc,char **argv){
      // OUTLINE; selected Voice keeps its selection color.
      for(int x=5;x<=9;++x)
          if(before.pixel(x,y+64)!=after.pixel(x,y+64))++sourceOutlinePixels;
-     for(int x=canvas->width()-41;x<=canvas->width()-37;++x)
+     for(int x=canvas->width()-38;x<=canvas->width()-34;++x)
          if(before.pixel(x,y)!=after.pixel(x,y))++outputOutlinePixels;
      for(int x=115;x<=124;++x)
          if(before.pixel(x,y)!=after.pixel(x,y))++oldSourceDotPixels;
@@ -362,7 +362,7 @@ int main(int argc,char **argv){
      // Muted Voice stays selected: its single selection outline is stable.
      for(int x=5;x<=9;++x)
          if(activeBorder.pixel(x,y)!=mutedBorder.pixel(x,y))++mutedSourceOutline;
-     for(int x=canvas->width()-41;x<=canvas->width()-37;++x)
+     for(int x=canvas->width()-38;x<=canvas->width()-34;++x)
          if(activeBorder.pixel(x,y)!=mutedBorder.pixel(x,y))++mutedOutputOutline;
      for(int x=115;x<=124;++x)
          if(activeBorder.pixel(x,y)!=mutedBorder.pixel(x,y))++mutedFormerDots;
@@ -490,7 +490,7 @@ int main(int argc,char **argv){
   if(round.pixelColor(cx+i,cy)!=bg)++spanX;
   if(round.pixelColor(cx,cy+i)!=bg)++spanY;
  }
- REQUIRE(spanX>=27&&spanY>=27&&qAbs(spanX-spanY)<=1);
+ REQUIRE(spanX>=20&&spanX<=24&&spanY>=20&&spanY<=24&&qAbs(spanX-spanY)<=1);
  // Hover must not enlarge the outer diameter or make tightly stacked
  // circles touch. Compare the raster extents in the actual compact graph.
  const QPoint compactCenter(shortCanvas->width()-27,43+3*30);

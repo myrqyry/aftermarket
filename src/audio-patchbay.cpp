@@ -1,6 +1,9 @@
 #include "audio-patchbay.h"
 #include "app-text-elision.h"
 #include "visual-polish.h"
+#include "plugin-theme-icons.h"
+#include <QStyleOptionButton>
+#include <QToolButton>
 #include <QApplication>
 #include <QMenu>
 #include <QActionGroup>
@@ -93,6 +96,49 @@ QColor activeOutlineColor(const QPalette &theme){
 }
 }
 class AudioPatchbay::Canvas final : public QWidget {
+    PluginThemeIcons sourceIcons;
+    QPushButton *monitorProbe=nullptr;
+    QPixmap monitorGlyph;
+    static QPixmap recolor(QPixmap pix,const QColor &ink){
+        if(!pix.isNull()){
+            QPainter tint(&pix);tint.setCompositionMode(QPainter::CompositionMode_SourceIn);
+            tint.fillRect(QRectF(QPointF(0,0),pix.deviceIndependentSize()),ink);
+        }
+        return pix;
+    }
+    QPixmap sourceGlyph(const RouteSource &src,const QColor &ink)const{
+        const QSize size(12,12);
+        auto pix=sourceIcons.source(src.sourceType).tinted(ink,size,devicePixelRatioF());
+        if(!pix.isNull())return pix;
+        const char *property=nullptr;
+        switch(AudioPatchbay::iconForType(src.sourceType)){
+        case SourceIcon::Browser:property="browserIcon";break;
+        case SourceIcon::Media:property="mediaIcon";break;
+        case SourceIcon::Microphone:property="audioInputIcon";break;
+        case SourceIcon::Speaker:property="audioOutputIcon";break;
+        case SourceIcon::Waveform:property="defaultIcon";break;
+        }
+        for(auto *w:QApplication::topLevelWidgets()){
+            if(w->metaObject()->indexOfProperty(property)<0)continue;
+            const auto icon=qvariant_cast<QIcon>(w->property(property));
+            if(!icon.isNull())return recolor(icon.pixmap(size,devicePixelRatioF()),ink);
+        }
+        return {};
+    }
+    QPixmap themedMonitor(const QColor &ink){
+        if(monitorGlyph.isNull()){
+            const int side=14;const auto dpr=devicePixelRatioF();
+            monitorGlyph=QPixmap(qRound(side*dpr),qRound(side*dpr));
+            monitorGlyph.setDevicePixelRatio(dpr);monitorGlyph.fill(Qt::transparent);
+            QStyleOptionButton option;option.initFrom(monitorProbe);
+            option.rect=QRect(0,0,side,side);option.state|=QStyle::State_On;
+            option.state&=~QStyle::State_Off;option.icon=monitorProbe->icon();option.iconSize=QSize(side,side);
+            {QPainter p(&monitorGlyph);monitorProbe->style()->drawControl(QStyle::CE_PushButtonLabel,&option,&p,monitorProbe);}
+        }
+        const auto im=monitorGlyph.toImage();bool visible=false;
+        for(int y=0;y<im.height()&&!visible;++y)for(int x=0;x<im.width();++x)if(qAlpha(im.pixel(x,y))>48){visible=true;break;}
+        return visible?recolor(monitorGlyph,ink):QPixmap{};
+    }
     static constexpr int firstY=43;
     static constexpr int monitorTarget=7;
     static constexpr int minStep=30; // 28px circle plus clearance; scroll instead of flattening
@@ -112,6 +158,7 @@ class AudioPatchbay::Canvas final : public QWidget {
     }
     static constexpr int targetRight=13; // circular output hit area, with clear outer margin
     static constexpr int targetWidth=28; // true circular hit target
+    static constexpr int outputInset=3; // 22px painted circle; hit area remains 28px
     int rowStep() const {
         return qBound(minStep,(height()-58)/qMax(6+int(devices.size()),int(routes.size())),maxStep);
     }
@@ -195,7 +242,7 @@ class AudioPatchbay::Canvas final : public QWidget {
     }
     QPainterPath cable(int fromY,int target) const {
         const auto rect=trackRect(target);
-        const qreal endX=rect.left();
+        const qreal endX=rect.left()+(target<=monitorTarget?outputInset:0);
         const qreal toY=QRectF(rect).center().y();
         const qreal mid=portX()+(endX-portX())/2.0;
         QPainterPath result(QPointF(portX(),fromY));
@@ -259,6 +306,8 @@ public:
 
     explicit Canvas(QWidget *parent=nullptr):QWidget(parent){
         setObjectName("aftermarket-route-canvas");
+        monitorProbe=new QPushButton(this);monitorProbe->setProperty("class","btn-monitor");
+        monitorProbe->setCheckable(true);monitorProbe->setChecked(true);monitorProbe->hide();monitorProbe->ensurePolished();
         setMinimumWidth(graphMinimumWidth());
         setMinimumHeight(58+6*minStep);
         setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Preferred);
@@ -313,6 +362,12 @@ public:
         update();
     }
 protected:
+    void changeEvent(QEvent *event) override{
+        QWidget::changeEvent(event);
+        if(event->type()==QEvent::StyleChange||event->type()==QEvent::PaletteChange||event->type()==QEvent::ApplicationPaletteChange){
+            monitorGlyph=QPixmap{};update();
+        }
+    }
     void paintEvent(QPaintEvent *) override {
         QPainter p(this);
         p.setRenderHint(QPainter::Antialiasing);
@@ -350,13 +405,13 @@ protected:
             const qreal emphasis=hoveredTarget==t?feedback:0.;
             const auto fill=paletteBlend(connected?paletteBlend(base,accent,13):base,fg,int(24*emphasis));
             p.setPen(QPen(routeInk(live?activeColor:(emphasis>0?hovered:inactive),fill,3),
-                          (live?1.85:0.95)+emphasis*1.1));
+                          (live?1.35:0.85)+emphasis*.85));
             p.setBrush(fill);
             if(t>monitorTarget)p.drawRoundedRect(rect,4,4);
             else {
                 // Keep the outer silhouette fixed as the hover stroke thickens.
                 // Its extra width goes inward, never into the adjacent row.
-                const qreal inset=emphasis*.55;
+                const qreal inset=outputInset+emphasis*.55;
                 p.drawEllipse(QRectF(rect).adjusted(inset,inset,-inset,-inset));
             }
             p.setFont(bodyFont);
@@ -364,11 +419,15 @@ protected:
             p.setPen(labelInk);
             if(t==monitorTarget) {
                 const QPointF centre=rect.center();
+                const auto themed=themedMonitor(labelInk);
+                if(!themed.isNull())p.drawPixmap(centre-QPointF(7,7),themed);
+                else {
                 p.setPen(QPen(labelInk,1.45,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
                 p.setBrush(Qt::NoBrush);
                 p.drawArc(QRectF(centre.x()-6.6,centre.y()-7.2,13.2,14.4),20*16,140*16);
                 p.drawRoundedRect(QRectF(centre.x()-7.6,centre.y(),3.2,6.2),1.1,1.1);
                 p.drawRoundedRect(QRectF(centre.x()+4.4,centre.y(),3.2,6.2),1.1,1.1);
+                }
             }else if(t>monitorTarget){
                 p.setFont(captionFont);
                 p.drawText(rect.adjusted(3,0,-3,0),Qt::AlignCenter,
@@ -454,7 +513,9 @@ protected:
             const QRectF icon(rect.left()+6,rect.center().y()-5,10,10);
             p.setPen(QPen(routeInk(paletteBlend(muted,fg,60),fill,3),1.15,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
             p.setBrush(Qt::NoBrush);
-            switch(AudioPatchbay::iconForType(src.sourceType)){
+            const auto themed=sourceGlyph(src,routeInk(fg,fill,4.5));
+            if(!themed.isNull())p.drawPixmap(icon.center()-QPointF(6,6),themed);
+            else switch(AudioPatchbay::iconForType(src.sourceType)){
               case SourceIcon::Browser:
                 p.drawEllipse(icon.adjusted(0.7,0.7,-0.7,-0.7));
                 p.drawLine(QPointF(icon.left()+1,icon.center().y()),
@@ -747,8 +808,10 @@ void AudioPatchbay::populateRoutingMenu(QMenu *menu){
     // Build on each menu opening so live OBS theme changes are reflected.
     const int iconSide=qBound(14,menu->style()->pixelMetric(
         QStyle::PM_SmallIconSize,nullptr,menu),24);
-    QPixmap refreshGlyph=menu->style()->standardIcon(
-        QStyle::SP_BrowserReload,nullptr,menu).pixmap(iconSide,iconSide);
+    QToolButton probe(menu);probe.setProperty("class","icon-refresh");probe.ensurePolished();
+    auto refreshIcon=probe.icon();
+    if(refreshIcon.isNull())refreshIcon=menu->style()->standardIcon(QStyle::SP_BrowserReload,nullptr,menu);
+    QPixmap refreshGlyph=refreshIcon.pixmap(iconSide,iconSide);
     if(!refreshGlyph.isNull()){
         QPainter tint(&refreshGlyph);
         tint.setCompositionMode(QPainter::CompositionMode_SourceIn);
