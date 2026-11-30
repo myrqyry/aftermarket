@@ -26,7 +26,10 @@ public:
         gear->setObjectName("aftermarket-menu-settings");
         gear->setAccessibleName(settings->text().remove('&'));
         gear->setToolButtonStyle(Qt::ToolButtonIconOnly);
-        gear->setFixedSize(24,20);
+        gear->setProperty("class","icon-gear");
+        gear->setMinimumSize(24,20);
+        gear->setMaximumSize(QWIDGETSIZE_MAX,QWIDGETSIZE_MAX);
+        gear->setSizePolicy(QSizePolicy::Fixed,QSizePolicy::Fixed);
         layout->addWidget(gear);
         bar->setCornerWidget(host_,Qt::TopRightCorner);
         host_->adjustSize();host_->show();

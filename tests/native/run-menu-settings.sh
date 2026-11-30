@@ -8,7 +8,7 @@ cfg="$root/home/.config/obs-studio"
 mkdir -p "$cfg/plugins/aftermarket/bin/64bit" "$cfg/plugins/gear-probe/bin/64bit" "$cfg/plugin_config/aftermarket"
 cp "$module" "$cfg/plugins/aftermarket/bin/64bit/aftermarket.so"
 cp -a "$HOME/.config/obs-studio/themes" "$cfg/"
-printf '[General]\nFirstRun=true\nConfirmOnExit=false\n[Appearance]\nTheme=com.myrqyry.Colorway.FluffyDark\nFontScale=10\nDensity=-2\n' >"$cfg/user.ini"
+printf '[General]\nFirstRun=true\nConfirmOnExit=false\n[Appearance]\nTheme=%s\nFontScale=10\nDensity=-2\n' "${SETTINGS_TEST_THEME:-com.myrqyry.Colorway.FluffyDark}" >"$cfg/user.ini"
 printf '{"enabled":true,"motion":false,"rules":[]}\n' >"$cfg/plugin_config/aftermarket/rules.json"
 g++ -std=c++17 -fPIC -shared "$repo/tests/native/menu-settings-probe.cpp" -o "$cfg/plugins/gear-probe/bin/64bit/gear-probe.so" $(pkg-config --cflags --libs Qt6Widgets) -I/usr/include/obs -lobs -lobs-frontend-api
 set +e

@@ -34,6 +34,17 @@ int main(int argc,char **argv){
  auto *field=main.findChild<QLineEdit*>("aftermarket-command-center");CHECK(field&&field->isVisible());
  CHECK(field->geometry().left()>main.menuBar()->actionGeometry(main.menuBar()->actions().last()).right());
  CHECK(field->geometry().right()<corner->geometry().left());
+ // Theme fixture intentionally makes read-only fields muted and ordinary
+ // fields tall. The launcher is interactive, not a disabled display.
+ app.setStyleSheet("QLineEdit { color:#ffeedd; background:#654321; min-height:32px; border:2px solid #abcdef; padding:4px; margin:1px; } QLineEdit:read-only { background:#112233; color:#334455; }");
+ settle();
+ CHECK(field->isVisible()&&main.menuBar()->rect().contains(field->geometry()));
+ auto image=field->grab().toImage();
+ CHECK(image.pixelColor(8,field->height()/2)==QColor("#654321"));
+ app.setStyleSheet("QLineEdit { background:#176a52; color:#ffffff; min-height:32px; }");
+ settle();
+ CHECK(field->grab().toImage().pixelColor(8,field->height()/2)==QColor("#176a52"));
+ app.setStyleSheet({});settle();
  CHECK(searches==0&&commands==0);
  center.open();settle();
  auto *initialPopup=main.findChild<QDialog*>("aftermarket-command-popup");

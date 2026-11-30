@@ -426,16 +426,14 @@ void ActionStrip::rebuild(){
             separator->setFrameShadow(QFrame::Plain);
             layout->addWidget(separator);continue;
         }
-        QToolButton *button=item.type=="dock"?
-            static_cast<QToolButton*>(new FineStateToolButton(content_)):
-            static_cast<QToolButton*>(new QToolButton(content_));
-        if(auto *owned=dynamic_cast<MotionToolButton*>(button))owned->setMotionProvider(motionProvider_);
+        // Menu-bar actions use the host's native checked, hover and
+        // disabled surfaces, not the dock-specific custom state painter.
+        auto *button=new QToolButton(content_);
         button->setObjectName("aftermarket-strip-"+item.id);
         button->setCheckable(item.type=="dock");
         button->setAutoRaise(true);
         button->setToolButtonStyle(Qt::ToolButtonTextOnly);
         button->setSizePolicy(QSizePolicy::Minimum,QSizePolicy::Preferred);
-        button->setMinimumHeight(qMax(22,button->fontMetrics().height()+8));
         button->setAccessibleName(typeLabel(item));
         button->setContextMenuPolicy(Qt::CustomContextMenu);
         button->installEventFilter(this);
@@ -578,6 +576,8 @@ bool ActionStrip::eventFilter(QObject *watched,QEvent *event){
             case QEvent::Resize:
             case QEvent::Show:
             case QEvent::StyleChange:
+            case QEvent::PaletteChange:
+            case QEvent::ApplicationFontChange:
             case QEvent::FontChange:
                 scheduleOverflow();break;
             default:break;

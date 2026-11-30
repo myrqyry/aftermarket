@@ -58,10 +58,13 @@ static void probe(){
  QTimer::singleShot(700,qApp,[]{
   check("field_and_dock",field&&field->isVisible()&&dock&&item&&other);
   if(!field||!dock||!item||!other){mainWindow->close();return;}
-  const auto *bar=mainWindow->menuBar();bool gap=true;
+  auto *bar=mainWindow->menuBar();bool gap=true;
   for(auto *a:bar->actions())if(a->isVisible())gap&=!bar->actionGeometry(a).intersects(field->geometry());
   check("no_menu_overlap",gap);
+  check("launcher_fits_bar",bar->rect().contains(field->geometry()));
+  bar->grab().save(qEnvironmentVariable("PRESET_ROOT")+"/menubar.png");
   check("source_query",open("@CommandProbeUniqueAlpha"));
+  if(popup)popup->grab().save(qEnvironmentVariable("PRESET_ROOT")+"/command-popup.png");
   check("typing_no_effect",!dock->isVisible()&&fired==0);
   enter();
  });

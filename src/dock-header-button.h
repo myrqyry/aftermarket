@@ -73,8 +73,14 @@ protected:
            e->type()==QEvent::MouseButtonPress||e->type()==QEvent::MouseButtonRelease)update();
         return result;
     }
-    void paintEvent(QPaintEvent *) override {
+    void paintEvent(QPaintEvent *event) override {
         if(!tabActive_)return;
+        // Only the permanent menu-bar settings shortcut uses the actual
+        // theme's native icon and button face; keep the compact header
+        // fallback for themes without a settings glyph.
+        if(glyph_==DockHeaderGlyph::Settings&&!icon().isNull()){
+            QToolButton::paintEvent(event);return;
+        }
         if(hoverReveal_&&!headerHovered_&&!underMouse()&&!menuOpen_&&
            !(hasFocus()&&keyboardFocus_)&&!isDown())return;
         QPainter painter(this);

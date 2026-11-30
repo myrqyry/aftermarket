@@ -14,6 +14,8 @@
 #include <QMouseEvent>
 #include <QScreen>
 #include <QApplication>
+#include <QClipboard>
+#include <QInputMethodEvent>
 #include <QSignalBlocker>
 namespace augment {
 CommandCenter::CommandCenter(QMainWindow *main,QuickFind::Provider sources,SourceRunner sourceRunner,Commands commands,Runner runner,SourceRunner noteRunner)
@@ -22,7 +24,12 @@ CommandCenter::CommandCenter(QMainWindow *main,QuickFind::Provider sources,Sourc
  bar_=main->menuBar();
  if(bar_&&!bar_->isNativeMenuBar()){
  field_=new QLineEdit(bar_);field_->setObjectName("aftermarket-command-center");
- field_->setReadOnly(true);field_->setPlaceholderText("Search or run a command…");
+ // This is an interactive launcher, not a read-only data display.
+ // Use the host's enabled input face (including material state rules).
+ // Only the compact geometry is local; never hardcode theme colors.
+ field_->setStyleSheet("QLineEdit#aftermarket-command-center { min-height:0px; margin:0px; padding:0px 6px; }");
+ field_->setContextMenuPolicy(Qt::NoContextMenu);field_->setAcceptDrops(false);
+ field_->setPlaceholderText("Search or run a command…");
  field_->setAccessibleName("Aftermarket command center");
  field_->setToolTip("@ sources, scenes and filters · / commands and hotkeys");
  field_->installEventFilter(this);
@@ -74,7 +81,10 @@ void CommandCenter::layoutField(){
  }
  const int width=qMin(420,right-left);
  const int x=qBound(left,(bar_->width()-width)/2,right-width);
- const int height=qMin(bar_->height()-4,field_->sizeHint().height());
+ const int height=qMin(bar_->height()-4,qMax(field_->minimumSizeHint().height(),field_->fontMetrics().height()+4));
+ if(height<field_->minimumHeight()||height<field_->fontMetrics().height()){
+  field_->hide();return;
+ }
  const QRect rect(x,(bar_->height()-height)/2,width,height);
  if(field_->geometry()!=rect)field_->setGeometry(rect);
  if(!field_->isVisible()){field_->show();field_->raise();}
@@ -166,15 +176,28 @@ bool CommandCenter::eventFilter(QObject *object,QEvent *event){
  if(object==bar_||object==main_){
   if(type==QEvent::Resize||type==QEvent::Show||type==QEvent::Hide||type==QEvent::LayoutRequest||
      type==QEvent::ActionAdded||type==QEvent::ActionRemoved||type==QEvent::ActionChanged||type==QEvent::ChildAdded||type==QEvent::ChildRemoved||
-     type==QEvent::StyleChange||type==QEvent::FontChange)scheduleLayout();
+     type==QEvent::StyleChange||type==QEvent::PaletteChange||type==QEvent::FontChange||type==QEvent::ApplicationFontChange)scheduleLayout();
  }
  if(object==field_){
   if(type==QEvent::MouseButtonPress){open();return true;}
+  if(type==QEvent::MouseButtonDblClick||type==QEvent::MouseButtonRelease||
+     type==QEvent::ContextMenu||type==QEvent::Drop)return true;
+  if(type==QEvent::InputMethod){
+   auto *ime=static_cast<QInputMethodEvent*>(event);
+   open(ime->commitString());
+   return true;
+  }
   if(type==QEvent::KeyPress){
    auto *key=static_cast<QKeyEvent*>(event);
-   if(key->key()==Qt::Key_Return||key->key()==Qt::Key_Enter||!key->text().isEmpty()){
-    open(key->key()==Qt::Key_Return||key->key()==Qt::Key_Enter?QString{}:key->text());return true;
+   if(key->key()==Qt::Key_Tab||key->key()==Qt::Key_Backtab||key->key()==Qt::Key_Escape)
+    return false;
+   if(key->matches(QKeySequence::Paste)){open(QApplication::clipboard()->text());return true;}
+   if(key->key()==Qt::Key_Return||key->key()==Qt::Key_Enter){open();return true;}
+   if(!key->text().isEmpty()&&!(key->modifiers()&(Qt::ControlModifier|Qt::MetaModifier|Qt::AltModifier))){
+    open(key->text());return true;
    }
+   // All editing happens in the actual command popup.
+   return true;
   }
  }
  if((object==input_||object==list_)&&type==QEvent::KeyPress){

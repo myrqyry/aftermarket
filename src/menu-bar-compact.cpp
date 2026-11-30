@@ -133,7 +133,7 @@ void MenuBarCompact::reconcile(){
 }
 bool MenuBarCompact::eventFilter(QObject *watched,QEvent *event){
     if(active_&&watched==bar_&&
-       (event->type()==QEvent::ActionAdded||event->type()==QEvent::ActionRemoved))
+       (event->type()==QEvent::ActionAdded||event->type()==QEvent::ActionRemoved||event->type()==QEvent::StyleChange||event->type()==QEvent::FontChange||event->type()==QEvent::ApplicationFontChange))
         scheduleReconcile();
     return false;
 }
