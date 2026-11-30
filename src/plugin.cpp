@@ -15,6 +15,7 @@
 #include "menu-settings-corner.h"
 #include "quick-find.h"
 #include "command-center.h"
+#include "source-actions.h"
 #include "source-inspector-dock.h"
 #include "obs-note-targets.h"
 #include "native-notes.h"
@@ -78,6 +79,13 @@ static std::unique_ptr<augment::ObsTransformStyle> transforms;
 static QPointer<augment::Inspector> inspector;
 static QPointer<augment::QuickFind> quickFind;
 static std::unique_ptr<augment::CommandCenter> commandCenter;
+static augment::SourceActionCatalog sourceActions;
+static QString actionCollection(){
+    auto *name=obs_frontend_get_current_scene_collection();
+    const auto result=QString::fromUtf8(name);
+    if(name)bfree(name);
+    return result;
+}
 static QPointer<augment::SourceInspectorDock> sourceInspector;
 static std::shared_ptr<augment::ContextNotes> contextNotes;
 static std::unique_ptr<augment::NativeNotes> nativeNotes;
@@ -628,6 +636,7 @@ static void stopCustomUi(){
     delete inspector.data();
     if(healthStats)healthStats->setCommandField(nullptr);
     commandCenter.reset();
+    sourceActions.clear();
     if(auto *main=static_cast<QWidget*>(obs_frontend_get_main_window()))
         for(auto *editor:main->findChildren<QDialog*>("aftermarket-note-editor"))delete editor;
     nativeNotes.reset();
@@ -833,6 +842,7 @@ static bool startCustomUi(){
                 result.append({"find","Find Sources","Aftermarket",false});
                 if(sourceInspector)result.append({"inspect","Source Inspector","Aftermarket",false});
                 if(frontAudio)result.append(augment::mixerGroupCommands(QDir(QFileInfo(stripConfigPath).absolutePath()).filePath("mixer-groups.json")));
+                result.append(sourceActions.discover(actionCollection()));
                 if(nativeActions)for(const auto &key:nativeActions->enumerateHotkeys())
                     result.append({key.binding,key.label,key.group,true});
                 return result;
@@ -845,6 +855,12 @@ static bool startCustomUi(){
                     auto *action=toolsMenu?toolsMenu->action(id=="workspace"?Command::Workspace:Command::Find):nullptr;
                     if(!action||!action->isEnabled())return false;
                     action->trigger();return true;
+                }
+                if(id.startsWith("source-action:")){
+                    const bool ok=sourceActions.run(id,actionCollection());
+                    if(!ok)QMessageBox::warning(static_cast<QWidget*>(obs_frontend_get_main_window()),
+                        "Source action","The source or action changed, or the request was refused. Reopen the command field.");
+                    return ok;
                 }
                 if(id.startsWith("mixer-group:")){
                     const bool ok=frontAudio&&augment::runMixerGroupCommand(QDir(QFileInfo(stripConfigPath).absolutePath()).filePath("mixer-groups.json"),id);
@@ -865,6 +881,9 @@ static void cleanupUi(){
     dockLayouts.reset();
 }
 static void frontendEvent(enum obs_frontend_event event, void *) {
+    if(event==OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGING||
+       event==OBS_FRONTEND_EVENT_SCENE_COLLECTION_CLEANUP)
+        sourceActions.clear();
     if(quickFind&&(event==OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGING||event==OBS_FRONTEND_EVENT_SCENE_COLLECTION_CLEANUP))
         quickFind->invalidateCollection();
     switch(event){

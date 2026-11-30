@@ -1545,3 +1545,14 @@ Open the Audio Mixer title overflow → Mixer groups → New group… to name a 
 Pan and sync edits from Aftermarket controls also participate in native OBS Undo/Redo. A slider or rotary drag produces one history entry; discrete wheel, keyboard, reset and numeric edits produce individual entries. History preserves original native balance and nanosecond sync values, and refuses stale replay after an external edit.
 
 Mixer group actions are searchable in the existing command field (e.g. /Music mute channels). The menu and launcher use one action descriptor table. Command confirmation refuses stale group membership or a changed scene collection.
+
+### Actions supplied by other plugins
+
+Open Command Center and type `/` followed by the source name and action
+name. Compatible plugins can advertise local native source actions; for
+example Streaming Media Source exposes **Play next queued item**, **Enable
+auto-advance**, and **Disable auto-advance** for each media source.
+Confirm the named action before dispatch. If a source is removed or an
+action changes, reopen Command Center. Admission does not guarantee the
+provider has completed the action. No additional plugin is required for
+ordinary Aftermarket commands, and no shell or WebSocket endpoint is exposed.

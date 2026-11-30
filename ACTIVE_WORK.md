@@ -4476,3 +4476,19 @@ Opt-in via resolved QSS marker colorway-soft-touch-v1, ordinary themes unchanged
 - AudioBus responsive node spacing: replace 240/310px fixed canvas minimum with 126/154px geometry-derived floors, compress gap then source/device label widths, retain 28px circular output hit targets and vertical scroll. Wire drawing and hit testing share responsive port coordinates. Hover fill, outline, port and cable emphasis preserve selection/activity semantics; pointer feedback and 132ms motion respect the cached global motion setting and Qt animation hint, timer stops on settle/hide. RED narrow viewport horizontal-scroll regression; GREEN 49/49 CTests including 185px device fixture, hover pixels, click routing and timer lifetime; 10/10 actual OBS flip/graph checks in Macchiato Rosewater. Native dock constrained by stock mixer to 283px (273px canvas); narrower width verified in standalone widget only. Existing native shutdown reports 2 leaks, also present in prior flip runs; not investigated here. Evidence /tmp/am-bus-{suite,native}.log, captures /home/myrqyry/Pictures/OBS-Colorway-20261128-191025/images/aftermarket-audiobus-{responsive,hover}.png. Installed exact staged module; backup /home/myrqyry/loam/obs-ui-augment/build/audiobus-responsive-backup.Lczeie. No push/restart. Extremely narrow widths below geometry floor still scroll horizontally, other platforms untested.
 
 - Circular geometry invariant: AudioBus output hover stroke thickens inward rather than extending outer diameter into adjacent compact rows; retain existing 28px circular hit target. Mixer square-size enforcement recognizes btn-mute/btn-monitor theme classes independent of localized tooltip text. Both RED regressions reproduced; GREEN 49/49 CTests and 13/13 native Macchiato Rosewater rotary checks, all observed mute/monitor controls 25x25. Evidence /tmp/am-circles-{red,green,suite,native}.log. Exact staged module installed; backup /home/myrqyry/loam/obs-ui-augment/build/circular-geometry-backup.toIB5Q. No production restart or push; other platforms and non-mixer circular controls not audited. Dock flip intentionally retains perspective animation; no change to that effect.
+
+## 2026-11-30 Native source action discovery
+Command Center now discovers versioned, bounded, parameter-free source
+actions from optional plugins through libobs procs. Local GUI confirmation,
+transient tokens, weak source identity, current collection and live manifest
+revalidation; no shell or remote execution endpoint. Refusals are shown.
+RED missing catalog; GREEN 51/51 CTests including actual libobs fixture
+coverage for malformed/duplicate manifests, stale tokens, changed collections,
+private/removed sources and refused actions. Exact staged Aftermarket and
+Streaming Media modules in disposable full OBS passed 9/9 native checks:
+cancel leaves settings unchanged, select video/audio independently, enable and
+disable auto-advance. Initial probe reused one obs_data object for both
+sources; corrected fixture uses separate settings and allows tick dispatch.
+Evidence /tmp/am-source-actions.THkYiI/obs.log. No installation or push.
+Protocol docs in Streaming Media docs/architecture.md. Timeline persistence,
+parameter schemas, completion/event telemetry and other providers remain open.
