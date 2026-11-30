@@ -145,7 +145,7 @@ void CommandCenter::activate(){
   if(row>=commandHits_.size())return;
   const auto choice=commandHits_[row];popup_->hide();
   if(choice.confirm){
-   confirm_=new QMessageBox(QMessageBox::Question,"Run OBS hotkey?",choice.label+"\n"+choice.group,QMessageBox::Yes|QMessageBox::No,main_);
+   confirm_=new QMessageBox(QMessageBox::Question,"Run command?",choice.label+"\n"+choice.group,QMessageBox::Yes|QMessageBox::No,main_);
    confirm_->setTextFormat(Qt::PlainText);
    confirm_->setObjectName("aftermarket-command-confirm");confirm_->setDefaultButton(QMessageBox::No);
    confirm_->setAttribute(Qt::WA_DeleteOnClose);

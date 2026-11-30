@@ -23,6 +23,7 @@
 #include <cmath>
 #include <QHash>
 #include <memory>
+#include <QCryptographicHash>
 
 namespace augment {
 namespace {
@@ -34,6 +35,18 @@ QString collection(){
 }
 struct Group{QString id,name;QStringList members;};
 using Groups=QList<Group>;
+struct GroupAction{const char *id,*label,*kind;double value;};
+constexpr GroupAction groupActions[]={
+    {"mute","Mute channels","mute",1},
+    {"unmute","Unmute channels","mute",0},
+    {"gain-up","Raise gain 3 dB","gain",3},
+    {"gain-down","Lower gain 3 dB","gain",-3},
+};
+QString commandId(const QString &scope,const Group &g,const GroupAction &action){
+    QJsonArray members;for(const auto &id:g.members)members.append(id);
+    const auto bytes=QJsonDocument(QJsonObject{{"scope",scope},{"id",g.id},{"name",g.name},{"members",members}}).toJson(QJsonDocument::Compact);
+    return "mixer-group:"+QString::fromLatin1(QCryptographicHash::hash(bytes,QCryptographicHash::Sha256).toHex())+":"+action.id;
+}
 bool readGroups(const QString &file,const QString &scope,QJsonObject &root,Groups &groups){
     if(scope.isEmpty())return false;
     QFile f(file);
@@ -242,6 +255,20 @@ FrontAudioControls::AdjustmentHistory makeMixerAdjustmentHistory(){
         obs_frontend_add_undo_redo_action(label.constData(),replay,replay,undo.constData(),redo.constData(),false);
     };
 }
+QList<CommandChoice> mixerGroupCommands(const QString &file){
+    const auto scope=collection();QJsonObject root;Groups groups;QList<CommandChoice> result;
+    if(!readGroups(file,scope,root,groups))return result;
+    for(const auto &g:groups)for(const auto &action:groupActions)
+        result.append({commandId(scope,g,action),QString(action.label)+" · "+g.name,"Mixer groups",true});
+    return result;
+}
+bool runMixerGroupCommand(const QString &file,const QString &id){
+    const auto scope=collection();QJsonObject root;Groups groups;
+    if(!id.startsWith("mixer-group:")||!readGroups(file,scope,root,groups))return false;
+    for(const auto &g:groups)for(const auto &action:groupActions)
+        if(commandId(scope,g,action)==id)return change(g,scope,action.kind,action.value);
+    return false;
+}
 void populateMixerGroups(QMenu *menu,QWidget *parent,const QString &file){
     const auto scope=collection();QJsonObject root;Groups groups;
     auto *sub=menu->addMenu("Mixer groups");sub->menuAction()->setObjectName("aftermarket-audio-groups");
@@ -251,18 +278,15 @@ void populateMixerGroups(QMenu *menu,QWidget *parent,const QString &file){
     QObject::connect(add,&QAction::triggered,sub,[=]{if(safe)QTimer::singleShot(0,safe,[=]{if(safe)editor(safe,file,scope,{});});});
     for(const auto &g:groups){
         auto *group=sub->addMenu(g.name);
-        auto action=[&](const QString &label,const char *id,const QString &kind,double value){
-            auto *a=group->addAction(label);a->setObjectName(id);
+        for(const auto &action:groupActions){
+            if(QString(action.id)=="gain-up")group->addSeparator();
+            auto *a=group->addAction(action.label);a->setObjectName(QString("aftermarket-group-")+action.id);
+            const auto id=commandId(scope,g,action);
             QObject::connect(a,&QAction::triggered,group,[=]{
-                if(!change(g,scope,kind,value)&&safe)
+                if(!runMixerGroupCommand(file,id)&&safe)
                     QMessageBox::warning(safe,"Mixer group","The group could not be applied. Check its members and gain limits.");
             });
-        };
-        action("Mute channels","aftermarket-group-mute","mute",1);
-        action("Unmute channels","aftermarket-group-unmute","mute",0);
-        group->addSeparator();
-        action("Raise gain 3 dB","aftermarket-group-gain-up","gain",3);
-        action("Lower gain 3 dB","aftermarket-group-gain-down","gain",-3);
+        }
         group->addSeparator();
         auto *edit=group->addAction("Edit group…");
         QObject::connect(edit,&QAction::triggered,group,[=]{if(safe)QTimer::singleShot(0,safe,[=]{if(safe)editor(safe,file,scope,g);});});

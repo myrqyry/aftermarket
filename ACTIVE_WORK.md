@@ -1,5 +1,14 @@
 # Active work
 
+## Mixer group command discovery
+
+Single descriptor table drives mixer menu and Command Center; confirmed
+commands resolve current collection/group membership digest before changing
+audio. No WebSocket vendor registry yet. RED missing command discovery;
+GREEN 26/26 native group/adjustment/command checks, 50/50 CTest.
+Evidence /tmp/am-group-command-green.log and /tmp/am-group-command-full.log.
+Installed with rollback.
+
 ## Native mixer adjustment history
 
 Coalesced pan/sync drag history with exact native values, UUID and

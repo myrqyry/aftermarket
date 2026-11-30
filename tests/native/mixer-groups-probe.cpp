@@ -14,6 +14,8 @@
 #include <QDial>
 #include <QSpinBox>
 #include <QSlider>
+#include <QMessageBox>
+#include <QMouseEvent>
 #include <QTimer>
 #include <cmath>
 OBS_DECLARE_MODULE()
@@ -119,7 +121,32 @@ static void probe(){
       check("pan_undo",history(true)&&std::abs(obs_source_get_balance_value(a)-.423)<.0001);
       check("pan_redo",history(false)&&std::abs(obs_source_get_balance_value(a)-.7)<.0001);
     }
-    mainWindow->close();
+    mainWindow->resize(1450,820);
+    QTimer::singleShot(300,qApp,[]{
+      auto *field=mainWindow->findChild<QLineEdit*>("aftermarket-command-center");
+      if(!field||!field->isVisible()){check("command_field",false);mainWindow->close();return;}
+      const auto pt=field->rect().center();
+      QMouseEvent press(QEvent::MouseButtonPress,pt,field->mapToGlobal(pt),Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
+      QApplication::sendEvent(field,&press);
+      auto *popup=mainWindow->findChild<QDialog*>("aftermarket-command-popup");
+      auto *input=popup?popup->findChild<QLineEdit*>("aftermarket-command-input"):nullptr;
+      auto *list=popup?popup->findChild<QListWidget*>("aftermarket-command-results"):nullptr;
+      check("command_field",popup&&popup->isVisible()&&input&&list);
+      if(!input||!list){mainWindow->close();return;}
+      input->setText("/Fixture group Mute channels");
+      int row=-1;for(int i=0;i<list->count();++i)if(list->item(i)->text().startsWith("Mute channels"))row=i;
+      check("group_command_discovered",row>=0);
+      if(row<0){mainWindow->close();return;}list->setCurrentRow(row);
+      QMetaObject::invokeMethod(input,"returnPressed",Qt::DirectConnection);
+      auto *confirm=mainWindow->findChild<QMessageBox*>("aftermarket-command-confirm");
+      check("group_command_confirmation",confirm&&confirm->isVisible()&&!obs_source_muted(a));
+      if(confirm)confirm->button(QMessageBox::Yes)->click();
+      QTimer::singleShot(250,qApp,[]{
+        check("group_command_applied",obs_source_muted(a)&&obs_source_muted(b)&&!obs_source_muted(c));
+        check("group_command_undo",history(true)&&!obs_source_muted(a)&&!obs_source_muted(b));
+        mainWindow->close();
+      });
+    });
     });
    });
   });

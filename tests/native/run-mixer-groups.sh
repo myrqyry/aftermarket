@@ -17,5 +17,5 @@ set -e
 echo "OBS_EXIT=$rc"
 grep -E "GROUPCHECK" "$root/obs.log" || true
 [[ "$rc" == 0 ]]
-[[ $(grep -c 'GROUPCHECK .*=[1]$' "$root/obs.log") == 21 ]]
+[[ $(grep -c 'GROUPCHECK .*=[1]$' "$root/obs.log") == 26 ]]
 ! grep -q 'GROUPCHECK .*=[0]$' "$root/obs.log"

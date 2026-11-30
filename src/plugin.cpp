@@ -832,6 +832,7 @@ static bool startCustomUi(){
                 result.append({"workspace","Open Workspace","Aftermarket",false});
                 result.append({"find","Find Sources","Aftermarket",false});
                 if(sourceInspector)result.append({"inspect","Source Inspector","Aftermarket",false});
+                if(frontAudio)result.append(augment::mixerGroupCommands(QDir(QFileInfo(stripConfigPath).absolutePath()).filePath("mixer-groups.json")));
                 if(nativeActions)for(const auto &key:nativeActions->enumerateHotkeys())
                     result.append({key.binding,key.label,key.group,true});
                 return result;
@@ -844,6 +845,11 @@ static bool startCustomUi(){
                     auto *action=toolsMenu?toolsMenu->action(id=="workspace"?Command::Workspace:Command::Find):nullptr;
                     if(!action||!action->isEnabled())return false;
                     action->trigger();return true;
+                }
+                if(id.startsWith("mixer-group:")){
+                    const bool ok=frontAudio&&augment::runMixerGroupCommand(QDir(QFileInfo(stripConfigPath).absolutePath()).filePath("mixer-groups.json"),id);
+                    if(!ok)QMessageBox::warning(static_cast<QWidget*>(obs_frontend_get_main_window()),"Mixer group","The group changed or could not be applied. Open the command field again.");
+                    return ok;
                 }
                 return nativeActions&&nativeActions->triggerHotkey(id);
             },openEntryNote);
