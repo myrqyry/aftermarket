@@ -1,4 +1,8 @@
 #include "health-stats.h"
+#include "health-resources.h"
+#include <QStorageInfo>
+#include <QElapsedTimer>
+#include <QThread>
 #include "menu-settings-corner.h"
 #include "action-strip.h"
 #include "menu-bar-compact.h"
@@ -31,6 +35,40 @@ int main(int argc,char**argv){
  s.systemCpu=94;policy.update(s);policy.update(s);CHECK(policy.update(s).contains("System CPU"));
  s.systemCpu=50;s.encodeSkipped++;CHECK(policy.update(s).contains("Encoding lag"));
  s.encodeSkipped=0;s.encoded=0;policy.reset();CHECK(policy.update(s).isEmpty());
+ // Disk alerts are immediate, recover, and never treat unavailable as zero.
+ HealthPolicy diskPolicy;HealthSample disk;
+ CHECK(diskPolicy.update(disk).isEmpty());
+ disk.recordingFreeBytes=4ULL*1024*1024*1024;
+ CHECK(diskPolicy.update(disk).contains("Recording disk space"));
+ disk.recordingFreeBytes=8ULL*1024*1024*1024;
+ for(int i=0;i<6;++i)diskPolicy.update(disk);
+ CHECK(diskPolicy.update(disk).isEmpty());
+ disk.recordingFreeBytes=0;
+ CHECK(diskPolicy.update(disk).contains("Recording disk space"));
+ disk.recordingFreeBytes.reset();
+ CHECK(diskPolicy.update(disk).isEmpty());
+ // Real filesystem probe on the owned worker. No UI-thread disk query,
+ // no OS-drive fallback for nonexistent recording destinations.
+ {
+  QTemporaryDir directory;CHECK(directory.isValid());
+  HealthResources resources;resources.start();
+  QElapsedTimer elapsed;elapsed.start();
+  ResourceSample actual;
+  while(elapsed.elapsed()<6000){
+   actual=resources.latest(directory.path());
+   if(actual.recordingFreeBytes)break;
+   QThread::msleep(20);
+  }
+  CHECK(actual.recordingFreeBytes.has_value());
+  const QStorageInfo expected(directory.path());
+  CHECK(expected.isValid()&&expected.isReady());
+  CHECK(*actual.recordingFreeBytes<=uint64_t(expected.bytesTotal()));
+  CHECK(!resources.latest(directory.filePath("missing")).recordingFreeBytes);
+  QThread::msleep(2200);
+  CHECK(!resources.latest(directory.filePath("missing")).recordingFreeBytes);
+  CHECK(!resources.latest("").recordingFreeBytes);
+  resources.stop();
+ }
  QTemporaryDir tmp;QMainWindow main;main.menuBar()->setNativeMenuBar(false);main.menuBar()->addMenu("File");main.resize(800,400);main.show();HealthSample sample;
  QAction settings("Settings",&main);MenuSettingsCorner corner(main.menuBar(),&settings);
  auto*host=main.findChild<QWidget*>("aftermarket-menu-settings-host");CHECK(host);
@@ -38,6 +76,9 @@ int main(int argc,char**argv){
  {
   HealthStats widget(&main,tmp.filePath("health.ini"),[&]{return sample;},false);
   auto*b=main.findChild<QToolButton*>("aftermarket-health-stats");CHECK(b&&b->isHidden()&&widget.enabled());
+  sample.recordingFreeBytes=4ULL*1024*1024*1024;
+  widget.poll();CHECK(!b->isHidden()&&b->text().contains("4.0 GiB")&&b->toolTip().contains("Recording disk free: 4.0 GiB"));
+  sample.recordingFreeBytes.reset();widget.poll();CHECK(b->isHidden());
   widget.poll();sample.renderMissed=1;widget.poll();CHECK(!b->isHidden()&&b->text().contains("Rendering"));
   // New command-field placement keeps the field stationary, does not
   // steal its input, and falls back to the status bar when it disappears.

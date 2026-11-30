@@ -19,6 +19,7 @@ struct HealthSample {
     uint64_t networkDropped=0;
     std::optional<double> obsCpu,systemCpu,gpu,renderBudget,congestion;
     QString gpuLabel;
+    std::optional<uint64_t> recordingFreeBytes;
 };
 class HealthPolicy {
 public:

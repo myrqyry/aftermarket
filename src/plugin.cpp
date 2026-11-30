@@ -135,7 +135,13 @@ static augment::HealthSample sampleHealth(){
         obs_output_release(output);
     }
     if(healthResources){
-        const auto resources=healthResources->latest();s.systemCpu=resources.cpu;s.gpu=resources.gpu;s.gpuLabel=resources.gpuLabel;
+        // The native frontend API follows the active OBS profile/output mode.
+        auto *path=obs_frontend_get_current_record_output_path();
+        const QString directory=path?QString::fromUtf8(path):QString{};
+        if(path)bfree(path);
+        const auto resources=healthResources->latest(directory);
+        s.systemCpu=resources.cpu;s.gpu=resources.gpu;s.gpuLabel=resources.gpuLabel;
+        s.recordingFreeBytes=resources.recordingFreeBytes;
     }
     return s;
 }

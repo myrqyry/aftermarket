@@ -1,6 +1,8 @@
 #include "health-resources.h"
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
+#include <QStorageInfo>
 #include <QLibrary>
 #include <QMutexLocker>
 #include <algorithm>
@@ -65,8 +67,15 @@ public:
             result=100.*(1.-double(idle-previousIdle)/double(total-previousTotal));
         previousTotal=total;previousIdle=idle;baseline=true;return result;
     }
-    ResourceSample sample(){
+    ResourceSample sample(const QString &recordingDirectory){
         ResourceSample result;result.cpu=cpu();
+        // Do not fall back to the OS disk for an absent or invalid path.
+        // QStorageInfo may block on the filesystem; keep it on this worker.
+        if(!recordingDirectory.isEmpty()&&QFileInfo(recordingDirectory).isAbsolute()&&QFileInfo(recordingDirectory).isDir()){
+            const QStorageInfo storage(recordingDirectory);
+            if(storage.isValid()&&storage.isReady()&&storage.bytesAvailable()>=0)
+                result.recordingFreeBytes=uint64_t(storage.bytesAvailable());
+        }
         auto add=[&](double load,const QString &label){
             if(load<0||load>100)return;
             if(!result.gpu||load>*result.gpu){result.gpu=load;result.gpuLabel=label;}
@@ -89,15 +98,24 @@ void HealthResources::stop(){
     {QMutexLocker lock(&mutex_);stopping_=true;wake_.wakeAll();}
     wait();
 }
-ResourceSample HealthResources::latest(){QMutexLocker lock(&mutex_);if(std::chrono::steady_clock::now()-sampled_>std::chrono::seconds(6))return {};return latest_;}
+ResourceSample HealthResources::latest(const QString &recordingDirectory){
+    QMutexLocker lock(&mutex_);
+    if(recordingDirectory_!=recordingDirectory){recordingDirectory_=recordingDirectory;wake_.wakeAll();}
+    if(std::chrono::steady_clock::now()-sampled_>std::chrono::seconds(6))return {};
+    auto result=latest_;
+    // A profile/path switch must not report the previous filesystem's space.
+    if(sampledDirectory_!=recordingDirectory_)result.recordingFreeBytes.reset();
+    return result;
+}
 void HealthResources::run(){
     ResourceProbe probe;
     for(;;){
-        {QMutexLocker lock(&mutex_);if(stopping_)break;}
-        auto sample=probe.sample();
+        QString directory;
+        {QMutexLocker lock(&mutex_);if(stopping_)break;directory=recordingDirectory_;}
+        auto sample=probe.sample(directory);
         QMutexLocker lock(&mutex_);
         if(stopping_)break;
-        latest_=std::move(sample);sampled_=std::chrono::steady_clock::now();
+        latest_=std::move(sample);sampledDirectory_=directory;sampled_=std::chrono::steady_clock::now();
         wake_.wait(&mutex_,2000);
         if(stopping_)break;
     }

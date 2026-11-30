@@ -42,10 +42,14 @@ QStringList HealthPolicy::update(const HealthSample &s){
     pressure("System CPU",s.systemCpu,90);
     pressure("GPU load",s.gpu,90);
     pressure("Render budget",s.renderBudget,90);
+    issue("Recording disk space",s.recordingFreeBytes.has_value(),s.recordingFreeBytes&&*s.recordingFreeBytes<5ULL*1024*1024*1024,true);
     previous_=s;
     return reasons;
 }
 namespace {
+QString diskFree(std::optional<uint64_t> bytes){
+    return bytes?QString::number(double(*bytes)/(1024.*1024.*1024.),'f',1)+" GiB":QStringLiteral("Unavailable");
+}
 QString percent(std::optional<double> value,double multiplier=1.){
     return value&&std::isfinite(*value)&&*value>=0?QString::number(*value*multiplier,'f',0)+"%":QStringLiteral("Unavailable");
 }
@@ -230,12 +234,14 @@ void HealthStats::poll(){
     else if(title=="OBS CPU")title+=" "+percent(s.obsCpu);
     else if(title=="Render budget")title+=" "+percent(s.renderBudget);
     else if(title=="Connection congestion")title+=" "+percent(s.congestion,100.);
+    else if(title=="Recording disk space")title="Disk: "+diskFree(s.recordingFreeBytes);
     if(reasons.size()>1)title+=QString(" +%1").arg(reasons.size()-1);
     const QString tip=QStringList{
         reasons.isEmpty()?QStringLiteral("Performance normal"):"Performance alerts: "+reasons.join(", "),
         "OBS CPU: "+percent(s.obsCpu),"System CPU: "+percent(s.systemCpu),
         "GPU ("+(s.gpuLabel.isEmpty()?QStringLiteral("device load"):s.gpuLabel)+"): "+percent(s.gpu),
         "Render frame budget: "+percent(s.renderBudget),
+        "Recording disk free: "+diskFree(s.recordingFreeBytes),
         "Rendering missed (total): "+QString::number(s.renderMissed),
         "Encoding skipped (total): "+QString::number(s.encodeSkipped),
         s.stream?"Stream dropped (total): "+QString::number(s.networkDropped):QStringLiteral("Stream: inactive"),

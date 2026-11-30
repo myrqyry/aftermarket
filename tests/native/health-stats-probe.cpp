@@ -14,6 +14,10 @@
 #include <QDialogButtonBox>
 #include <QPushButton>
 #include <QListWidget>
+#include <QDir>
+#include <QStorageInfo>
+#include <util/config-file.h>
+#include <util/bmem.h>
 OBS_DECLARE_MODULE()
 static void check(const char *key,bool ok){blog(ok?LOG_INFO:LOG_ERROR,"HEALTHCHECK %s=%d",key,ok);}
 static void probe(){
@@ -24,6 +28,13 @@ static void probe(){
  check("attached",button!=nullptr);
  check("default_command_placement",button&&field&&field->isVisible()&&button->parentWidget()==field);
  check("sampled",button&&button->toolTip().contains("OBS CPU:")&&button->toolTip().contains("Render frame budget:"));
+ auto *path=obs_frontend_get_current_record_output_path();
+ const QString directory=path?QString::fromUtf8(path):QString{};
+ if(path)bfree(path);
+ const QStorageInfo storage(directory);
+ const QString expected=QString::number(double(storage.bytesAvailable())/(1024.*1024.*1024.),'f',1)+" GiB";
+ check("recording_disk_sampled",directory==qEnvironmentVariable("PRESET_ROOT")&&storage.isValid()&&storage.isReady()&&button&&button->toolTip().contains("Recording disk free: "+expected));
+
  if(button)blog(LOG_INFO,"HEALTHDETAIL %s",qPrintable(button->toolTip().replace('\n'," | ")));
  // The host may actually be busy; never assume that an idle output
  // means healthy rendering or system usage. Deterministic unit tests
@@ -69,6 +80,16 @@ static void probe(){
  });
  settings->trigger();
 }
-static void event(enum obs_frontend_event e,void*){if(e==OBS_FRONTEND_EVENT_FINISHED_LOADING)QTimer::singleShot(10000,qApp,probe);}
+static void event(enum obs_frontend_event e,void*){
+ if(e!=OBS_FRONTEND_EVENT_FINISHED_LOADING)return;
+ // Isolated native fixture only: both native output modes use this directory.
+ auto *cfg=obs_frontend_get_profile_config();
+ const auto path=qEnvironmentVariable("PRESET_ROOT").toUtf8();
+ if(cfg){
+  config_set_string(cfg,"SimpleOutput","FilePath",path.constData());
+  config_set_string(cfg,"AdvOut","RecFilePath",path.constData());
+ }
+ QTimer::singleShot(10000,qApp,probe);
+}
 bool obs_module_load(){obs_frontend_add_event_callback(event,nullptr);return true;}
 void obs_module_unload(){obs_frontend_remove_event_callback(event,nullptr);}

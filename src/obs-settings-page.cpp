@@ -224,7 +224,7 @@ void ObsSettingsPage::attach(QDialog *dialog){
             form->addRow("Alert placement",entry->healthPlacement);healthGroup.second->addLayout(form);
             entry->healthPlacement->setToolTip("Command field shows alerts inside the launcher; if hidden, alerts fall back to the status bar. Top placement uses the Settings corner.");
         }
-        describe(healthGroup,"Conditional alerts for new frame drops, stream reconnects, sustained CPU/GPU pressure or congestion. Hidden while healthy; hover or click for details.");
+        describe(healthGroup,"Conditional alerts for new frame drops, stream reconnects, sustained CPU/GPU pressure, congestion or less than 5 GiB free on the configured recording disk. Hidden while healthy; hover or click for details.");
     }
     auto textures=section(appearance,"Surface textures");
     entry->textures=new SurfaceTextureEditor(*controller_,textures.first);
