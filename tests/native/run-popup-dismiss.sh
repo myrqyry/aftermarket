@@ -16,5 +16,5 @@ set -e
 echo "OBS_EXIT=$rc"
 grep POPUPPROBE "$root/obs.log" || true
 [[ "$rc" == 0 ]]
-[[ $(grep -c 'POPUPPROBE .*=[1]$' "$root/obs.log") == 11 ]]
+[[ $(grep -c 'POPUPPROBE .*=[1]$' "$root/obs.log") == 12 ]]
 ! grep -q 'POPUPPROBE .*=[0]$' "$root/obs.log"

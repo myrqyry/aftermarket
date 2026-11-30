@@ -59,6 +59,11 @@ static void probe(){
  QTimer::singleShot(500,qApp,[]{
   picker=dialog("OBSBasicSourceSelect");
   check("add_popup",picker&&picker->windowType()==Qt::Popup);
+  auto *headerTabs=picker?picker->findChild<QTabBar*>("aftermarket-source-picker-tabs"):nullptr;
+  check("no_titlebar",picker&&headerTabs&&picker->windowFlags().testFlag(Qt::FramelessWindowHint)&&
+    !picker->findChild<QWidget*>("aftermarket-source-picker-heading")&&
+    !picker->findChild<QToolButton*>("aftermarket-source-picker-close")&&headerTabs->geometry().top()<=6);
+  if(picker)picker->grab().save(qEnvironmentVariable("PRESET_ROOT")+"/add-source.png");
   if(picker){auto *tabs=picker->findChild<QTabBar*>("aftermarket-source-picker-tabs");if(tabs)mouse(tabs->mapToGlobal(tabs->tabRect(1).center()));}
  });
  QTimer::singleShot(850,qApp,[]{

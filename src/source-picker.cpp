@@ -237,20 +237,9 @@ void SourcePicker::embed(QDialog *dialog){
     root->setSpacing(4);
     inner->hide();
 
-    auto *heading=new QWidget(dialog);
-    heading->setObjectName("aftermarket-source-picker-heading");
-    auto *row=new QHBoxLayout(heading);row->setContentsMargins(4,0,2,0);row->setSpacing(4);
-    auto *title=new QLabel(dialog->windowTitle().isEmpty()?QStringLiteral("Add Source"):dialog->windowTitle(),heading);
-    QFont font=title->font();font.setWeight(QFont::DemiBold);title->setFont(font);
-    row->addWidget(title,1);
-    auto *close=new QToolButton(heading);
-    close->setObjectName("aftermarket-source-picker-close");
-    close->setToolTip("Close Add Source");close->setAccessibleName(close->toolTip());
-    close->setAutoRaise(true);close->setIcon(dialog->style()->standardIcon(QStyle::SP_TitleBarCloseButton));
-    row->addWidget(close);
-    QObject::connect(close,&QToolButton::clicked,dialog,&QDialog::reject);
-    root->addWidget(heading);
-
+    // This is already a frameless native popup. Its tabs are the header;
+    // Escape and outside clicks dismiss it through the native dialog.
+    dialog->setAccessibleName(dialog->windowTitle().isEmpty()?QStringLiteral("Add Source"):dialog->windowTitle());
     auto *tabs=new QTabBar(dialog);tabs->setObjectName("aftermarket-source-picker-tabs");
     tabs->setExpanding(true);tabs->setDrawBase(false);
     tabs->addTab("Add new");tabs->addTab("Add existing");root->addWidget(tabs);

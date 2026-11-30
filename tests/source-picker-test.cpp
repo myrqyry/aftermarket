@@ -22,6 +22,7 @@
 #include <QPixmap>
 #include <QEventLoop>
 #include <QMouseEvent>
+#include <QKeyEvent>
 #include <iostream>
 #define CHECK(expr) do {if(!(expr)){std::cerr<<"FAILED "<<__LINE__<<": "<<#expr<<"\n";return 1;}}while(false)
 #define EXPECT(expr) do {if(!(expr)){std::cerr<<"FAILED callback "<<__LINE__<<": "<<#expr<<"\n";valid=false;}}while(false)
@@ -136,6 +137,10 @@ int main(int argc,char **argv){
    EXPECT(n.dialog.width()<=400&&n.dialog.height()<=420);
    auto *tabs=n.dialog.findChild<QTabBar*>("aftermarket-source-picker-tabs");
    EXPECT(tabs&&tabs->currentIndex()==0);EXPECT(n.types->isVisible());
+   EXPECT(!n.dialog.findChild<QWidget*>("aftermarket-source-picker-heading"));
+   EXPECT(!n.dialog.findChild<QToolButton*>("aftermarket-source-picker-close"));
+   EXPECT(tabs&&tabs->geometry().top()==n.dialog.layout()->contentsMargins().top());
+
    EXPECT(!n.cards->isVisible());EXPECT(!n.add->isVisible());EXPECT(n.types->item(0)->isHidden());EXPECT(n.types->item(3)->isHidden());
    EXPECT(n.types->item(2)->sizeHint().height()<=32);
    n.types->setCurrentRow(2);
@@ -191,6 +196,16 @@ int main(int argc,char **argv){
    const QPoint outside(-12,-12);
    QMouseEvent press(QEvent::MouseButtonPress,QPointF(outside),QPointF(n.dialog.mapToGlobal(outside)),Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
    QApplication::sendEvent(&n.dialog,&press);
+   EXPECT(!n.dialog.isVisible());
+  });
+  QTimer::singleShot(800,&n.dialog,&QDialog::reject);
+  CHECK(n.dialog.exec()==QDialog::Rejected);CHECK(valid&&n.created==0&&n.added==0);
+ }
+ {
+  Native n(&main);bool valid=true;
+  QTimer::singleShot(40,&n.dialog,[&]{
+   QKeyEvent escape(QEvent::KeyPress,Qt::Key_Escape,Qt::NoModifier);
+   QApplication::sendEvent(n.dialog.focusWidget()?n.dialog.focusWidget():&n.dialog,&escape);
    EXPECT(!n.dialog.isVisible());
   });
   QTimer::singleShot(800,&n.dialog,&QDialog::reject);
