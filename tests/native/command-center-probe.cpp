@@ -14,6 +14,7 @@
 #include <QDockWidget>
 #include <QTimer>
 #include <QMouseEvent>
+#include <QInputMethodEvent>
 #include <QPointer>
 OBS_DECLARE_MODULE()
 static QMainWindow *mainWindow=nullptr;
@@ -70,6 +71,21 @@ static void probe(){
  });
  QTimer::singleShot(1300,qApp,[]{
   check("source_inspected",dock&&dock->isVisible()&&heading()=="CommandProbeUniqueAlpha");
+  // Reproduce the dismissed popup, focused launcher and moved OBS window.
+  if(popup)popup->reject();
+  field->setFocus();
+  mainWindow->move(mainWindow->pos()+QPoint(12,18));
+  QInputMethodEvent update;
+  QApplication::sendEvent(field,&update);
+  check("move_does_not_reopen",popup&&!popup->isVisible());
+  mainWindow->resize(mainWindow->width()-20,mainWindow->height());
+  QInputMethodEvent preedit("a",{});
+  QApplication::sendEvent(field,&preedit);
+  check("preedit_does_not_reopen",popup&&!popup->isVisible());
+  QInputMethodEvent commit;commit.setCommitString("@CommandProbeUniqueAlpha");
+  QApplication::sendEvent(field,&commit);
+  check("committed_text_opens",popup&&popup->isVisible()&&input&&input->text()=="@CommandProbeUniqueAlpha");
+  if(popup)popup->reject();
   obs_sceneitem_select(item,false);obs_sceneitem_select(other,true);
  });
  QTimer::singleShot(2200,qApp,[]{

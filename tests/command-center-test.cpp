@@ -10,6 +10,7 @@
 #include <QAbstractButton>
 #include <QLabel>
 #include <QKeyEvent>
+#include <QInputMethodEvent>
 #include <QTimer>
 #include <QEventLoop>
 #include <iostream>
@@ -50,6 +51,22 @@ int main(int argc,char **argv){
  auto *initialPopup=main.findChild<QDialog*>("aftermarket-command-popup");
  CHECK(initialPopup&&initialPopup->findChild<QListWidget*>()->count()==2&&searches==0&&commands==0);
  initialPopup->reject();
+ // Qt can send empty input-method updates while restoring focus or
+ // updating the input cursor's global geometry after a window move.
+ field->setFocus();settle();
+ main.move(main.pos()+QPoint(20,30));
+ QInputMethodEvent update;
+ QApplication::sendEvent(field,&update);
+ settle();CHECK(!initialPopup->isVisible());
+ QInputMethodEvent preedit("a",{});
+ QApplication::sendEvent(field,&preedit);
+ settle();CHECK(!initialPopup->isVisible());
+ QInputMethodEvent commit;
+ commit.setCommitString("@mic");
+ QApplication::sendEvent(field,&commit);
+ settle();CHECK(initialPopup->isVisible()&&initialPopup->findChild<QLineEdit*>()->text()=="@mic");
+ initialPopup->reject();searches=0;
+
  center.open("@mic");settle();
  auto *popup=main.findChild<QDialog*>("aftermarket-command-popup");
  auto *input=popup?popup->findChild<QLineEdit*>():nullptr;
