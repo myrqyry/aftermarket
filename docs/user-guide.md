@@ -1558,7 +1558,7 @@ Open Command Center and type `/` followed by the source name and action
 name. Compatible plugins can advertise local native source actions; for
 example Streaming Media Source exposes **Play next queued item**, **Enable
 auto-advance**, and **Disable auto-advance** for each media source.
-Confirm the named action before dispatch. If a source is removed or an
+Attached filter actions appear under the public parent / filter path, for example HyperDSP Graph’s Recall preset A or Recall preset B. Moving or detaching the filter invalidates the old command token. Confirm the named action before dispatch. If a source is removed or an
 action changes, reopen Command Center. Admission does not guarantee the
 provider has completed the action. No additional plugin is required for
 ordinary Aftermarket commands, and no shell or WebSocket endpoint is exposed.

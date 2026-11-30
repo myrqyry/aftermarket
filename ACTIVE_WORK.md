@@ -4533,3 +4533,13 @@ Earlier native probes failed because fixed wall-clock cleanup raced queued
 dispatch; corrected probe waits for observed removal/dialog state with a
 bounded timeout. Evidence /tmp/am-command-native.9fVrNH/obs.log and
 /tmp/lobster-aftermarket-final-suite.log. No live installation or push.
+
+Attached filter source actions (2026-11-30): discover through public input/
+scene parents, accept private attached OBS filters only within that scope,
+retain weak parent + filter, revalidate attachment before invoking provider.
+Path labels identify parent / filter, no provider calls under filter-list
+lock. RED missing attached filter, GREEN 52/52 CTests. Actual production
+HyperDSP provider + command catalog and Timeline action consumer verified
+real audio, rename, detach, and serialized source recreation; transient
+catalog token refused after recreation. No new full desktop UI probe or
+cross-platform qualification in this pass.

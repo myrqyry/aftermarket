@@ -2,6 +2,7 @@
 #include <obs.h>
 #include <QCoreApplication>
 #include <iostream>
+#include <algorithm>
 #define CHECK(x) do { if (!(x)) { std::cerr << "FAIL " << __LINE__ << " " << #x << '\n'; return 1; } } while(false)
 
 static const char *manifest = R"([{"id":"next","label":"Next item"},{"id":"toggle","label":"Toggle"}])";
@@ -51,6 +52,29 @@ int main(int argc,char **argv){
     obs_source_remove(source);
     CHECK(!catalog.run(next[0].id,"collection-A")&&calls==1);
     catalog.clear();
+    info.id="am-action-filter";info.type=OBS_SOURCE_TYPE_FILTER;info.output_flags=OBS_SOURCE_VIDEO;
+    obs_register_source(&info);
+    auto *owner=obs_source_create("am-action-fixture","Filter owner",nullptr,nullptr);
+    auto *other=obs_source_create("am-action-fixture","Other owner",nullptr,nullptr);
+    auto *filter=obs_source_create(info.id,"Preset filter",nullptr,nullptr);
+    CHECK(owner&&other&&filter);
+    obs_source_filter_add(owner,filter);
+    auto filterChoices=catalog.discover("collection-A");
+    auto found=std::find_if(filterChoices.cbegin(),filterChoices.cend(),[](const CommandChoice &c){
+        return c.group.contains("Filter owner")&&c.group.contains("Preset filter");
+    });
+    CHECK(found!=filterChoices.cend());
+    auto filterToken=found->id;
+    CHECK(catalog.run(filterToken,"collection-A")&&calls==2);
+    obs_source_set_name(filter,"Renamed filter");
+    CHECK(catalog.run(filterToken,"collection-A")&&calls==3);
+    obs_source_filter_remove(owner,filter);
+    CHECK(!catalog.run(filterToken,"collection-A"));
+    obs_source_filter_add(other,filter);
+    CHECK(!catalog.run(filterToken,"collection-A")&&calls==3);
+    obs_source_filter_remove(other,filter);
+    catalog.clear();
+    obs_source_release(filter);obs_source_release(owner);obs_source_release(other);
     obs_source_release(source);obs_source_release(priv);
     obs_queue_task(OBS_TASK_DESTROY,[](void*){},nullptr,true);
     obs_shutdown();

@@ -19,6 +19,7 @@ public:
 private:
     struct Target {
         std::shared_ptr<obs_weak_source_t> weak;
+        std::shared_ptr<obs_weak_source_t> parent; // set only for an attached filter
         SourceAction action;
     };
     QHash<QString,Target> targets_;
