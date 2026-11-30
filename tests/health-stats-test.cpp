@@ -35,6 +35,11 @@ int main(int argc,char**argv){
  s.systemCpu=94;policy.update(s);policy.update(s);CHECK(policy.update(s).contains("System CPU"));
  s.systemCpu=50;s.encodeSkipped++;CHECK(policy.update(s).contains("Encoding lag"));
  s.encodeSkipped=0;s.encoded=0;policy.reset();CHECK(policy.update(s).isEmpty());
+ HealthPolicy mediaPolicy;HealthSample media;
+ media.mediaIssues={"Camera feed — VOD clock stalled"};
+ CHECK(mediaPolicy.update(media).contains("Media playback"));
+ media.mediaIssues.clear();
+ CHECK(!mediaPolicy.update(media).contains("Media playback"));
  // Disk alerts are immediate, recover, and never treat unavailable as zero.
  HealthPolicy micPolicy;HealthSample mic;
  mic.mutedMicrophones={"Mic/Aux"};
@@ -94,6 +99,10 @@ int main(int argc,char**argv){
  {
   HealthStats widget(&main,tmp.filePath("health.ini"),[&]{return sample;},false);
   auto*b=main.findChild<QToolButton*>("aftermarket-health-stats");CHECK(b&&b->isHidden()&&widget.enabled());
+  sample.mediaIssues={"Camera feed — VOD clock stalled"};
+  widget.poll();CHECK(!b->isHidden()&&b->text()=="Media playback"&&b->toolTip().contains("Camera feed — VOD clock stalled"));
+  CHECK(b->property("alertSeverity").toString()=="warning");
+  sample.mediaIssues.clear();widget.poll();CHECK(b->isHidden());
   sample.recordingFreeBytes=4ULL*1024*1024*1024;
   widget.poll();CHECK(!b->isHidden()&&b->text().contains("4.0 GiB")&&b->toolTip().contains("Recording disk free: 4.0 GiB"));
   CHECK(b->property("alertSeverity").toString()=="warning");

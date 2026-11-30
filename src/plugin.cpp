@@ -37,6 +37,7 @@
 #include "obs-settings-page.h"
 #include "source-picker.h"
 #include "health-stats.h"
+#include "media-health.h"
 #include "restart-request.h"
 #include <QProcess>
 #include <QScopedValueRollback>
@@ -143,6 +144,7 @@ static augment::HealthSample sampleHealth(){
         }
         obs_output_release(output);
     }
+    s.mediaIssues=augment::activeMediaIssues();
     s.recording=obs_frontend_recording_active()&&!obs_frontend_recording_paused();
     if(healthStats&&healthStats->micWarnings()&&(s.stream||s.recording)){
         // Native global Mic/Aux output slots are 3–6. Desktop audio

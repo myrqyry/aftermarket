@@ -21,7 +21,7 @@ struct HealthSample {
     QString gpuLabel;
     std::optional<uint64_t> recordingFreeBytes;
     bool recording=false;
-    QStringList mutedMicrophones;
+    QStringList mutedMicrophones,mediaIssues;
 };
 class HealthPolicy {
 public:

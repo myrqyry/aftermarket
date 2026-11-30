@@ -49,6 +49,9 @@ QStringList HealthPolicy::update(const HealthSample &s){
     // A deliberate mute can be appropriate; this opt-in reminder is
     // only relevant while a stream or unpaused recording is active.
     if(micWarnings_&&(s.stream||s.recording)&&!s.mutedMicrophones.isEmpty())reasons.append("Microphone muted");
+    // Producer already confirms the clock stall and freshness. Do not
+    // hold warnings after telemetry expires or a source leaves program.
+    if(!s.mediaIssues.isEmpty())reasons.append("Media playback");
     previous_=s;
     return reasons;
 }
@@ -303,6 +306,8 @@ void HealthStats::poll(){
         s.stream?"Stream dropped (total): "+QString::number(s.networkDropped):QStringLiteral("Stream: inactive"),
         s.stream?"Connection congestion: "+percent(s.congestion,100.):QStringLiteral("Network metrics: inactive"),
         micWarnings()&&reasons.contains("Microphone muted")?QString("Muted microphone inputs: ")+s.mutedMicrophones.join(", "):QString("Microphone reminder: ")+(micWarnings()?"enabled":"disabled"),
+        s.mediaIssues.isEmpty()?QStringLiteral("No confirmed active media playback alerts"):
+            QString("Active media playback: ")+s.mediaIssues.join("; "),
         "Alerts clear after recovery."
     }.join('\n');
     bool changed=false;

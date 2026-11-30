@@ -4492,3 +4492,24 @@ sources; corrected fixture uses separate settings and allows tick dispatch.
 Evidence /tmp/am-source-actions.THkYiI/obs.log. No installation or push.
 Protocol docs in Streaming Media docs/architecture.md. Timeline persistence,
 parameter schemas, completion/event telemetry and other providers remain open.
+
+## 2026-11-30 — Optional Streaming Media playback health consumer
+
+Aftermarket health sampling now collects only enabled, public, active Streaming
+Media/Audio sources, with held refs and no proc calls under enumeration lock.
+Recognizes fresh (0–2000 ms) clock_stalled, recovering and error phases;
+missing, malformed, unknown, stale, paused and unverified live samples do not
+trigger an alert. Cap 128 eligible sources. Warning is separate from network
+and output lag, clears immediately when no confirmed issue remains, and
+reuses existing command-field/status/menu surfaces. No new dock, stream
+control or dependency. RED missing interface and sample member, GREEN full
+build and 52/52 CTests including real libobs provider fixture and Qt widget
+checks. Isolated full OBS with actual Streaming Media module: 7/7 native
+checks (locally rejected URL; inactive ignored, active warning, separate
+reason, hide clears, show restores, stop clears), exit 0. First harness run
+had all seven checks pass but expected six; corrected and reran successfully.
+Evidence /tmp/am-media-health.Q1xS5y/obs.log. No induced network outage,
+cross-platform qualification, live installation or push. Unscene row and
+preview-selection changes already in progress in its separate working tree;
+left intact. Next: source-row integration after that work is reconciled,
+then opt-in failover controller and fault-injected recovery telemetry.
