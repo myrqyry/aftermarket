@@ -68,36 +68,46 @@ static void verify(){
  auto *moreA=qobject_cast<QToolButton*>(t->tabButton(idx(t,a),QTabBar::RightSide));
  auto *moreB=qobject_cast<QToolButton*>(t->tabButton(idx(t,b),QTabBar::RightSide));
  check("tab_overflow_slots",moreA&&moreB&&moreA->objectName()=="aftermarket-tab-more"&&moreB->objectName()=="aftermarket-tab-more");
- bool reveal=false,conceal=false,correct=false,stable=false;
+ bool reveal=false,conceal=false,correct=false,stable=false,inactiveClean=false;
  if(moreA&&moreB){
     const auto rA=t->tabRect(idx(t,a)),rB=t->tabRect(idx(t,b));
     QCursor::setPos(b->widget()->mapToGlobal(b->widget()->rect().center()));QTest::qWait(120);
-    const auto resting=moreA->grab().toImage();
+    const auto restingA=moreA->grab().toImage(),restingB=moreB->grab().toImage();
     QCursor::setPos(t->mapToGlobal(rA.center()));QTest::qWait(180);
-    reveal=moreA->grab().toImage()!=resting;
+    inactiveClean=moreA->grab().toImage()==restingA&&moreA->testAttribute(Qt::WA_TransparentForMouseEvents);
+    QCursor::setPos(moreA->mapToGlobal(moreA->rect().center()));QTest::qWait(180);
+    inactiveClean&=moreA->grab().toImage()==restingA;
+    QCursor::setPos(t->mapToGlobal(rB.center()));QTest::qWait(180);
+    reveal=moreB->grab().toImage()!=restingB;
     stable=t->tabRect(idx(t,a))==rA&&t->tabRect(idx(t,b))==rB;
     t->grab().save(qEnvironmentVariable("PRESET_ROOT")+"/tab-hover-overflow.png");
     const int selected=t->currentIndex();
+    QCursor::setPos(moreB->mapToGlobal(moreB->rect().center()));QTest::qWait(100);
     QTimer::singleShot(100,t,[&]{
         auto *popup=qobject_cast<QMenu*>(QApplication::activePopupWidget());
-        auto *owned=a->findChild<QToolButton*>("aftermarket-dock-more",Qt::FindDirectChildrenOnly);
+        auto *owned=b->findChild<QToolButton*>("aftermarket-dock-more",Qt::FindDirectChildrenOnly);
         correct=popup&&owned&&popup==owned->menu()&&popup->findChild<QAction*>("aftermarket-dock-popout-action");
         if(popup)popup->hide();
     });
-    QTest::mouseClick(moreA,Qt::LeftButton);QTest::qWait(100);
+    QTest::mouseClick(moreB,Qt::LeftButton);QTest::qWait(100);
     correct=correct&&t->currentIndex()==selected;
     QCursor::setPos(b->widget()->mapToGlobal(b->widget()->rect().center()));QTest::qWait(180);
-    conceal=moreA->grab().toImage()==resting;
+    conceal=moreB->grab().toImage()==restingB;
  }
  check("tab_hover_reveal",reveal);
  check("tab_hover_conceal",conceal);
  check("tab_geometry_stable",stable);
- check("tab_inactive_menu",correct);
+ check("tab_active_menu",correct);
+ check("tab_inactive_clean",inactiveClean);
+
 
 
  mainWindow->grab().save(qEnvironmentVariable("PRESET_ROOT")+"/title-tabs.png");
  QTest::mouseClick(t,Qt::LeftButton,Qt::NoModifier,t->tabRect(idx(t,a)).center());QTest::qWait(150);
  check("switch_tab",t->currentIndex()==idx(t,a)&&a->widget()->geometry().top()==0);
+ auto *switchedA=t->tabButton(idx(t,a),QTabBar::RightSide),*switchedB=t->tabButton(idx(t,b),QTabBar::RightSide);
+ check("tab_active_hit_target",switchedA&&switchedB&&!switchedA->testAttribute(Qt::WA_TransparentForMouseEvents)&&switchedB->testAttribute(Qt::WA_TransparentForMouseEvents));
+
  check("active_title_expands",t->tabRect(idx(t,a)).width()>t->tabRect(idx(t,b)).width());
  t->grab().save(qEnvironmentVariable("PRESET_ROOT")+"/active-tab-switched.png");
  t->moveTab(idx(t,a),1-idx(t,a));QTest::qWait(150);

@@ -45,6 +45,16 @@ public:
         }
         update();
     }
+    // Inactive native dock tabs reserve their slot but have no visible or
+    // interactive overflow. A click there must reach the native tab.
+    void setTabActive(bool active){
+        if(tabActive_==active)return;
+        tabActive_=active;
+        setAttribute(Qt::WA_TransparentForMouseEvents,!active);
+        setFocusPolicy(active?Qt::StrongFocus:Qt::NoFocus);
+        if(!active&&hasFocus())clearFocus();
+        update();
+    }
     void setHeaderHovered(bool hovered){
         if(headerHovered_==hovered)return;
         headerHovered_=hovered;update();
@@ -64,6 +74,7 @@ protected:
         return result;
     }
     void paintEvent(QPaintEvent *) override {
+        if(!tabActive_)return;
         if(hoverReveal_&&!headerHovered_&&!underMouse()&&!menuOpen_&&
            !(hasFocus()&&keyboardFocus_)&&!isDown())return;
         QPainter painter(this);
@@ -148,6 +159,7 @@ private:
     DockHeaderGlyph glyph_;
     QPointer<QMenu> observedMenu_;
     QMetaObject::Connection menuShown_,menuHidden_,menuDestroyed_;
+    bool tabActive_=true;
     bool hoverReveal_=false,headerHovered_=false,menuOpen_=false,keyboardFocus_=false;
 };
 }

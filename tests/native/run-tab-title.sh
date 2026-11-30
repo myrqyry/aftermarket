@@ -21,5 +21,5 @@ set -e
 echo "OBS_EXIT=$rc"
 grep -E "TABCHECK|TABDETAIL" "$root/obs.log" || true
 [[ "$rc" == 0 ]]
-[[ $(grep -c 'TABCHECK .*=[1]$' "$root/obs.log") == 29 ]]
+[[ $(grep -c 'TABCHECK .*=[1]$' "$root/obs.log") == 31 ]]
 ! grep -q 'TABCHECK .*=[0]$' "$root/obs.log"

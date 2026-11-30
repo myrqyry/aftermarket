@@ -65,6 +65,7 @@ private:
         QString original,applied;QStringList themeSheets;QFont font;
         QSize originalIconSize;bool iconSizeCaptured=false;
         bool originalHover=false;
+        int hoveredTab=-1;
         QHash<quintptr,TabIcon> icons;
         QHash<quintptr,QString> originalTooltips;
     };

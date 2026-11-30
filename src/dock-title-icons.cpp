@@ -15,6 +15,7 @@
 #include <QWidget>
 #include <QEvent>
 #include <QHoverEvent>
+#include <QCursor>
 #include <QTimer>
 #include <QStyle>
 #include <QAction>
@@ -637,10 +638,14 @@ void DockTitleIcons::applyTabOverflow(QTabBar *bar){
     }
 }
 void DockTitleIcons::updateTabHover(QTabBar *bar,int index){
+    tabStyles_[bar].hoveredTab=index;
     for(int i=0;i<bar->count();++i)
         if(auto *button=dynamic_cast<DockHeaderButton*>(bar->tabButton(i,QTabBar::RightSide));
-           button&&button->objectName()=="aftermarket-tab-more")
-            button->setHeaderHovered(i==index);
+           button&&button->objectName()=="aftermarket-tab-more"){
+            const bool active=i==bar->currentIndex();
+            button->setTabActive(active);
+            button->setHeaderHovered(active&&i==index);
+        }
 }
 void DockTitleIcons::restoreTabStyle(QTabBar *bar){
     const auto entry=tabStyles_.take(bar);
@@ -709,16 +714,22 @@ void DockTitleIcons::refreshTabs(){
     for(auto *bar:tabBars_)if(!bars.contains(bar)){
         bar->removeEventFilter(this);
         restoreTabStyle(bar);
-        disconnect(bar,&QObject::destroyed,this,nullptr);
+        disconnect(bar,nullptr,this,nullptr);
     }
     for(auto *bar:bars)if(!tabBars_.contains(bar)){
         tabStyles_[bar].originalHover=bar->testAttribute(Qt::WA_Hover);
         bar->setAttribute(Qt::WA_Hover,true);
         bar->installEventFilter(this);
+        connect(bar,&QTabBar::currentChanged,this,[this,bar](int){
+            if(tabStyles_.contains(bar))updateTabHover(bar,tabStyles_.value(bar).hoveredTab);
+        });
+        connect(bar,&QTabBar::tabMoved,this,[this,bar](int,int){
+            if(tabStyles_.contains(bar))updateTabHover(bar,bar->underMouse()?bar->tabAt(bar->mapFromGlobal(QCursor::pos())):-1);
+        });
         connect(bar,&QObject::destroyed,this,[this,bar]{tabBars_.remove(bar);tabStyles_.remove(bar);scheduleRefresh();});
     }
     tabBars_=bars;
-    for(auto *bar:bars){applyTabStyle(bar,styleDocks.value(bar));applyTabIcons(bar);applyTabOverflow(bar);applyTabTooltips(bar);}
+    for(auto *bar:bars){applyTabStyle(bar,styleDocks.value(bar));applyTabIcons(bar);applyTabOverflow(bar);applyTabTooltips(bar);updateTabHover(bar,tabStyles_.value(bar).hoveredTab);}
     for(auto *dock:wanted){
         restoreTitle(dock);restoreNativeButtons(dock);
         if(tabTitles_.contains(dock))continue;
