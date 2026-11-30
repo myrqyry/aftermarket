@@ -52,7 +52,7 @@ struct ObsSettingsPage::Entry {
     QHash<QString,QPointer<QCheckBox>> flags;
     QHash<QString,bool> baseline;
     QPointer<QLineEdit> gradientColors,knobSources;
-    QPointer<QSpinBox> gradientPeriod,gradientScale;
+    QPointer<QSpinBox> gradientPeriod,gradientScale,titlebarStrength,accentStrength;
     QPointer<QSlider> stripeStrength;
     QJsonObject gradientBaseline,listRowsBaseline;
     QString existingMode;
@@ -286,6 +286,18 @@ void ObsSettingsPage::attach(QDialog *dialog){
     checkbox("title-gradients","Dock titlebar accents",surfaceGroup.second,surfaceGroup.first,spec.titlebars);
     checkbox("titlebar-fill","Gradient dock headers",surfaceGroup.second,surfaceGroup.first,spec.titlebarFill)
         ->setToolTip("Tint the entire dock header; takes precedence over the underline.");
+    auto *strengthForm=formLayout();
+    auto strength=[&](const char *name,const char *label,int maximum,int value,const char *tip){
+        auto *spin=new QSpinBox(surfaceGroup.first);
+        spin->setObjectName(name);spin->setRange(0,maximum);spin->setSingleStep(10);
+        spin->setSuffix(" %");spin->setValue(value);spin->setToolTip(tip);
+        strengthForm->addRow(label,spin);return spin;
+    };
+    entry->titlebarStrength=strength("aftermarket-setting-titlebar-strength","Titlebar strength",200,spec.titlebarStrength,
+        "Full dock header and title-tab tint. 100% is the original wash; 0% restores the native background.");
+    entry->accentStrength=strength("aftermarket-setting-accent-strength","Accent strength",100,spec.accentStrength,
+        "Gradient underlines, slider tracks, progress and gain rings. 0% retains native value cues; meter colors are unchanged.");
+    surfaceGroup.second->addLayout(strengthForm);
     auto paletteGroup=section(gradients,"Palette and motion");
     auto *mixerForm=formLayout();
     entry->gradientPattern=new QComboBox(paletteGroup.first);
@@ -424,6 +436,8 @@ void ObsSettingsPage::attach(QDialog *dialog){
         if(entry->gradientPeriod&&entry->gradientPeriod->value()!=spec.period)
             changed=true;
         if(entry->gradientScale&&entry->gradientScale->value()!=spec.scale)changed=true;
+        if(entry->titlebarStrength&&entry->titlebarStrength->value()!=spec.titlebarStrength)changed=true;
+        if(entry->accentStrength&&entry->accentStrength->value()!=spec.accentStrength)changed=true;
         if(entry->gradientColors&&entry->gradientColors->text()!=originalColors.join(", "))
             changed=true;
         if(entry->knobSources&&entry->knobSources->text()!=spec.knobSources.join(", "))
@@ -463,6 +477,8 @@ void ObsSettingsPage::attach(QDialog *dialog){
     QObject::connect(entry->gradientPeriod,qOverload<int>(&QSpinBox::valueChanged),
                      page,[updateDirty](int){updateDirty();});
     QObject::connect(entry->gradientScale,&QSpinBox::valueChanged,page,[updateDirty](int){updateDirty();});
+    QObject::connect(entry->titlebarStrength,&QSpinBox::valueChanged,page,[updateDirty](int){updateDirty();});
+    QObject::connect(entry->accentStrength,&QSpinBox::valueChanged,page,[updateDirty](int){updateDirty();});
     QObject::connect(entry->gradientColors,&QLineEdit::textChanged,
                      page,[updateDirty](const QString &){updateDirty();});
     QObject::connect(entry->knobSources,&QLineEdit::textChanged,
@@ -626,6 +642,8 @@ bool ObsSettingsPage::commit(const std::shared_ptr<Entry> &entry){
     if(entry->gradientPeriod->value()!=originalSpec.period)
         updatedGradient["period"]=entry->gradientPeriod->value();
     if(entry->gradientScale->value()!=originalSpec.scale)updatedGradient["scale"]=entry->gradientScale->value();
+    if(entry->titlebarStrength->value()!=originalSpec.titlebarStrength)updatedGradient["titlebarStrength"]=entry->titlebarStrength->value();
+    if(entry->accentStrength->value()!=originalSpec.accentStrength)updatedGradient["accentStrength"]=entry->accentStrength->value();
     const QStringList sources=entry->knobSources->text()
         .split(',',Qt::SkipEmptyParts);
     QStringList cleanSources;

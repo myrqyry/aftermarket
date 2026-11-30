@@ -1,5 +1,28 @@
 # Active work
 
+## 2026-11-29 Independent gradient intensity controls
+
+Add persisted titlebarStrength (0–200%, default 100 = original .22
+wash, max .44) and accentStrength (0–100%, default 100 = original
+opaque accent). Both OBS Settings > Aftermarket > Gradients and the
+inspector support independent editing and validation. Full headers
+and dock title tabs use the titlebar setting; underline accents,
+sliders, progress and gain rings use the accent setting. Zero removes
+the relevant overlay; gain knobs retain a solid theme value arc,
+native/integrated meter colors remain independent, and zero-strength
+non-knob layers no longer animate. Existing settings retain their
+appearance, with no Colorway stylesheet or geometry changes.
+RED missing settings/behavior; GREEN 49/49 CTests and full build.
+Qt pixel checks confirm strength independence, original default,
+zero restoration, stronger header and untouched native title ink.
+Native OBS full-header nebula and underline flow probes passed
+12 checks each, including persisted strength updates and removal at
+zero; /tmp/am-strength-native-header.log and
+/tmp/am-strength-native-accent.log. Strong tint is capped at .44
+but actual contrast on arbitrary palettes and all gradient phases
+has not been exhaustively measured. No production install or push.
+
+
 ## 2026-11-29 Command-field performance alerts
 
 Add persisted CommandField placement (3) as default for new settings,

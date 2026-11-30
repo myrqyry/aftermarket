@@ -53,6 +53,13 @@ int main(int argc,char **argv) {
     REQUIRE(augment::GradientSpec::parse(QJsonObject{{"scale",300}},scaleSpec)&&scaleSpec.scale==300);
     for(auto invalid:{QJsonValue(49),QJsonValue(401),QJsonValue(100.5),QJsonValue("200")})
         REQUIRE(!augment::GradientSpec::parse(QJsonObject{{"scale",invalid}},scaleSpec));
+    REQUIRE(augment::GradientSpec::parse(QJsonObject{},scaleSpec)&&scaleSpec.titlebarStrength==100&&scaleSpec.accentStrength==100);
+    REQUIRE(augment::GradientSpec::parse(QJsonObject{{"titlebarStrength",175},{"accentStrength",45}},scaleSpec));
+    REQUIRE(scaleSpec.titlebarStrength==175&&scaleSpec.accentStrength==45);
+    for(const auto &key:QStringList{"titlebarStrength","accentStrength"})
+        for(auto invalid:{QJsonValue(-1),QJsonValue(201),QJsonValue(20.5),QJsonValue("50")})
+            REQUIRE(!augment::GradientSpec::parse(QJsonObject{{key,invalid}},scaleSpec));
+    REQUIRE(!augment::GradientSpec::parse(QJsonObject{{"accentStrength",101}},scaleSpec));
     for(const auto &pattern:QStringList{"orbit","nebula","vortex","ripple"}){
         REQUIRE(augment::GradientSpec::patterns().contains(pattern));
         REQUIRE(augment::isSpatialGradient(pattern));
@@ -221,6 +228,39 @@ int main(int argc,char **argv) {
     }
     std::cerr<<"header changed="<<changed<<" ink="<<ink<<" damaged="<<damaged<<" body top="<<native->geometry().top()<<" layer="<<header->geometry().x()<<","<<header->geometry().y()<<","<<header->width()<<","<<header->height()<<"\n";
     REQUIRE(changed>100&&ink>5&&damaged==0);
+    auto difference=[](const QImage &a,const QImage &b,QRect region){
+        qint64 sum=0;
+        for(int y=region.top();y<=region.bottom();++y)for(int x=region.left();x<=region.right();++x){
+            const auto p=a.pixelColor(x,y),q=b.pixelColor(x,y);
+            sum+=qAbs(p.red()-q.red())+qAbs(p.green()-q.green())+qAbs(p.blue()-q.blue());
+        }
+        return sum;
+    };
+    const QRect headerArea(0,0,dock->width(),native->geometry().top());
+    const auto defaultDelta=difference(plain,decorated,headerArea);
+    const auto defaultSlider=slider->grab().toImage();
+    spec["titlebarStrength"]=0;REQUIRE(controller.setGradientSettings(spec));wait(60);
+    REQUIRE(difference(plain,dock->grab().toImage(),headerArea)==0);
+    REQUIRE(slider->grab().toImage()==defaultSlider);
+    spec["titlebarStrength"]=50;REQUIRE(controller.setGradientSettings(spec));wait(60);
+    const auto subtleDelta=difference(plain,dock->grab().toImage(),headerArea);
+    REQUIRE(subtleDelta>0&&subtleDelta<defaultDelta);
+    spec["titlebarStrength"]=200;REQUIRE(controller.setGradientSettings(spec));wait(60);
+    REQUIRE(difference(plain,dock->grab().toImage(),headerArea)>defaultDelta);
+    const auto strongHeader=dock->grab().toImage();
+    for(int y=1;y<native->geometry().top()-2;++y)for(int x=0;x<100;++x)
+        if(plain.pixelColor(x,y)!=QColor("#282828"))REQUIRE(plain.pixelColor(x,y)==strongHeader.pixelColor(x,y));
+    spec["accentStrength"]=0;REQUIRE(controller.setGradientSettings(spec));wait(60);
+    REQUIRE(!slider->findChild<QWidget*>("aftermarket-gradient")||!slider->findChild<QWidget*>("aftermarket-gradient")->isVisible());
+    REQUIRE(dock->grab().toImage()==strongHeader);
+    spec["accentStrength"]=50;REQUIRE(controller.setGradientSettings(spec));wait(60);
+    REQUIRE(slider->grab().toImage()!=defaultSlider);
+    REQUIRE(dock->grab().toImage()==strongHeader);
+    spec["titlebarStrength"]=100;spec["accentStrength"]=100;REQUIRE(controller.setGradientSettings(spec));wait(60);
+    REQUIRE(dock->grab().toImage()==decorated);
+    REQUIRE(slider->grab().toImage()==defaultSlider);
+    header=dock->findChild<QWidget*>("aftermarket-title-gradient");
+    REQUIRE(header&&header->isVisible());
     REQUIRE(dock->widget()==native&&dock->windowTitle()==title&&!dock->titleBarWidget());
     dock->setFloating(true);wait(60);REQUIRE(!header->isVisible());
     dock->setFloating(false);wait(60);REQUIRE(header->isVisible());

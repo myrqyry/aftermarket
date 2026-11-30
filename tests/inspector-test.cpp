@@ -450,6 +450,10 @@ int main(int argc,char **argv) {
         auto *titlebars=dialog->findChild<QCheckBox*>("augment-gradient-titlebars");
         auto *pattern=dialog->findChild<QComboBox*>("augment-gradient-pattern");
         REQUIRE(enable&&colors&&period&&apply&&titlebars&&pattern);
+        auto *headerStrength=dialog->findChild<QSpinBox*>("augment-gradient-titlebar-strength");
+        auto *accentStrength=dialog->findChild<QSpinBox*>("augment-gradient-accent-strength");
+        REQUIRE(headerStrength&&accentStrength&&headerStrength->value()==100&&accentStrength->value()==100);
+        headerStrength->setValue(160);accentStrength->setValue(55);
         auto *headerFill=dialog->findChild<QCheckBox*>("augment-gradient-titlebar-fill");
         REQUIRE(headerFill&&!headerFill->isChecked());headerFill->setChecked(true);
         titlebars->setChecked(true);pattern->setCurrentIndex(pattern->findData("bounce"));
@@ -489,6 +493,7 @@ int main(int argc,char **argv) {
         REQUIRE(c.gradientSettings().value("period").toInt()==2300);
         REQUIRE(c.gradientSettings().value("pattern").toString()=="bounce"&&c.gradientSettings().value("titlebars").toBool());
         REQUIRE(c.gradientSettings().value("titlebarFill").toBool());
+        REQUIRE(c.gradientSettings().value("titlebarStrength").toInt()==160&&c.gradientSettings().value("accentStrength").toInt()==55);
         REQUIRE(c.gradientSettings().value("audioReactive").toBool());
         REQUIRE(c.gradientSettings().value("meters").toBool());
         REQUIRE(c.gradientSettings().value("knobs").toBool());

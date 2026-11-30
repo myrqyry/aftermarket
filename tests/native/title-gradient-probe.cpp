@@ -18,9 +18,9 @@ static int scale(){int s=qEnvironmentVariableIntValue("GRADIENT_SCALE");return s
 static bool full(){return qEnvironmentVariableIntValue("FULL_HEADER")==1;}
 static void check(const char *name,bool pass){blog(pass?LOG_INFO:LOG_ERROR,"GRADIENTCHECK %s=%d",name,pass);}
 static QWidget *accent(){return dock?dock->findChild<QWidget*>("aftermarket-title-gradient",Qt::FindDirectChildrenOnly):nullptr;}
-static bool settings(bool motion,bool titlebars){
+static bool settings(bool motion,bool titlebars,int strength=100){
  QSaveFile f(QString::fromUtf8(qgetenv("PRESET_ROOT"))+"/home/.config/obs-studio/plugin_config/aftermarket/rules.json");
- const auto json=QString("{\"enabled\":true,\"motion\":%1,\"rules\":[],\"gradient\":{\"enabled\":true,\"sliders\":false,\"progress\":false,\"titlebars\":%2,\"titlebarFill\":%3,\"pattern\":\"%4\",\"period\":1200,\"scale\":%5,\"colors\":[\"#31748f\",\"#c4a7e7\"]}}").arg(motion?"true":"false",titlebars&&!full()?"true":"false",titlebars&&full()?"true":"false",pattern()).arg(scale()).toUtf8();
+ const auto json=QString("{\"enabled\":true,\"motion\":%1,\"rules\":[],\"gradient\":{\"enabled\":true,\"sliders\":false,\"progress\":false,\"titlebars\":%2,\"titlebarFill\":%3,\"pattern\":\"%4\",\"period\":1200,\"scale\":%5,\"titlebarStrength\":%6,\"accentStrength\":%7,\"colors\":[\"#31748f\",\"#c4a7e7\"]}}").arg(motion?"true":"false",titlebars&&!full()?"true":"false",titlebars&&full()?"true":"false",pattern()).arg(scale()).arg(full()?strength:100).arg(full()?100:strength).toUtf8();
  return f.open(QIODevice::WriteOnly)&&f.write(json)==json.size()&&f.commit();
 }
 static void probe(){
@@ -45,9 +45,19 @@ static void probe(){
  QTimer::singleShot(1250,qApp,[]{
   auto *s=accent();
   check("reduced_motion",s&&!before.isNull()&&before==s->grab().toImage());
-  check("disable_accent_write",settings(false,false));
+  check("strength_write",settings(false,true,50));
  });
  QTimer::singleShot(1750,qApp,[]{
+  auto *s=accent();
+  check("strength_changes_pixels",s&&s->isVisible()&&before!=s->grab().toImage());
+  if(dock)dock->grab().save(QString::fromUtf8(qgetenv("PRESET_ROOT"))+"/title-gradient-half.png");
+  check("zero_strength_write",settings(false,true,0));
+ });
+ QTimer::singleShot(2250,qApp,[]{
+  check("zero_strength_restores_native",!accent()&&dock&&dock->widget()==body);
+  check("disable_accent_write",settings(false,false));
+ });
+ QTimer::singleShot(2750,qApp,[]{
   check("removed",!accent()&&dock&&dock->widget()==body);
   mainWindow->close();
  });

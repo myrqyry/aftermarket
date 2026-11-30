@@ -26,5 +26,5 @@ set -e
 echo "OBS_EXIT=$rc"
 grep -E "GRADIENTCHECK" "$root/obs.log" || true
 [[ "$rc" == 0 ]]
-[[ $(grep -c 'GRADIENTCHECK .*=[1]$' "$root/obs.log") == 8 ]]
+[[ $(grep -c 'GRADIENTCHECK .*=[1]$' "$root/obs.log") == 12 ]]
 ! grep -q 'GRADIENTCHECK .*=[0]$' "$root/obs.log"

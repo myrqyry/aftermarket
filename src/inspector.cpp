@@ -369,6 +369,16 @@ std::shared_ptr<SettingsPages> buildSettings(Controller &controller,QTabWidget *
     auto *titlebars=check("Dock titlebar accents","augment-gradient-titlebars",surfaces,surfaceParent);
     auto *titlebarFill=check("Gradient dock headers","augment-gradient-titlebar-fill",surfaces,surfaceParent);
     titlebarFill->setToolTip("Tint the whole native dock header instead of only its underline.");
+    auto *strengthForm=compactForm();
+    auto strength=[&](const char *name,const char *label,int maximum,const char *tip){
+        auto *spin=new QSpinBox(surfaceParent);
+        spin->setObjectName(name);spin->setRange(0,maximum);spin->setSingleStep(10);
+        spin->setSuffix(" %");spin->setValue(100);spin->setToolTip(tip);
+        strengthForm->addRow(label,spin);return spin;
+    };
+    auto *titlebarStrength=strength("augment-gradient-titlebar-strength","Titlebar strength",200,"Full-header tint. 100% preserves the original wash.");
+    auto *accentStrength=strength("augment-gradient-accent-strength","Accent strength",100,"Gradient underlines, tracks and gain rings; 0% retains native value cues.");
+    surfaces->addLayout(strengthForm);
     auto *paletteGroup=compactSection(gradient,gl,"Palette and motion");
     auto *form=compactForm();
     auto *pattern=new QComboBox(gradient);pattern->setObjectName("augment-gradient-pattern");
@@ -453,7 +463,7 @@ std::shared_ptr<SettingsPages> buildSettings(Controller &controller,QTabWidget *
         QJsonArray palette;const auto text=colors->text().trimmed();if(!text.isEmpty())for(const auto &c:text.split(','))palette.append(c.trimmed());
         next["enabled"]=enable->isChecked();next["sliders"]=sliders->isChecked();next["progress"]=progress->isChecked();next["titlebars"]=titlebars->isChecked();next["titlebarFill"]=titlebarFill->isChecked();next["pattern"]=pattern->currentData().toString();
         next["knobs"]=knobs->isChecked();next["knobSources"]=QJsonArray::fromStringList(all->isChecked()?QStringList{}:checkedNames());next["knobMeters"]=knobMeters->isChecked();
-        next["audioReactive"]=reactive->isChecked();next["meters"]=meters->isChecked();next["colors"]=palette;next["period"]=period->value();next["scale"]=scale->value();
+        next["audioReactive"]=reactive->isChecked();next["meters"]=meters->isChecked();next["colors"]=palette;next["period"]=period->value();next["scale"]=scale->value();next["titlebarStrength"]=titlebarStrength->value();next["accentStrength"]=accentStrength->value();
         return next;
     };
     auto normalized=std::make_shared<QJsonObject>();
@@ -467,7 +477,7 @@ std::shared_ptr<SettingsPages> buildSettings(Controller &controller,QTabWidget *
         {const QSignalBlocker blocker(modernTransforms);modernTransforms->setChecked(controller.modernTransformFrame());}
         knobs->setChecked(spec.knobs);knobMeters->setChecked(spec.knobMeters);all->setChecked(spec.knobSources.isEmpty());populate(spec.knobSources);
         reactive->setChecked(spec.audioReactive);meters->setChecked(spec.meters);enable->setChecked(spec.enabled);sliders->setChecked(spec.sliders);progress->setChecked(spec.progress);titlebars->setChecked(spec.titlebars);titlebarFill->setChecked(spec.titlebarFill);pattern->setCurrentIndex(pattern->findData(spec.pattern));
-        QStringList hex;for(const auto &c:spec.colors)hex.append(c.name());colors->setText(hex.join(", "));period->setValue(spec.period);scale->setValue(spec.scale);
+        QStringList hex;for(const auto &c:spec.colors)hex.append(c.name());colors->setText(hex.join(", "));period->setValue(spec.period);scale->setValue(spec.scale);titlebarStrength->setValue(spec.titlebarStrength);accentStrength->setValue(spec.accentStrength);
         enablement();updatePreview();*normalized=draft();changed();
     };
     for(auto *box:{knobs,knobMeters,all,reactive,meters,enable,sliders,progress,titlebars,titlebarFill})
@@ -476,6 +486,8 @@ std::shared_ptr<SettingsPages> buildSettings(Controller &controller,QTabWidget *
     QObject::connect(colors,&QLineEdit::textChanged,footer,changed);
     QObject::connect(period,&QSpinBox::valueChanged,footer,changed);
     QObject::connect(scale,&QSpinBox::valueChanged,footer,changed);
+    QObject::connect(titlebarStrength,&QSpinBox::valueChanged,footer,changed);
+    QObject::connect(accentStrength,&QSpinBox::valueChanged,footer,changed);
     QObject::connect(pattern,&QComboBox::currentIndexChanged,footer,changed);
     QObject::connect(knobs,&QCheckBox::toggled,mixer,enablement);QObject::connect(all,&QCheckBox::toggled,mixer,enablement);QObject::connect(reactive,&QCheckBox::toggled,mixer,enablement);
     QObject::connect(refresh,&QPushButton::clicked,mixer,[=]{state->refreshSources();changed();});

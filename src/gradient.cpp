@@ -99,6 +99,14 @@ bool GradientSpec::parse(const QJsonValue &value,GradientSpec &out) {
         if(!std::isfinite(d)||d<minScale||d>maxScale||std::floor(d)!=d)return false;
         next.scale=int(d);
     }
+    for(const auto &key:QStringList{"titlebarStrength","accentStrength"}){
+        if(!o.contains(key))continue;
+        const auto d=o.value(key).toDouble(-1);
+        const int max=key=="titlebarStrength"?200:100;
+        if(!std::isfinite(d)||d<0||d>max||std::floor(d)!=d)return false;
+        if(key=="titlebarStrength")next.titlebarStrength=int(d);
+        else next.accentStrength=int(d);
+    }
     if(o.contains("colors")) {
         auto v=o.value("colors");
         if(!v.isArray()||v.toArray().size()==1||v.toArray().size()>6)return false;
@@ -146,7 +154,7 @@ bool eligible(const QWidget *w,const GradientSpec &spec) {
     for(auto *p=w;p;p=p->parentWidget())
         if(p->objectName()=="aftermarket-overlay"||p->objectName()=="aftermarket-gradient"||
            p->objectName()=="aftermarket-inspector"||p->objectName()=="aftermarket-panels")return false;
-    return knobTarget(w,spec)||(spec.enabled&&(((spec.titlebars||spec.titlebarFill)&&titleSurface(w))||(spec.sliders&&qobject_cast<const QSlider*>(w))||(spec.progress&&qobject_cast<const QProgressBar*>(w))));
+    return knobTarget(w,spec)||(spec.enabled&&((titleSurface(w)&&(spec.titlebarFill?spec.titlebarStrength>0:spec.titlebars&&spec.accentStrength>0))||(spec.accentStrength>0&&((spec.sliders&&qobject_cast<const QSlider*>(w))||(spec.progress&&qobject_cast<const QProgressBar*>(w))))));
 }
 }
 namespace {
@@ -750,13 +758,18 @@ public:
             // The inner arc continues to indicate gain, not signal level.
         }
         const QRectF arc=r.adjusted(integrated?10:2,integrated?10:2,integrated?-10:-2,integrated?-10:-2);
+        if(spec.enabled&&spec.sliders&&spec.accentStrength<100){
+            auto neutral=pal.color(group,QPalette::Highlight);
+            if(material)neutral=materialInk(neutral,backing,3.2,true);
+            for(auto &c:colors)c=materialMix(neutral,c,spec.accentStrength/100.);
+        }
         QConicalGradient g(center,225+patternOffset(spec.pattern,phase)*360);
-        if(spec.enabled&&spec.sliders) {
+        if(spec.enabled&&spec.sliders&&spec.accentStrength>0) {
             setScaledRingStops(g,colors,spec.pattern,phase,spec.scale);
         } else {auto c=pal.color(group,QPalette::Highlight);if(material)c=materialInk(c,backing,3.2,true);g.setColorAt(0,c);g.setColorAt(1,c);}
         const auto face=r.adjusted(integrated?16:8,integrated?16:8,integrated?-16:-8,integrated?-16:-8);
         p.setRenderHint(QPainter::SmoothPixmapTransform);
-        const auto brush=spec.enabled&&spec.sliders&&isSpatialGradient(spec.pattern)?spatialGradientBrush(colors,spec.pattern,phase,arc.adjusted(-2,-2,2,2),spec.scale):QBrush(g);
+        const auto brush=spec.enabled&&spec.sliders&&spec.accentStrength>0&&isSpatialGradient(spec.pattern)?spatialGradientBrush(colors,spec.pattern,phase,arc.adjusted(-2,-2,2,2),spec.scale):QBrush(g);
         paintRotaryFace(p,arc,face,pal,group,brush,225,-270,225,-270*f,225-270*f,1.0,false,true,s->isSliderDown(),s);
         if(s->hasFocus()) {
             p.setBrush(Qt::NoBrush);p.setPen(QPen(pal.color(group,QPalette::Highlight),1,Qt::DotLine));
@@ -822,7 +835,7 @@ public:
         // Keep native text pixels untouched, including antialiased edges.
         // A restrained translucent wash keeps the active theme readable.
         QImage tint(physical,QImage::Format_ARGB32_Premultiplied);tint.setDevicePixelRatio(dpr);tint.fill(Qt::transparent);
-        {QPainter layer(&tint);layer.setRenderHint(QPainter::SmoothPixmapTransform);layer.setOpacity(.22);layer.fillRect(rect(),gradient);
+        {QPainter layer(&tint);layer.setRenderHint(QPainter::SmoothPixmapTransform);layer.setOpacity(.22*spec.titlebarStrength/100.);layer.fillRect(rect(),gradient);
          layer.setOpacity(1);layer.setCompositionMode(QPainter::CompositionMode_DestinationIn);layer.drawImage(QPoint(0,0),titleMask);}
         p.drawImage(QPoint(0,0),tint);
     }
@@ -899,7 +912,7 @@ public:
 
         }
         QImage tint(physical,QImage::Format_ARGB32_Premultiplied);tint.setDevicePixelRatio(dpr);tint.fill(Qt::transparent);
-        {QPainter layer(&tint);layer.setOpacity(.22);layer.fillRect(rect(),gradient);
+        {QPainter layer(&tint);layer.setOpacity(.22*spec.titlebarStrength/100.);layer.fillRect(rect(),gradient);
          layer.setOpacity(1);layer.setCompositionMode(QPainter::CompositionMode_DestinationIn);layer.drawImage(QPoint(),titleMask);}
         p.drawImage(QPoint(),tint);
     }
@@ -927,6 +940,7 @@ public:
         if(auto *dock=qobject_cast<QDockWidget*>(parentWidget());dock&&spec.titlebarFill){
             paintTitleBackground(painter,dock,spatial?spatialGradientBrush(colors,spec.pattern,phase,rect(),spec.scale):QBrush(gradient));return;
         }
+        painter.setOpacity(spec.accentStrength/100.);
         if(auto *s=qobject_cast<QSlider*>(parentWidget())) {
             const auto track=sliderTrack(s);
             if(!track.fill.isValid())return;
@@ -1017,7 +1031,7 @@ void GradientController::setAudioProvider(AudioProvider provider,AudioReset rese
 void GradientController::configure(const GradientSpec &spec,bool motion) {
     const auto &old=state->spec;
     if(old.enabled==spec.enabled&&old.sliders==spec.sliders&&old.progress==spec.progress&&
-       old.period==spec.period&&old.scale==spec.scale&&old.pattern==spec.pattern&&old.titlebars==spec.titlebars&&old.titlebarFill==spec.titlebarFill&&old.colors==spec.colors&&old.audioReactive==spec.audioReactive&&old.meters==spec.meters&&old.knobs==spec.knobs&&old.knobMeters==spec.knobMeters&&old.knobSources==spec.knobSources&&state->motion==motion)return;
+       old.period==spec.period&&old.scale==spec.scale&&old.titlebarStrength==spec.titlebarStrength&&old.accentStrength==spec.accentStrength&&old.pattern==spec.pattern&&old.titlebars==spec.titlebars&&old.titlebarFill==spec.titlebarFill&&old.colors==spec.colors&&old.audioReactive==spec.audioReactive&&old.meters==spec.meters&&old.knobs==spec.knobs&&old.knobMeters==spec.knobMeters&&old.knobSources==spec.knobSources&&state->motion==motion)return;
     state->spec=spec;state->motion=motion;
     if((!motion||!spec.enabled||!spec.audioReactive)&&!(spec.knobs&&spec.knobMeters))if(state->reset)state->reset();
     for(auto *w:state->meters.keys())if(!motion||!eligibleMeter(w,spec))removeMeter(w);
@@ -1145,7 +1159,7 @@ void GradientController::syncMeter(QWidget *w,double dt) {
 void GradientController::refreshClock() {
     bool active=false;
     if(state->spec.enabled&&state->motion&&state->spec.pattern!="static")
-        for(const auto &layer:state->layers)if(layer&&layer->isVisible()&&(!layer->knob||state->spec.sliders)){active=true;break;}
+        for(const auto &layer:state->layers)if(layer&&layer->isVisible()&&(!layer->knob||(state->spec.sliders&&state->spec.accentStrength>0))){active=true;break;}
     if(!active&&state->spec.knobs&&state->spec.knobMeters&&state->meterProvider)
         for(const auto &layer:state->layers)if(layer&&layer->knob&&layer->isVisible()){active=true;break;}
     if(!active&&state->motion&&state->spec.enabled&&state->spec.audioReactive)
