@@ -216,10 +216,11 @@ void ObsSettingsPage::attach(QDialog *dialog){
             entry->healthPlacement->addItem("Status bar (bottom)",0);
             entry->healthPlacement->addItem("File / menu bar (top)",1);
             entry->healthPlacement->addItem("Both",2);
+            entry->healthPlacement->addItem("Command field",3);
             entry->healthPlacementBaseline=services_.healthPlacement();
             entry->healthPlacement->setCurrentIndex(entry->healthPlacement->findData(entry->healthPlacementBaseline));
             form->addRow("Alert placement",entry->healthPlacement);healthGroup.second->addLayout(form);
-            entry->healthPlacement->setToolTip("Top placement uses the Settings corner. Native system menu bars fall back to the status bar.");
+            entry->healthPlacement->setToolTip("Command field shows alerts inside the launcher; if hidden, alerts fall back to the status bar. Top placement uses the Settings corner.");
         }
         describe(healthGroup,"Conditional alerts for new frame drops, stream reconnects, sustained CPU/GPU pressure or congestion. Hidden while healthy; hover or click for details.");
     }

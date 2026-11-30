@@ -7,6 +7,9 @@
 #include <QSettings>
 #include <QMenu>
 #include <QStyle>
+#include <QStyleOptionToolButton>
+#include <QLineEdit>
+#include <QEvent>
 #include <cmath>
 
 namespace augment {
@@ -51,8 +54,8 @@ HealthStats::HealthStats(QMainWindow *main,QString settingsPath,Provider provide
     :main_(main),settingsPath_(std::move(settingsPath)),provider_(std::move(provider)),automatic_(automatic){
     if(!settingsPath_.isEmpty()){
         QSettings s(settingsPath_,QSettings::IniFormat);enabled_=s.value("health/enabled",true).toBool();
-        const int position=s.value("health/placement",0).toInt();
-        if(position>=0&&position<=2)placement_=static_cast<HealthPlacement>(position);
+        const int position=s.value("health/placement",3).toInt();
+        if(position>=0&&position<=3)placement_=static_cast<HealthPlacement>(position);
     }
     if(!main)return;
     button_=makeButton("aftermarket-health-stats");
@@ -101,6 +104,60 @@ void HealthStats::refreshMenuGeometry(){
         bar->updateGeometry();bar->update();
     }
 }
+void HealthStats::setCommandField(QLineEdit *field){
+    if(commandField_==field)return;
+    if(commandField_){
+        commandField_->removeEventFilter(this);
+        commandField_->setTextMargins(commandMargins_);
+        if(button_&&button_->parentWidget()==commandField_)button_->setParent(main_);
+    }
+    commandField_=field;
+    if(field){
+        commandMargins_=field->textMargins();
+        field->installEventFilter(this);
+    }
+    placeButtons();
+}
+bool HealthStats::eventFilter(QObject *object,QEvent *event){
+    if(object==commandField_&&placement_==HealthPlacement::CommandField){
+        if(event->type()==QEvent::Resize||event->type()==QEvent::FontChange||event->type()==QEvent::StyleChange)
+            layoutCommandAlert();
+        else if(event->type()==QEvent::Show||event->type()==QEvent::Hide)
+            QTimer::singleShot(0,this,[this]{
+                if(placement_==HealthPlacement::CommandField)placeButtons();
+            });
+    }
+    return QObject::eventFilter(object,event);
+}
+void HealthStats::layoutCommandAlert(){
+    if(!commandField_||!button_)return;
+    auto margins=commandMargins_;
+    if(button_->parentWidget()==commandField_&&!button_->isHidden()){
+        auto *field=commandField_.data();
+        const int h=qMax(1,field->height()-4);
+        const int limit=qMax(h,field->width()-150);
+        // Measure the text without flipping the live tool-button style
+        // on every sampling tick (especially in icon-only mode).
+        QStyleOptionToolButton option;
+        option.initFrom(button_);
+        option.toolButtonStyle=Qt::ToolButtonTextBesideIcon;
+        option.text=button_->text();
+        option.icon=button_->icon();
+        option.iconSize=button_->iconSize();
+        const QSize content(option.iconSize.width()+button_->fontMetrics().horizontalAdvance(option.text)+6,
+                            qMax(option.iconSize.height(),button_->fontMetrics().height()));
+        const int desired=qMax(h,button_->style()->sizeFromContents(QStyle::CT_ToolButton,&option,content,button_).width());
+        const bool iconOnly=field->width()<280||desired>limit;
+        const auto style=iconOnly?Qt::ToolButtonIconOnly:Qt::ToolButtonTextBesideIcon;
+        if(button_->toolButtonStyle()!=style)button_->setToolButtonStyle(style);
+        const int w=iconOnly?h:desired;
+        const QRect rect(field->width()-w-2,2,w,h);
+        if(button_->geometry()!=rect)button_->setGeometry(rect);
+        button_->raise();
+        margins.setRight(margins.right()+w+4);
+    }
+    if(commandField_->textMargins()!=margins)commandField_->setTextMargins(margins);
+}
 void HealthStats::syncVisibility(){
     if(!main_||!button_||!menuButton_)return;
     const bool show=enabled_&&alert_;
@@ -109,6 +166,7 @@ void HealthStats::syncVisibility(){
     const bool second=show&&placement_==HealthPlacement::Both&&menuButton_->parentWidget()!=main_;
     const bool secondChanged=menuButton_->isHidden()==second;
     menuButton_->setVisible(second);
+    layoutCommandAlert();
     if(firstChanged||secondChanged)refreshMenuGeometry();
 }
 void HealthStats::placeButtons(){
@@ -122,18 +180,29 @@ void HealthStats::placeButtons(){
         button->hide();
         if(button->parentWidget()==main_->statusBar())main_->statusBar()->removeWidget(button);
         else if(auto *parent=button->parentWidget();parent&&parent->layout())parent->layout()->removeWidget(button);
+        button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
         if(!used)button->setParent(main_);
         else if(top&&topAvailable){layout->insertWidget(layout->indexOf(gear),button);}
         else main_->statusBar()->addPermanentWidget(button);
         button->hide();
     };
-    move(button_,placement_==HealthPlacement::MenuBar,true);
+    const bool inCommand=placement_==HealthPlacement::CommandField&&commandField_&&commandField_->isVisible();
+    if(inCommand){
+        if(button_->parentWidget()!=commandField_){
+            move(button_,false,false);
+            button_->setParent(commandField_);
+        }
+        button_->setFocusPolicy(Qt::NoFocus);
+    }else{
+        move(button_,placement_==HealthPlacement::MenuBar,true);
+        button_->setFocusPolicy(Qt::TabFocus);
+    }
     move(menuButton_,true,placement_==HealthPlacement::Both&&topAvailable);
     syncVisibility();refreshMenuGeometry();
 }
-HealthStats::~HealthStats(){timer_.stop();delete button_.data();delete menuButton_.data();refreshMenuGeometry();}
+HealthStats::~HealthStats(){timer_.stop();if(commandField_){commandField_->removeEventFilter(this);commandField_->setTextMargins(commandMargins_);}delete button_.data();delete menuButton_.data();refreshMenuGeometry();}
 bool HealthStats::setPlacement(HealthPlacement placement){
-    const int value=static_cast<int>(placement);if(value<0||value>2)return false;
+    const int value=static_cast<int>(placement);if(value<0||value>3)return false;
     if(!settingsPath_.isEmpty()){
         QSettings s(settingsPath_,QSettings::IniFormat);s.setValue("health/placement",value);s.sync();
         if(s.status()!=QSettings::NoError)return false;

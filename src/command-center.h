@@ -2,6 +2,7 @@
 #include "quick-find.h"
 #include <QObject>
 #include <QPointer>
+#include <QLineEdit>
 #include <functional>
 class QMainWindow;
 class QMenuBar;
@@ -19,6 +20,7 @@ public:
  using Runner=std::function<bool(const QString&)>;
  CommandCenter(QMainWindow *,QuickFind::Provider,SourceRunner,Commands,Runner,SourceRunner noteRunner={});
  ~CommandCenter()override;
+ QLineEdit *launcher()const{return field_.data();}
  void open(const QString &initial={});
  void detach();
 protected:

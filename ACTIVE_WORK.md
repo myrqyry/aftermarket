@@ -1,5 +1,21 @@
 # Active work
 
+## 2026-11-29 Command-field performance alerts
+
+Add persisted CommandField placement (3) as default for new settings,
+retain saved 0/1/2 choices. Attach the existing clickable warning button
+inside the read-only launcher, reserve only trailing text margins, use
+icon-only on tight widths, restore margins on recovery, and fall back to
+status bar when launcher is hidden. Explicit detach before command center
+destruction. Existing details popup and policy unchanged. User currently
+has placement=1; not migrated or changed in production. Focused Qt test
+covers active alert geometry, click/details, width, fallback and recovery.
+Full 49/49 CTests and 12/12 isolated native OBS health checks pass.
+Native sample healthy; active-alert appearance verified in Qt fixture
+rather than actual overloaded OBS. Evidence /tmp/am-command-health-full.log
+and /tmp/am-command-health-native.log. No install/restart/push.
+
+
 ## 2026-11-29 Mixer orientation title restoration
 
 Native OBS reuses VolumeName while rebuilding the orientation layout

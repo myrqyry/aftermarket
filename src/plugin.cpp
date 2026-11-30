@@ -603,6 +603,7 @@ static void stopCustomUi(){
     // scene collection, audio state, saved dock layout, or rules.json.
     if(controller)controller->setRuntimeSafeMode(true);
     delete inspector.data();
+    if(healthStats)healthStats->setCommandField(nullptr);
     commandCenter.reset();
     if(auto *main=static_cast<QWidget*>(obs_frontend_get_main_window()))
         for(auto *editor:main->findChildren<QDialog*>("aftermarket-note-editor"))delete editor;
@@ -819,6 +820,7 @@ static bool startCustomUi(){
                 }
                 return nativeActions&&nativeActions->triggerHotkey(id);
             },openEntryNote);
+    if(healthStats&&commandCenter)healthStats->setCommandField(commandCenter->launcher());
     if(toolsMenu)toolsMenu->setState(true,frontendReady);
     return true;
 }

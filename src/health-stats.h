@@ -4,11 +4,13 @@
 #include <QTimer>
 #include <QStringList>
 #include <QHash>
+#include <QMargins>
 #include <functional>
 #include <optional>
 #include <cstdint>
 class QMainWindow;
 class QToolButton;
+class QLineEdit;
 namespace augment {
 struct HealthSample {
     uint64_t rendered=0,renderMissed=0,encoded=0,encodeSkipped=0;
@@ -27,7 +29,7 @@ private:
     QHash<QString,State> states_;
     std::optional<HealthSample> previous_;
 };
-enum class HealthPlacement {StatusBar=0,MenuBar=1,Both=2};
+enum class HealthPlacement {StatusBar=0,MenuBar=1,Both=2,CommandField=3};
 class HealthStats final:public QObject {
 public:
     using Provider=std::function<HealthSample()>;
@@ -38,15 +40,21 @@ public:
     HealthPlacement placement()const{return placement_;}
     bool setPlacement(HealthPlacement);
     void poll();
+    void setCommandField(QLineEdit *);
+protected:
+    bool eventFilter(QObject *,QEvent *)override;
 private:
     QPointer<QMainWindow> main_;
     QPointer<QToolButton> button_,menuButton_;
+    QPointer<QLineEdit> commandField_;
+    QMargins commandMargins_;
+    void layoutCommandAlert();
     QToolButton *makeButton(const QString&);
     void placeButtons();
     void syncVisibility();
     void refreshMenuGeometry();
     bool alert_=false;
-    HealthPlacement placement_=HealthPlacement::StatusBar;
+    HealthPlacement placement_=HealthPlacement::CommandField;
     QTimer timer_;
     QString settingsPath_;
     Provider provider_;

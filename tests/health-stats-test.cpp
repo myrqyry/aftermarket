@@ -3,6 +3,8 @@
 #include "action-strip.h"
 #include "menu-bar-compact.h"
 #include <QStatusBar>
+#include <QLineEdit>
+#include <QMenu>
 #include <QMenuBar>
 #include <QApplication>
 #include <QMainWindow>
@@ -37,6 +39,30 @@ int main(int argc,char**argv){
   HealthStats widget(&main,tmp.filePath("health.ini"),[&]{return sample;},false);
   auto*b=main.findChild<QToolButton*>("aftermarket-health-stats");CHECK(b&&b->isHidden()&&widget.enabled());
   widget.poll();sample.renderMissed=1;widget.poll();CHECK(!b->isHidden()&&b->text().contains("Rendering"));
+  // New command-field placement keeps the field stationary, does not
+  // steal its input, and falls back to the status bar when it disappears.
+  QLineEdit field(main.menuBar());field.setGeometry(160,0,400,28);field.show();
+  field.setTextMargins(2,1,3,1);
+  widget.setCommandField(&field);
+  CHECK(widget.placement()==HealthPlacement::CommandField);
+  app.processEvents();
+  CHECK(b->parentWidget()==&field&&b->isVisible());
+  CHECK(field.rect().contains(b->geometry())&&field.textMargins().right()>b->width());
+  const auto fieldGeometry=field.geometry();
+  field.resize(180,28);app.processEvents();
+  CHECK(b->toolButtonStyle()==Qt::ToolButtonIconOnly&&field.rect().contains(b->geometry()));
+  field.setGeometry(fieldGeometry);app.processEvents();
+  CHECK(b->toolButtonStyle()==Qt::ToolButtonTextBesideIcon);
+  b->click();app.processEvents();
+  auto *details=b->findChild<QMenu*>();CHECK(details&&details->isVisible());details->close();
+  field.hide();app.processEvents();CHECK(b->parentWidget()==main.statusBar()&&b->isVisible());
+  CHECK(field.textMargins()==QMargins(2,1,3,1));
+  field.show();app.processEvents();CHECK(b->parentWidget()==&field&&b->isVisible());
+  for(int i=0;i<6;++i)widget.poll();
+  CHECK(b->isHidden()&&field.textMargins()==QMargins(2,1,3,1));
+  sample.renderMissed++;widget.poll();CHECK(!b->isHidden()&&field.geometry()==fieldGeometry);
+  CHECK(widget.setPlacement(HealthPlacement::StatusBar));app.processEvents();
+  CHECK(b->parentWidget()==main.statusBar()&&field.textMargins()==QMargins(2,1,3,1));
   CHECK(widget.placement()==HealthPlacement::StatusBar);
   CHECK(widget.setPlacement(HealthPlacement::MenuBar));app.processEvents();
   CHECK(b->parentWidget()==host&&b->isVisible()&&b->geometry().right()<gear->geometry().left());

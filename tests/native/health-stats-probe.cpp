@@ -5,6 +5,7 @@
 #include <QStatusBar>
 #include <QMenuBar>
 #include <QComboBox>
+#include <QLineEdit>
 #include <QToolButton>
 #include <QTimer>
 #include <QDialog>
@@ -17,8 +18,11 @@ OBS_DECLARE_MODULE()
 static void check(const char *key,bool ok){blog(ok?LOG_INFO:LOG_ERROR,"HEALTHCHECK %s=%d",key,ok);}
 static void probe(){
  auto *main=static_cast<QMainWindow*>(obs_frontend_get_main_window());
- auto *button=main->statusBar()->findChild<QToolButton*>("aftermarket-health-stats");
+ main->resize(1450,820);qApp->processEvents();
+ auto *button=main->findChild<QToolButton*>("aftermarket-health-stats");
+ auto *field=main->findChild<QLineEdit*>("aftermarket-command-center");
  check("attached",button!=nullptr);
+ check("default_command_placement",button&&field&&field->isVisible()&&button->parentWidget()==field);
  check("sampled",button&&button->toolTip().contains("OBS CPU:")&&button->toolTip().contains("Render frame budget:"));
  if(button)blog(LOG_INFO,"HEALTHDETAIL %s",qPrintable(button->toolTip().replace('\n'," | ")));
  // The host may actually be busy; never assume that an idle output
@@ -26,7 +30,7 @@ static void probe(){
  // exercise the healthy and recovery cases independently.
  const bool normal=button&&button->toolTip().startsWith("Performance normal");
  check("visibility_matches_sample",button&&(normal?button->isHidden():button->isVisible()&&!button->text().isEmpty()));
- if(button&&button->isVisible())main->statusBar()->grab().save(qEnvironmentVariable("PRESET_ROOT")+"/alert.png");
+ if(button&&button->isVisible())main->menuBar()->grab().save(qEnvironmentVariable("PRESET_ROOT")+"/alert.png");
  auto *settings=main->findChild<QAction*>("action_Settings");
  if(!settings){check("settings",false);main->close();return;}
  QTimer::singleShot(700,qApp,[main,button]{
@@ -38,6 +42,8 @@ static void probe(){
   auto*buttons=dialog?dialog->findChild<QDialogButtonBox*>():nullptr;
   auto apply=[&]{if(buttons&&buttons->button(QDialogButtonBox::Apply))buttons->button(QDialogButtonBox::Apply)->click();};
   if(placement&&button){
+   placement->setCurrentIndex(placement->findData(0));apply();qApp->processEvents();
+   check("bottom_placement",button->parentWidget()==main->statusBar());
    placement->setCurrentIndex(placement->findData(1));apply();qApp->processEvents();
    auto*host=main->menuBar()->findChild<QWidget*>("aftermarket-menu-settings-host");
    check("top_placement",host&&button->parentWidget()==host);
@@ -47,7 +53,12 @@ static void probe(){
    placement->setCurrentIndex(placement->findData(2));apply();qApp->processEvents();
    auto*top=host?host->findChild<QToolButton*>("aftermarket-health-stats-menu"):nullptr;
    check("both_placement",top&&button->parentWidget()==main->statusBar()&&top->isHidden()==button->isHidden());
-  }else{check("top_placement",false);check("gear_preserved",false);check("both_placement",false);}
+   placement->setCurrentIndex(placement->findData(3));apply();qApp->processEvents();
+   auto *field=main->findChild<QLineEdit*>("aftermarket-command-center");
+   check("command_placement",field&&field->isVisible()&&button->parentWidget()==field);
+   check("command_no_overlap",field&&(button->isHidden()||field->rect().contains(button->geometry())));
+   main->menuBar()->grab().save(qEnvironmentVariable("PRESET_ROOT")+"/command-alert.png");
+  }else{check("bottom_placement",false);check("top_placement",false);check("gear_preserved",false);check("both_placement",false);check("command_placement",false);check("command_no_overlap",false);}
   if(toggle){
    toggle->setChecked(false);
    if(buttons&&buttons->button(QDialogButtonBox::Apply))buttons->button(QDialogButtonBox::Apply)->click();
