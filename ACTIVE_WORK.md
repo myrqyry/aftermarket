@@ -1,5 +1,16 @@
 # Active work
 
+## 2026-11-29 StreamUP-inspired improvements, independently designed
+- 5a02a57: recording disk sampling on existing worker, profile-aware.
+- 99142c6: amber/red semantic alert colors, prioritized output impairment,
+  adjustable recording disk threshold; installed, 50/50 CTest, 15/15 native.
+- Mixer groups: per-collection atomic JSON, UUID members, explicit mute/unmute,
+  relative 3 dB gain changes, OBS undo/redo with stale-value preflight.
+  RED /tmp/am-groups-red.log; GREEN /tmp/am-groups-green.log (12/12 native).
+  No second audio engine or StreamUP naming/code. Group-level actions only;
+  continuous linked faders, PFL, individual pan/sync undo, shared command
+  discovery, safe import and adjustment layers remain separate work.
+
 ## Native surface texture overrides (2026-11-29)
 
 Theme-agnostic opt-in marker contract, Colorway independently defines nine

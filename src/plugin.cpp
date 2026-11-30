@@ -44,6 +44,7 @@
 #include <obs.hpp>
 #include <QVariant>
 #include "native-audio-settings.h"
+#include "mixer-groups.h"
 #include "obs-signal-levels.h"
 #include <QToolButton>
 #include <QMenu>
@@ -585,6 +586,7 @@ static bool setAudioMixerBackside(bool enabled) {
         });
         menu->addSeparator();
         frontAudio->populateSettingsMenu(menu);
+        augment::populateMixerGroups(menu,static_cast<QWidget*>(obs_frontend_get_main_window()),QDir(QFileInfo(stripConfigPath).absolutePath()).filePath("mixer-groups.json"));
     });
     if(dockFaces->addFrontAccessory(dock,more)){
         // In floating/narrow docks the native footer returns when the title
