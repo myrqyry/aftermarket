@@ -1,4 +1,5 @@
 #include "action-strip.h"
+#include "compact-action-button.h"
 #include "visual-polish.h"
 #include <QApplication>
 #include <QMenuBar>
@@ -774,8 +775,8 @@ void ActionStrip::showEditor(QWidget *parent,QMenuBar *menuBar){
     rebuildList();
     auto *tools=new QHBoxLayout;
     auto *add=new QPushButton("Add…",&dialog);
-    auto *left=new QPushButton("←",&dialog);
-    auto *right=new QPushButton("→",&dialog);
+    auto *left=new CompactActionButton("←",&dialog);
+    auto *right=new CompactActionButton("→",&dialog);
     auto *remove=new QPushButton("Remove",&dialog);
     tools->addWidget(add);tools->addWidget(left);tools->addWidget(right);tools->addWidget(remove);
     root->addLayout(tools);

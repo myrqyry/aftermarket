@@ -20,6 +20,7 @@
 #include <QPointer>
 #include <QCursor>
 #include <QImage>
+#include "button-shape-audit.h"
 OBS_DECLARE_MODULE()
 static QMainWindow *mainWindow;
 static QPointer<QDialog> workspace;
@@ -47,6 +48,7 @@ static void next(){
  }
  fit&=horizontal==0;
  blog(LOG_INFO,"WORKDETAIL %s %dx%d h=%d v=%d",qPrintable(tabs->tabText(tab)),workspace->width(),workspace->height(),horizontal,vertical);
+ if(pass==0)auditButtons(workspace,QString::number(tab));
  if(pass==0)workspace->grab().save(qEnvironmentVariable("PRESET_ROOT")+"/"+QString::number(tab)+".png");
  if(++tab<tabs->count()){tabs->setCurrentIndex(tab);QTimer::singleShot(180,qApp,next);return;}
  if(pass++==0){tab=0;workspace->resize(640,480);tabs->setCurrentIndex(tab);QTimer::singleShot(200,qApp,next);return;}

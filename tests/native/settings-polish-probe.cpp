@@ -19,6 +19,8 @@
 #include <QSettings>
 #include <QFile>
 #include <QDir>
+#include <QComboBox>
+#include "button-shape-audit.h"
 OBS_DECLARE_MODULE()
 static void check(const char *key,bool ok){blog(ok?LOG_INFO:LOG_ERROR,"SETTINGSCHECK %s=%d",key,ok);}
 static QMainWindow *mainWindow;
@@ -39,9 +41,22 @@ static void next(){
     controls&=area->widget()->rect().contains(r)&&b->width()>=b->minimumSizeHint().width();
  }
  blog(LOG_INFO,"SETTINGSDETAIL %s dialog=%dx%d viewport=%dx%d horizontal=%d vertical=%d",qPrintable(tabs->tabText(tab)),dialog->width(),dialog->height(),size.width(),size.height(),area?area->horizontalScrollBar()->maximum():-1,area?area->verticalScrollBar()->maximum():-1);
+ if(widthPass==0)auditButtons(dialog,tabs->tabText(tab));
  if(widthPass==0)dialog->grab().save(root+"/"+tabs->tabText(tab).toLower().replace(' ','-')+".png");
  if(++tab<tabs->count()){tabs->setCurrentIndex(tab);QTimer::singleShot(150,qApp,next);return;}
  if(widthPass++==0){tab=0;dialog->resize(780,620);tabs->setCurrentIndex(tab);QTimer::singleShot(200,qApp,next);return;}
+ tabs->setCurrentIndex(0);
+ if(auto *mode=dialog->findChild<QComboBox*>("aftermarket-texture-mode")){
+    mode->setCurrentIndex(mode->findData("custom"));QApplication::processEvents();
+    bool fitsCaps=true;
+    for(auto id:{"add","remove","up","down"}){
+        auto *b=dialog->findChild<QPushButton*>(QString("aftermarket-texture-")+id);
+        fitsCaps &= b&&b->isVisible()&&b->width()>=b->height();
+    }
+    check("texture_action_caps",fitsCaps);
+    auditButtons(dialog,"texture-custom");dialog->grab().save(root+"/texture-custom.png");
+    mode->setCurrentIndex(mode->findData("inherit"));QApplication::processEvents();
+ }
  check("no_horizontal_overflow",fitted);
  check("native_groups_all_tabs",groups);
  check("controls_fit",controls);

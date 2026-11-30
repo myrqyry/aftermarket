@@ -1,4 +1,5 @@
 #include "surface-texture-editor.h"
+#include "compact-action-button.h"
 #include "surface-textures.h"
 #include "augment.h"
 #include <QComboBox>
@@ -39,7 +40,7 @@ SurfaceTextureEditor::SurfaceTextureEditor(Controller &controller,QWidget *paren
     layerControls_=new QWidget(this);auto *stack=new QVBoxLayout(layerControls_);stack->setContentsMargins(0,0,0,0);stack->setSpacing(4);
     auto *strip=new QHBoxLayout;layer_=combo("layer",layerControls_);strip->addWidget(layer_,1);
     auto action=[&](const char *id,const QString &title,const QString &tip){
-        auto *b=new QPushButton(title,layerControls_);b->setObjectName("aftermarket-texture-"+QString::fromLatin1(id));b->setToolTip(tip);b->setAccessibleName(tip);strip->addWidget(b);return b;
+        auto *b=new CompactActionButton(title,layerControls_);b->setObjectName("aftermarket-texture-"+QString::fromLatin1(id));b->setToolTip(tip);b->setAccessibleName(tip);strip->addWidget(b);return b;
     };
     add_=action("add","+","Add texture layer");
     remove_=action("remove","−","Remove selected layer");
