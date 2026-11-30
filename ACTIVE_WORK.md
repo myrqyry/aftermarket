@@ -4513,3 +4513,11 @@ cross-platform qualification, live installation or push. Unscene row and
 preview-selection changes already in progress in its separate working tree;
 left intact. Next: source-row integration after that work is reconciled,
 then opt-in failover controller and fault-injected recovery telemetry.
+
+Startup-stall telemetry compatibility: recognize startup_stalled in optional
+fresh Streaming Media v1 source health, under the existing separate media
+warning category. RED fixture rejected missing phase; GREEN 52/52 CTests.
+Paired actual Streaming Media/Aftermarket module native regression 7/7,
+exit 0. Startup phase covered by deterministic real-libobs provider fixture;
+native test exercises existing error/visibility/stop path.
+Evidence /tmp/am-media-health.buy1hH/obs.log.

@@ -32,6 +32,7 @@ inline QStringList activeMediaIssues(){
            calldata_get_string(&call,"phase",&phase)&&phase&&
            calldata_get_int(&call,"sampleAgeMs",&age)&&age>=0&&age<=2000){
             if(!std::strcmp(phase,"clock_stalled"))issue="VOD clock stalled";
+            else if(!std::strcmp(phase,"startup_stalled"))issue="VOD startup stalled";
             else if(!std::strcmp(phase,"recovering"))issue="Recovering";
             else if(!std::strcmp(phase,"error"))issue="Playback error";
         }

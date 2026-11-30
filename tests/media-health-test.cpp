@@ -34,6 +34,7 @@ int main(int argc,char**argv){
     CHECK(augment::activeMediaIssues().isEmpty()&&calls==0);
     obs_source_inc_active(s);
     CHECK(augment::activeMediaIssues()==QStringList{"Camera feed — VOD clock stalled"});
+    phase="startup_stalled";CHECK(augment::activeMediaIssues()==QStringList{"Camera feed — VOD startup stalled"});
     phase="recovering";CHECK(augment::activeMediaIssues()==QStringList{"Camera feed — Recovering"});
     phase="error";CHECK(augment::activeMediaIssues()==QStringList{"Camera feed — Playback error"});
     age=2001;CHECK(augment::activeMediaIssues().isEmpty());
