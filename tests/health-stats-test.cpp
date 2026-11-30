@@ -36,6 +36,19 @@ int main(int argc,char**argv){
  s.systemCpu=50;s.encodeSkipped++;CHECK(policy.update(s).contains("Encoding lag"));
  s.encodeSkipped=0;s.encoded=0;policy.reset();CHECK(policy.update(s).isEmpty());
  // Disk alerts are immediate, recover, and never treat unavailable as zero.
+ HealthPolicy micPolicy;HealthSample mic;
+ mic.mutedMicrophones={"Mic/Aux"};
+ CHECK(micPolicy.update(mic).isEmpty());
+ mic.recording=true;
+ CHECK(micPolicy.update(mic).isEmpty()); // optional, off by default
+ micPolicy.setMicWarnings(true);
+ CHECK(micPolicy.update(mic).contains("Microphone muted"));
+ mic.recording=false;
+ CHECK(micPolicy.update(mic).isEmpty());
+ mic.stream=true;
+ CHECK(micPolicy.update(mic).contains("Microphone muted"));
+ mic.mutedMicrophones.clear();
+ CHECK(micPolicy.update(mic).isEmpty());
  HealthPolicy diskPolicy;HealthSample disk;
  CHECK(diskPolicy.update(disk).isEmpty());
  disk.recordingFreeBytes=4ULL*1024*1024*1024;
@@ -93,6 +106,13 @@ int main(int argc,char**argv){
   CHECK(hasColor(QColor("#efb64d")));
   CHECK(widget.setDiskWarningGiB(10));
   CHECK(widget.diskWarningGiB()==10);
+  CHECK(!widget.micWarnings());
+  CHECK(widget.setMicWarnings(true)&&widget.micWarnings());
+  sample.recording=true;sample.mutedMicrophones={"Fixture microphone"};
+  widget.poll();CHECK(b->toolTip().contains("Fixture microphone"));
+  sample.recording=false;sample.mutedMicrophones.clear();
+  widget.poll();CHECK(!b->toolTip().contains("Fixture microphone"));
+
   CHECK(!widget.setDiskWarningGiB(0));
   sample.recordingFreeBytes=8ULL*1024*1024*1024;widget.poll();
   CHECK(!b->isHidden()&&b->text().contains("8.0 GiB"));
@@ -164,6 +184,6 @@ int main(int argc,char**argv){
   CHECK(widget.setEnabled(false)&&b->isHidden());
  }
  CHECK(!main.findChild<QToolButton*>("aftermarket-health-stats"));
- {HealthStats widget(&main,tmp.filePath("health.ini"),[&]{return sample;},false);CHECK(!widget.enabled()&&widget.placement()==HealthPlacement::MenuBar&&widget.diskWarningGiB()==10);}
+ {HealthStats widget(&main,tmp.filePath("health.ini"),[&]{return sample;},false);CHECK(!widget.enabled()&&widget.placement()==HealthPlacement::MenuBar&&widget.diskWarningGiB()==10&&widget.micWarnings());}
  return 0;
 }

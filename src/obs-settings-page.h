@@ -32,6 +32,8 @@ public:
         std::function<bool(int)> setHealthPlacement;
         std::function<int()> diskWarningGiB;
         std::function<bool(int)> setDiskWarningGiB;
+        std::function<bool()> micWarnings;
+        std::function<bool(bool)> setMicWarnings;
     };
     explicit ObsSettingsPage(Controller &controller,DockTitleIcons &titles,
                              Services services={},QObject *parent=nullptr);

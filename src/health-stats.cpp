@@ -46,6 +46,9 @@ QStringList HealthPolicy::update(const HealthSample &s){
     pressure("GPU load",s.gpu,90);
     pressure("Render budget",s.renderBudget,90);
     issue("Recording disk space",s.recordingFreeBytes.has_value(),s.recordingFreeBytes&&*s.recordingFreeBytes<uint64_t(diskWarningGiB_)*1024*1024*1024,true);
+    // A deliberate mute can be appropriate; this opt-in reminder is
+    // only relevant while a stream or unpaused recording is active.
+    if(micWarnings_&&(s.stream||s.recording)&&!s.mutedMicrophones.isEmpty())reasons.append("Microphone muted");
     previous_=s;
     return reasons;
 }
@@ -89,6 +92,7 @@ HealthStats::HealthStats(QMainWindow *main,QString settingsPath,Provider provide
         const int position=s.value("health/placement",3).toInt();
         if(position>=0&&position<=3)placement_=static_cast<HealthPlacement>(position);
         policy_.setDiskWarningGiB(s.value("health/diskWarningGiB",5).toInt());
+        policy_.setMicWarnings(s.value("health/micWarnings",false).toBool());
     }
     if(!main)return;
     button_=makeButton("aftermarket-health-stats");
@@ -251,6 +255,13 @@ bool HealthStats::setDiskWarningGiB(int value){
     }
     policy_.setDiskWarningGiB(value);return true;
 }
+bool HealthStats::setMicWarnings(bool value){
+    if(!settingsPath_.isEmpty()){
+        QSettings s(settingsPath_,QSettings::IniFormat);s.setValue("health/micWarnings",value);s.sync();
+        if(s.status()!=QSettings::NoError)return false;
+    }
+    policy_.setMicWarnings(value);return true;
+}
 bool HealthStats::setEnabled(bool enabled){
     if(!settingsPath_.isEmpty()){
         QSettings s(settingsPath_,QSettings::IniFormat);s.setValue("health/enabled",enabled);s.sync();
@@ -291,6 +302,7 @@ void HealthStats::poll(){
         "Encoding skipped (total): "+QString::number(s.encodeSkipped),
         s.stream?"Stream dropped (total): "+QString::number(s.networkDropped):QStringLiteral("Stream: inactive"),
         s.stream?"Connection congestion: "+percent(s.congestion,100.):QStringLiteral("Network metrics: inactive"),
+        micWarnings()&&reasons.contains("Microphone muted")?QString("Muted microphone inputs: ")+s.mutedMicrophones.join(", "):QString("Microphone reminder: ")+(micWarnings()?"enabled":"disabled"),
         "Alerts clear after recovery."
     }.join('\n');
     bool changed=false;

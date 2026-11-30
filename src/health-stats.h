@@ -20,17 +20,22 @@ struct HealthSample {
     std::optional<double> obsCpu,systemCpu,gpu,renderBudget,congestion;
     QString gpuLabel;
     std::optional<uint64_t> recordingFreeBytes;
+    bool recording=false;
+    QStringList mutedMicrophones;
 };
 class HealthPolicy {
 public:
     QStringList update(const HealthSample&);
     void setDiskWarningGiB(int value){diskWarningGiB_=qBound(1,value,1000);states_.remove("Recording disk space");}
     int diskWarningGiB()const{return diskWarningGiB_;}
+    bool micWarnings()const{return micWarnings_;}
+    void setMicWarnings(bool value){micWarnings_=value;states_.remove("Microphone muted");}
     void reset(){previous_.reset();states_.clear();}
 private:
     struct State {int high=0,hold=0;};
     QHash<QString,State> states_;
     int diskWarningGiB_=5;
+    bool micWarnings_=false;
     std::optional<HealthSample> previous_;
 };
 enum class HealthPlacement {StatusBar=0,MenuBar=1,Both=2,CommandField=3};
@@ -45,6 +50,8 @@ public:
     bool setPlacement(HealthPlacement);
     int diskWarningGiB()const{return policy_.diskWarningGiB();}
     bool setDiskWarningGiB(int value);
+    bool micWarnings()const{return policy_.micWarnings();}
+    bool setMicWarnings(bool value);
     void poll();
     void setCommandField(QLineEdit *);
 protected:

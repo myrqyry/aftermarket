@@ -17,6 +17,7 @@
 #include <QDir>
 #include <QStorageInfo>
 #include <QSpinBox>
+#include <QSettings>
 #include <util/config-file.h>
 #include <util/bmem.h>
 OBS_DECLARE_MODULE()
@@ -68,6 +69,12 @@ static void probe(){
   auto*buttons=dialog?dialog->findChild<QDialogButtonBox*>():nullptr;
   auto apply=[&]{if(buttons&&buttons->button(QDialogButtonBox::Apply))buttons->button(QDialogButtonBox::Apply)->click();};
   check("disk_threshold_setting",disk&&disk->value()==1000);
+  auto *mic=dialog?dialog->findChild<QCheckBox*>("aftermarket-setting-mic-warning"):nullptr;
+  check("mic_reminder_setting",mic&&!mic->isChecked());
+  if(mic){mic->setChecked(true);apply();qApp->processEvents();}
+  QSettings stored(qEnvironmentVariable("PRESET_ROOT")+"/home/.config/obs-studio/plugin_config/aftermarket/health-stats.ini",QSettings::IniFormat);
+  check("mic_reminder_persisted",stored.value("health/micWarnings",false).toBool());
+
   if(disk){disk->setValue(5);apply();qApp->processEvents();}
   if(placement&&button){
    placement->setCurrentIndex(placement->findData(0));apply();qApp->processEvents();

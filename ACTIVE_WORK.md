@@ -1,5 +1,13 @@
 # Active work
 
+## Optional live microphone reminder
+
+Global Mic/Aux slots 3–6, enabled routed inputs only, streaming or
+unpaused recording, amber warning, immediate recovery, default off.
+Native settings persistence and rendered warnings passed 17/17 checks;
+50/50 CTest including opt-in/output gating. Live stream/record capture
+was not initiated by the native probe. Installed with rollback.
+
 ## 2026-11-29 StreamUP-inspired improvements, independently designed
 - 5a02a57: recording disk sampling on existing worker, profile-aware.
 - 99142c6: amber/red semantic alert colors, prioritized output impairment,

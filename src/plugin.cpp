@@ -135,6 +135,20 @@ static augment::HealthSample sampleHealth(){
         }
         obs_output_release(output);
     }
+    s.recording=obs_frontend_recording_active()&&!obs_frontend_recording_paused();
+    if(healthStats&&healthStats->micWarnings()&&(s.stream||s.recording)){
+        // Native global Mic/Aux output slots are 3–6. Desktop audio
+        // slots 1–2 and arbitrary scene sources are deliberately excluded.
+        for(uint32_t slot=3;slot<=6;++slot){
+            OBSSourceAutoRelease source=obs_get_output_source(slot);
+            if(source&&!obs_source_removed(source)&&obs_source_enabled(source)&&
+               (obs_source_get_output_flags(source)&OBS_SOURCE_AUDIO)&&
+               obs_source_get_audio_mixers(source)!=0&&obs_source_muted(source)){
+                const auto name=QString::fromUtf8(obs_source_get_name(source));
+                if(!name.isEmpty()&&!s.mutedMicrophones.contains(name))s.mutedMicrophones.append(name);
+            }
+        }
+    }
     if(healthResources){
         // The native frontend API follows the active OBS profile/output mode.
         auto *path=obs_frontend_get_current_record_output_path();
@@ -785,6 +799,8 @@ static bool startCustomUi(){
         services.setHealthPlacement=[](int value){return healthStats&&healthStats->setPlacement(static_cast<augment::HealthPlacement>(value));};
         services.diskWarningGiB=[]{return healthStats?healthStats->diskWarningGiB():5;};
         services.setDiskWarningGiB=[](int value){return healthStats&&healthStats->setDiskWarningGiB(value);};
+        services.micWarnings=[]{return healthStats&&healthStats->micWarnings();};
+        services.setMicWarnings=[](bool value){return healthStats&&healthStats->setMicWarnings(value);};
         services.healthStatsEnabled=[]{return healthStats&&healthStats->enabled();};
         services.setHealthStats=[](bool enabled){
             if(!healthStats||!healthStats->setEnabled(enabled))return false;

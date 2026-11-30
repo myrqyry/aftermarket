@@ -234,6 +234,10 @@ void ObsSettingsPage::attach(QDialog *dialog){
             form->addRow("Recording disk warning below",entry->diskWarning);healthGroup.second->addLayout(form);
             entry->diskWarning->setToolTip("Amber below this threshold; red below 1 GiB. Uses the active recording destination.");
         }
+        if(services_.micWarnings&&services_.setMicWarnings){
+            auto *mic=checkbox("mic-warning","Remind me when a global microphone is muted on air",healthGroup.second,healthGroup.first,services_.micWarnings());
+            mic->setToolTip("Optional reminder during streaming or unpaused recording. Only configured Mic/Aux inputs are checked; intentional muting may be normal.");
+        }
         describe(healthGroup,"Amber for sustained pressure or low recording space; red for output impairment or critically low space. Hidden while healthy; hover or click for details.");
     }
     auto textures=section(appearance,"Surface textures");
@@ -605,6 +609,10 @@ bool ObsSettingsPage::commit(const std::shared_ptr<Entry> &entry){
             changes.append({[write,next](QString&e){return write(next,e);},[write,old]{QString ignored;write(old,ignored);}});
         }
     }
+    if(services_.setMicWarnings)addFlag("mic-warning",[this](bool value,QString &error){
+        if(services_.setMicWarnings(value))return true;
+        error="Unable to save the microphone reminder setting.";return false;
+    });
     if(entry->diskWarning&&services_.setDiskWarningGiB){
         const int old=entry->diskWarningBaseline,next=entry->diskWarning->value();
         if(old!=next){
