@@ -21,6 +21,8 @@
 #include <QSet>
 #include <QUuid>
 #include <cmath>
+#include <QHash>
+#include <memory>
 
 namespace augment {
 namespace {
@@ -90,15 +92,18 @@ struct Edit {OBSSource source;QJsonValue expected,desired;};
 QJsonValue current(obs_source_t *s,const QString &kind){
     if(kind=="mute")return obs_source_muted(s);
     if(kind=="gain")return double(obs_source_get_volume(s));
+    if(kind=="pan")return double(obs_source_get_balance_value(s));
+    if(kind=="sync")return QString::number(obs_source_get_sync_offset(s));
     return {};
 }
 bool equivalent(const QJsonValue &a,const QJsonValue &b,const QString &kind){
     if(kind=="mute")return a.isBool()&&b.isBool()&&a==b;
+    if(kind=="sync")return a.isString()&&b.isString()&&a==b;
     return a.isDouble()&&b.isDouble()&&std::isfinite(a.toDouble())&&std::isfinite(b.toDouble())&&std::abs(a.toDouble()-b.toDouble())<1e-6;
 }
 bool apply(const QJsonObject &payload){
     const auto scope=payload.value("collection").toString(),kind=payload.value("kind").toString();
-    if(scope.isEmpty()||scope!=collection()||(kind!="mute"&&kind!="gain"))return false;
+    if(scope.isEmpty()||scope!=collection()||(kind!="mute"&&kind!="gain"&&kind!="pan"&&kind!="sync"))return false;
     const auto rows=payload.value("rows").toArray();
     if(rows.isEmpty()||rows.size()>256)return false;
     QList<Edit> edits;QSet<QString> seen;
@@ -111,17 +116,22 @@ bool apply(const QJsonObject &payload){
         if(!validAudio(source)||!equivalent(current(source,kind),expected,kind))return false;
         if(kind=="mute"&&!desired.isBool())return false;
         if(kind=="gain"&&(!desired.isDouble()||!std::isfinite(desired.toDouble())||desired.toDouble()<0||desired.toDouble()>100))return false;
+        if(kind=="pan"&&(!desired.isDouble()||!std::isfinite(desired.toDouble())||desired.toDouble()<0||desired.toDouble()>1||
+            obs_source_get_speaker_layout(source)==SPEAKERS_MONO))return false;
+        if(kind=="sync"){bool ok=false;const auto ns=desired.toString().toLongLong(&ok);if(!ok||ns<-999999999999LL||ns>999999999999LL)return false;}
         edits.append({OBSSource(source),expected,desired});
     }
     for(const auto &e:edits){
         if(kind=="mute")obs_source_set_muted(e.source,e.desired.toBool());
-        else obs_source_set_volume(e.source,float(e.desired.toDouble()));
+        else if(kind=="gain")obs_source_set_volume(e.source,float(e.desired.toDouble()));
+        else if(kind=="pan")obs_source_set_balance_value(e.source,float(e.desired.toDouble()));
+        else obs_source_set_sync_offset(e.source,e.desired.toString().toLongLong());
     }
     obs_frontend_save();return true;
 }
 void replay(const char *data){
     if(!apply(QJsonDocument::fromJson(QByteArray(data?data:"")).object()))
-        blog(LOG_WARNING,"[aftermarket] mixer group history skipped: source or value changed");
+        blog(LOG_WARNING,"[aftermarket] mixer history skipped: source or value changed");
 }
 bool change(const Group &g,const QString &scope,const QString &kind,double value){
     if(scope!=collection()||scope.isEmpty())return false;
@@ -200,6 +210,37 @@ void editor(QWidget *parent,const QString &file,const QString &scope,const Group
     });
     dialog->resize(350,360);dialog->open();
 }
+}
+FrontAudioControls::AdjustmentHistory makeMixerAdjustmentHistory(){
+    using Phase=FrontAudioControls::AdjustmentPhase;
+    struct Entry{QString scope;QJsonValue before,last;};
+    auto pending=std::make_shared<QHash<QString,Entry>>();
+    return [pending](const QString &id,bool pan,Phase phase){
+        const QString kind=pan?"pan":"sync",key=kind+":"+id,scope=collection();
+        OBSSourceAutoRelease source=obs_get_source_by_uuid(id.toUtf8().constData());
+        if(scope.isEmpty()||!validAudio(source)){pending->remove(key);return;}
+        const auto value=current(source,kind);
+        auto it=pending->find(key);
+        if(phase==Phase::Before){
+            // If a native/external edit happened during a gesture, start
+            // a fresh transaction from the actual value, not stale UI state.
+            if(it==pending->end()||it->scope!=scope||!equivalent(it->last,value,kind))
+                pending->insert(key,{scope,value,value});
+            return;
+        }
+        if(it==pending->end())return;
+        if(it->scope!=scope){pending->erase(it);return;}
+        if(phase==Phase::Applied){it->last=value;return;}
+        const auto saved=*it;pending->erase(it);
+        if(!equivalent(saved.last,value,kind)||equivalent(saved.before,value,kind))return;
+        auto payload=[&](const QJsonValue &expected,const QJsonValue &desired){
+            return QJsonDocument(QJsonObject{{"collection",scope},{"kind",kind},{"rows",QJsonArray{QJsonObject{
+                {"uuid",id},{"expected",expected},{"desired",desired}}}}}).toJson(QJsonDocument::Compact);
+        };
+        const auto undo=payload(value,saved.before),redo=payload(saved.before,value);
+        const auto label=(QString(pan?"Mixer pan: ":"Mixer sync: ")+utf(obs_source_get_name(source))).toUtf8();
+        obs_frontend_add_undo_redo_action(label.constData(),replay,replay,undo.constData(),redo.constData(),false);
+    };
 }
 void populateMixerGroups(QMenu *menu,QWidget *parent,const QString &file){
     const auto scope=collection();QJsonObject root;Groups groups;

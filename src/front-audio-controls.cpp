@@ -366,6 +366,26 @@ struct FrontAudioControls::State {
     Query query;
     SetPan pan;
     SetOffset offset;
+    AdjustmentHistory history;
+    bool writePan(const QString &id,double value,bool continuous){
+        if(!pan)return false;
+        if(history)history(id,true,AdjustmentPhase::Before);
+        const bool ok=pan(id,value);
+        if(history&&ok)history(id,true,AdjustmentPhase::Applied);
+        if(history&&!continuous)history(id,true,AdjustmentPhase::Finished);
+        return ok;
+    }
+    bool writeOffset(const QString &id,int value,bool continuous){
+        if(!offset)return false;
+        if(history)history(id,false,AdjustmentPhase::Before);
+        const bool ok=offset(id,value);
+        if(history&&ok)history(id,false,AdjustmentPhase::Applied);
+        if(history&&!continuous)history(id,false,AdjustmentPhase::Finished);
+        return ok;
+    }
+    void finish(const QString &id,bool pan){
+        if(history)history(id,pan,AdjustmentPhase::Finished);
+    }
     std::function<void()> persist;
     QTimer saveDebounce;
     QPointer<QWidget> native;
@@ -1331,6 +1351,7 @@ FrontAudioControls::FrontAudioControls(QString settingsFile,Query q,SetPan p,
     });
 }
 FrontAudioControls::~FrontAudioControls(){detach();}
+void FrontAudioControls::setAdjustmentHistory(AdjustmentHistory observer){state->history=std::move(observer);}
 bool FrontAudioControls::attach(QWidget *nativeMixer){
     if(state->native||!nativeMixer)return false;
     state->native=nativeMixer;
@@ -1354,6 +1375,7 @@ void FrontAudioControls::detach(){
         if(row.nameHandle)row.nameHandle->removeEventFilter(this);
         state->remove(row);
     }
+    for(const auto &row:state->rows){state->finish(row.id,true);state->finish(row.id,false);}
     state->rows.clear();
     state->native.clear();
 }
@@ -1580,13 +1602,13 @@ void FrontAudioControls::populateSettingsMenu(QMenu *menu){
         sub->addAction(action);
         const QString uuid=source.id;
         connect(pan,&QSpinBox::valueChanged,this,[this,uuid](int v){
-            if(state->pan&&state->pan(uuid,v/100.0)){
+            if(state->writePan(uuid,v/100.0,false)){
                 state->saveDebounce.start();
                 refresh();
             }
         });
         connect(offset,&QSpinBox::valueChanged,this,[this,uuid](int v){
-            if(state->offset&&state->offset(uuid,v)){
+            if(state->writeOffset(uuid,v,false)){
                 state->saveDebounce.start();
                 refresh();
             }
@@ -1736,27 +1758,31 @@ void FrontAudioControls::refresh(){
             if(!inserted){delete controls;continue;}
             controls->show();
             const QString id=src.id;
-            connect(pan,&QSlider::valueChanged,this,[this,id](int v){
+            connect(pan,&QSlider::valueChanged,this,[this,id,pan](int v){
                 if(!state->pan)return;
-                if(state->pan(id,v/100.0))state->saveDebounce.start();
+                if(state->writePan(id,v/100.0,pan->isSliderDown()))state->saveDebounce.start();
                 refresh();
             });
-            connect(panDial,&QDial::valueChanged,this,[this,id](int v){
+            connect(panDial,&QDial::valueChanged,this,[this,id,panDial](int v){
                 if(!state->pan)return;
-                if(state->pan(id,v/100.0))state->saveDebounce.start();
+                if(state->writePan(id,v/100.0,panDial->isSliderDown()))state->saveDebounce.start();
                 refresh();
             });
             connect(offset,&QSpinBox::valueChanged,this,[this,id](int ms){
                 if(!state->offset)return;
-                if(state->offset(id,ms))state->saveDebounce.start();
+                if(state->writeOffset(id,ms,false))state->saveDebounce.start();
                 refresh();
             });
-            connect(offsetDial,&QDial::valueChanged,this,[this,id](int ms){
+            connect(offsetDial,&QDial::valueChanged,this,[this,id,offsetDial](int ms){
                 if(!state->offset)return;
-                if(state->offset(id,ms))state->saveDebounce.start();
+                if(state->writeOffset(id,ms,offsetDial->isSliderDown()))state->saveDebounce.start();
                 refresh();
             });
+            connect(pan,&QSlider::sliderReleased,this,[this,id]{state->finish(id,true);});
+            connect(panDial,&QDial::sliderReleased,this,[this,id]{state->finish(id,true);});
+            connect(offsetDial,&QDial::sliderReleased,this,[this,id]{state->finish(id,false);});
             connect(offsetDial,&QDial::sliderReleased,this,[this]{refresh();},Qt::QueuedConnection);
+            connect(controls,&QObject::destroyed,this,[this,id]{state->finish(id,true);state->finish(id,false);});
             State::Row row;
             row.volume=widget;row.controls=controls;row.id=id;
             row.nameHandle=sourceNameLabel(widget);

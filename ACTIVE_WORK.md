@@ -1,5 +1,13 @@
 # Active work
 
+## Native mixer adjustment history
+
+Coalesced pan/sync drag history with exact native values, UUID and
+collection guards, stale replay refusal. RED actual OBS sync undo failure;
+GREEN 21/21 native group and adjustment checks, 50/50 CTest.
+Evidence /tmp/am-gesture-red2.log, /tmp/am-gesture-native.log,
+/tmp/am-gesture-full2.log. Installed with rollback.
+
 ## Optional live microphone reminder
 
 Global Mic/Aux slots 3–6, enabled routed inputs only, streaming or

@@ -37,6 +37,9 @@ public:
     void populateSettingsMenu(QMenu *menu);
     bool setMenuButton(QToolButton *button);
     bool setFooterHost(QWidget *host);
+    enum class AdjustmentPhase { Before, Applied, Finished };
+    using AdjustmentHistory=std::function<void(const QString &,bool,AdjustmentPhase)>;
+    void setAdjustmentHistory(AdjustmentHistory observer);
 private:
     bool eventFilter(QObject *watched,QEvent *event) override;
     struct State;

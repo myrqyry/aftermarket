@@ -1541,3 +1541,5 @@ Tools → Aftermarket → Restart OBS… opens a confirmation dialog. Settings �
 ### Mixer groups
 
 Open the Audio Mixer title overflow → Mixer groups → New group… to name a control selection and choose audio sources. Groups are scoped to the scene collection and use source UUIDs, so renaming a source preserves membership. Mute channels and Unmute channels explicitly set member mute states; native OBS Undo restores the prior individual states. Raise/lower gain by 3 dB preserves relative linear gain ratios; zero remains zero, and a missing member or out-of-range change prevents the whole operation. Batch undo/redo refuses to overwrite externally changed edited values. These are logical controls, not a second audio signal path. Edit or remove the group from its submenu; removing a group leaves all audio source properties unchanged.
+
+Pan and sync edits from Aftermarket controls also participate in native OBS Undo/Redo. A slider or rotary drag produces one history entry; discrete wheel, keyboard, reset and numeric edits produce individual entries. History preserves original native balance and nanosecond sync values, and refuses stale replay after an external edit.

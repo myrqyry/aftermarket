@@ -546,6 +546,7 @@ static bool setAudioMixerBackside(bool enabled) {
         [](const QString &id,int ms){return augment::NativeAudioSettings::setOffsetMs(id,ms);},
         []{if(frontendReady)obs_frontend_save();}
     );
+    frontAudio->setAdjustmentHistory(augment::makeMixerAdjustmentHistory());
     frontAudio->attach(dockFaces->front(dock));
     auto *loudness=new augment::ObsMixerLoudness(QDir(QFileInfo(stripConfigPath).absolutePath()).filePath("mixer-loudness.ini"));
     if(!dockFaces->addFooterAccessory(dock,loudness))delete loudness;

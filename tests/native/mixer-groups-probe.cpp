@@ -11,6 +11,9 @@
 #include <QListWidget>
 #include <QPushButton>
 #include <QAction>
+#include <QDial>
+#include <QSpinBox>
+#include <QSlider>
 #include <QTimer>
 #include <cmath>
 OBS_DECLARE_MODULE()
@@ -89,7 +92,35 @@ static void probe(){
     obs_source_set_volume(a,.1f);
     const float old=obs_source_get_volume(b);
     check("stale_undo",history(true)&&gain(a,.1)&&gain(b,old));
+    QTimer::singleShot(1200,qApp,[]{
+    QWidget *control=nullptr;
+    for(auto *w:mainWindow->findChildren<QWidget*>("aftermarket-source-adjustments"))
+      if(w->property("aftermarket-source-uuid").toString()==QString::fromUtf8(obs_source_get_uuid(a)))control=w;
+    auto *offset=control?control->findChild<QDial*>("aftermarket-offset-dial"):nullptr;
+    check("sync_dial",offset!=nullptr);
+    if(offset){
+      obs_source_set_sync_offset(a,1234567);
+      offset->setSliderDown(true);
+      offset->setValue(10);offset->setValue(30);offset->setValue(60);
+      offset->setSliderDown(false);
+      check("sync_drag",obs_source_get_sync_offset(a)==60000000);
+      check("sync_drag_undo",history(true)&&obs_source_get_sync_offset(a)==1234567);
+      check("sync_drag_redo",history(false)&&obs_source_get_sync_offset(a)==60000000);
+      obs_source_set_sync_offset(a,77000000);
+      check("sync_stale_undo",history(true)&&obs_source_get_sync_offset(a)==77000000);
+    }
+
+    auto *pan=control?control->findChild<QDial*>("aftermarket-pan-dial"):nullptr;
+    check("pan_dial",pan&&pan->isEnabled());
+    if(pan&&pan->isEnabled()){
+      obs_source_set_balance_value(a,.423f);
+      pan->setSliderDown(true);pan->setValue(20);pan->setValue(70);pan->setSliderDown(false);
+      check("pan_drag",std::abs(obs_source_get_balance_value(a)-.7)<.0001);
+      check("pan_undo",history(true)&&std::abs(obs_source_get_balance_value(a)-.423)<.0001);
+      check("pan_redo",history(false)&&std::abs(obs_source_get_balance_value(a)-.7)<.0001);
+    }
     mainWindow->close();
+    });
    });
   });
  });
