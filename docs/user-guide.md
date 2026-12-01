@@ -1565,6 +1565,14 @@ action changes, reopen Command Center. Admission does not guarantee the
 provider has completed the action. No additional plugin is required for
 ordinary Aftermarket commands, and no shell or WebSocket endpoint is exposed.
 
+**Production monitoring and workspace commands:** Search Command Center for
+**Production output monitor** to inspect outputs without changing their state.
+The monitor reports bounded output history, throughput, dropped-frame deltas
+and available canvas/encoder associations. Search **Switch workspace: …**
+to restore a saved named layout or **Undo workspace switch** to reverse it.
+The production Linux build and 53 CTests passed at the implementation checkpoint;
+live-output behavior and full interactive desktop coverage remain unqualified.
+
 **Optional atkAudio integration:** When [atkAudio Plugin for OBS](https://github.com/atkAudio/PluginForObsRelease/)
 is installed and its filter is already attached to a public OBS source,
 search Command Center for /Open atkAudio filter graph (PluginHost2),

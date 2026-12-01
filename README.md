@@ -233,6 +233,9 @@ transform with Apply/Discard, save/load named transform presets, add/search/togg
 filters and check scene references, or open native Properties and Filters.
 Transform loads and filter edits participate in OBS Edit → Undo/Redo.
 Attached filter results expose supported native actions and read-only property inspection.
+With the optional atkAudio plugin installed, Command Center also opens supported
+attached-filter editors by exact instance; see the [user guide](docs/user-guide.md).
+Aftermarket does not host or replace the external audio engine.
 
 | Command Center | Source Inspector |
 | :---: | :---: |
@@ -376,6 +379,15 @@ or graphics-effect widget is introduced.
 ![Soft Touch rotary detail in Rosé Pine](docs/screenshots/readme/soft-touch-rotary-detail.png)
 
 [Appearance and motion guide](docs/user-guide.md#appearance-and-motion)
+
+### Production output monitor
+Open Command Center and search for **Production output monitor**. The
+read-only monitor inventories OBS outputs, associated canvases and encoders,
+with throughput, dropped-frame deltas and bounded recent history. It does not
+start or stop outputs. **Switch workspace: …** restores an existing named
+dock layout; **Undo workspace switch** reverses that action when available.
+The native Linux build and 53 tests passed at the implementation checkpoint;
+live-output and full desktop qualification remain outstanding.
 
 ### Health and restart
 
