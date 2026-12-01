@@ -1,5 +1,16 @@
 # Active work
 
+## November 30 README showcase
+
+Refreshed the README from the isolated OBS 32.2.0 screenshot session,
+using Colorway Neumorphic Rosé Pine Love and Bricolage Grotesque. Curated
+52 screenshots in docs/screenshots/2026-11-30; old evidence remains intact.
+Native track/preview crops omit local device labels and path controls.
+Added group/undo, property inspection, health reminder and texture coverage.
+Verified published CI revision 169323d: all eight build matrix jobs passed;
+local later commits remain distinct. Both Markdown link checks and the
+link-checker unit test passed; no runtime changes.
+
 ## Mixer group command discovery
 
 Single descriptor table drives mixer menu and Command Center; confirmed

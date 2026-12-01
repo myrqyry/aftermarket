@@ -8,15 +8,21 @@ or changing the video compositor. Aftermarket complements Colorway:
 the theme supplies the visual identity, and Aftermarket extends interaction,
 layout, and presentation.
 
-| Native mixer, reimagined | AudioBus routing |
+![Aftermarket in an OBS workspace with separately installed companion plugins](docs/screenshots/2026-11-30/workspace-overview.png)
+
+*OBS 32.2.0 with Colorway Neumorphic Rosé Pine Love and Bricolage Grotesque. The render-lag indicator reflects the isolated software-rendered capture environment.*
+
+| Native mixer, reimagined | AudioBus — native tracks |
 | :---: | :---: |
-| ![Native rotary mixer with a single compact footer](docs/screenshots/readme/aftermarket-single-row-mixer.png) | ![The alternate AudioBus patchbay inside the Audio Mixer dock](docs/screenshots/readme/audiohub-activity-outlines.webp) |
+| ![Rotary gain, pan and sync](docs/screenshots/2026-11-30/mixer-rotary.png) | ![Native OBS track routing, cropped above optional device destinations](docs/screenshots/2026-11-30/audiobus-tracks.png) |
+
+[Browse the November 30 screenshot gallery](docs/screenshots/2026-11-30/README.md).
 
 [Getting started](#getting-started) · [Audio and routing](#audio-and-routing) · [Workspace](#workspace) · [Sources and navigation](#sources-and-navigation) · [Menus](#menus) · [Appearance and motion](#appearance-and-motion) · [Install](#install-locally-linux) · [User guide](docs/user-guide.md)
 
 > **Development preview.** Linux/X11, OBS 32.2.0 and Qt 6.4.2 are the
 > locally exercised runtime target. No public binary release is established.
-> [Verified test packages](https://github.com/myrqyry/aftermarket/actions/runs/46234746707) · [Install locally](#install-locally-linux)
+> [CI build results](https://github.com/myrqyry/aftermarket/actions/runs/46554474109) · [Install locally](#install-locally-linux)
 
 ## Getting started
 
@@ -46,9 +52,11 @@ to reveal a patchbay for OBS's native tracks 1–6 and monitoring; click
   Properties icons, and loudness dots. Floating docks without an accessible
   header menu get a small overflow button in the same row.
 
-| AudioBus in the current OBS build | Native monitoring menu |
+| Routing options | Output loudness options |
 | :---: | :---: |
-| ![Live source and track activity in AudioBus](docs/screenshots/readme/audiobus-current.webp) | ![Native OBS monitoring modes](docs/screenshots/readme/audiohub-monitor-menu.webp) |
+| ![AudioBus titlebar menu](docs/screenshots/2026-11-30/audiobus-options.png) | ![Loudness track, target and history controls](docs/screenshots/2026-11-30/loudness-options.png) |
+
+[Native monitoring mode example](docs/screenshots/readme/audiohub-monitor-menu.webp).
 
 ### Mixer controls
 
@@ -63,13 +71,19 @@ Keep the familiar native mixer or customize selected channels:
 - Persistent channel order: unlock in the mixer title menu, drag source names,
   then lock again. AudioBus follows the same saved order; reset restores native order.
 
-| Responsive rotary mixer (wide dock) | Native gradient faders |
+| Horizontal rotary controls | Native gradient faders |
 | :---: | :---: |
-| ![Four-column rotary mixer with native channels](docs/screenshots/readme/mixer-rotary-grid.png) | ![Native OBS faders with gradient tracks](docs/screenshots/readme/mixer-faders.png) |
+| ![Rotary mixer in alternate orientation](docs/screenshots/2026-11-30/mixer-horizontal.png) | ![Native faders and meters with gradient tracks](docs/screenshots/2026-11-30/mixer-faders.png) |
 
-![Side-by-side rotary channels wrap into rows when dock height allows](docs/screenshots/readme/mixer-rotary-columns.png)
+[Four-column rotary grid](docs/screenshots/readme/mixer-rotary-grid.png) · [Wrapped rotary channels](docs/screenshots/readme/mixer-rotary-columns.png) · [Exact sync entry](docs/screenshots/2026-11-30/precise-sync.png).
 
-The rotary screenshots show the revised single-scale side controls, reclaimed channel header, and compact grid in isolated OBS 32.2.0 sessions using the native dark theme and Colorway Fluffy Dark. To adjust sync, drag up/right or down/left, or scroll (10 ms per pixel of combined drag or wheel detent), hold Shift for 1 ms, or right-click for exact entry. The indicator turns continuously; the actual offset is clamped, not wrapped.
+To adjust sync, drag up/right or down/left, or scroll (10 ms per pixel of combined drag or wheel detent), hold Shift for 1 ms, or right-click for exact entry. The indicator turns continuously; the actual offset is clamped, not wrapped.
+
+**Mixer groups:** create named groups per scene collection using native source identities. Mute, unmute, or adjust relative gain in 3 dB steps from the mixer menu or Command Center. Group actions and coalesced pan/sync gestures support native OBS Undo/Redo; stale source or collection state prevents unsafe replay. Groups are discrete actions, not continuously linked faders.
+
+| Group membership | Group commands |
+| :---: | :---: |
+| ![Program mix group containing Music and Voice](docs/screenshots/2026-11-30/mixer-group-editor.png) | ![Command Center offers native group actions](docs/screenshots/2026-11-30/group-command.png) |
 
 **Optional independent device sends:** install [Exeldro's Audio Monitor](https://obsproject.com/forum/resources/audio-monitor.1186/) to expose playback devices below the native track nodes. Drag a source to a device; right-click its wire for independent mute, gain, pan and delay. Choose visible destinations from the mixer title menu. Existing Audio Monitor filters are not taken over by Aftermarket. Without the plugin, the native graph works normally.
 
@@ -149,13 +163,15 @@ adds **Off-air frame limit** to eligible asynchronous video sources in the Quick
 context menu; the original filter handles activity-aware frame dropping.
 Workspace checkpoints capture Source Dock settings and Frame Interleave filters through the native scene collection. Neither integration replaces the underlying source or Program renderer.
 
-| Native dock headers | Saved dock arrangements |
+| Dock sizing and locking | Saved dock arrangements |
 | :---: | :---: |
-| ![Native OBS docks with compact title controls](docs/screenshots/readme/dock-all-overflows.webp) | ![Workspace Dock layouts tab with saved arrangements](docs/screenshots/readme/dock-layouts.webp) |
+| ![Independent width and height locks](docs/screenshots/2026-11-30/dock-dimensions.png) | ![Two saved demo arrangements](docs/screenshots/2026-11-30/dock-layouts.png) |
 
-| Compact Studio Mode | Wide floating Studio Mode |
-| :---: | :---: |
-| ![Stacked native Preview and Program](docs/screenshots/readme/studio-compact.png) | ![Side-by-side native Preview and Program with horizontal transition strip below](docs/screenshots/readme/studio-wide.png) |
+![Named workspace recovery checkpoint](docs/screenshots/2026-11-30/checkpoints.png)
+
+![Floating Studio Mode with native Preview and Program](docs/screenshots/2026-11-30/studio-floating.png)
+
+[Compact stacked Studio Mode example](docs/screenshots/readme/studio-compact.png).
 
 ### Action Strip
 
@@ -164,7 +180,9 @@ dock show/hide buttons, live status, saved dock layouts, Cue Deck sequences, and
 Reorder them directly or use the editor. Extra items move to overflow instead
 of being clipped. The optional hamburger menu frees additional space.
 
-![Configurable native OBS Action Strip](docs/screenshots/readme/action-strip.webp)
+![Action Strip in the native menu bar](docs/screenshots/2026-11-30/action-strip-live.png)
+
+![Action Strip editor with dock toggles, Quick Find and status items](docs/screenshots/2026-11-30/action-strip-editor.png)
 
 [Workspace guide](docs/user-guide.md#workspace-and-dock-controls) ·
 [Dock layouts reference](docs/dock-layouts.md)
@@ -178,6 +196,8 @@ Existing plugin hotkeys—including Exeldro Move actions when registered by
 OBS—can be used without replacing their effects. Cue Deck checks for missing
 actions before running, and runs only when you explicitly invoke a cue. Hotkey
 actions themselves can change what's on air.
+
+![Cue Deck with a saved layout action and timed wait](docs/screenshots/2026-11-30/cue-deck.png)
 
 [See Cue Deck instructions](docs/user-guide.md#cue-deck)
 
@@ -196,7 +216,9 @@ Both modes share the native visibility option. OBS retains source identity,
 creation, selection, undo, and Properties. The original standalone chooser
 remains available in Settings.
 
-![Compact Add new and filtered Add existing views](docs/screenshots/readme/embedded-source-picker.webp)
+| Add new | Add existing |
+| :---: | :---: |
+| ![Compact frameless native source type picker](docs/screenshots/2026-11-30/add-new.png) | ![Existing source picker with type and name filters](docs/screenshots/2026-11-30/add-existing.png) |
 
 ### Command Center and Source Inspector
 
@@ -209,7 +231,16 @@ to see its declared OBS setting IDs, types and scalar values without editing it.
 Open **Docks → Source Inspector** to follow source selection, see the scene-item
 transform, save/load named transform presets, add/search/toggle/reorder/remove
 filters and check scene references, or open native Properties and Filters.
-Transform loads and filter edits participate in OBS Edit → Undo/Redo. [Command center guide](docs/user-guide.md#command-center-and-source-inspector).
+Transform loads and filter edits participate in OBS Edit → Undo/Redo.
+Attached filter results expose supported native actions and read-only property inspection.
+
+| Command Center | Source Inspector |
+| :---: | :---: |
+| ![Search a source and its attached filters](docs/screenshots/2026-11-30/command-center.png) | ![Source Inspector with native filter controls](docs/screenshots/2026-11-30/source-inspector.png) |
+
+![Read-only native filter property schema](docs/screenshots/2026-11-30/property-schema.png)
+
+[Command center guide](docs/user-guide.md#command-center-and-source-inspector).
 
 ### Contextual notes
 
@@ -227,7 +258,9 @@ No notes dock or broadcast source is required.
 | :---: | :---: |
 | ![Source note marker beside visibility and lock](docs/screenshots/readme/source-notes.png) | ![Scene note marker at the trailing edge](docs/screenshots/readme/scene-notes.png) |
 
-![Native note tooltip](docs/screenshots/readme/note-tooltip.png)
+| Edit a contextual note | Native note tooltip |
+| :---: | :---: |
+| ![Local demo source note editor](docs/screenshots/2026-11-30/note-editor.png) | ![Hover to read a note](docs/screenshots/2026-11-30/note-tooltip.png) |
 
 Notes live in a local, owner-only `context-notes.json` file, separate from
 scene exports and workspace checkpoints. Back it up independently.
@@ -244,7 +277,7 @@ Properties or Filters, or jump to the scene. Studio Mode navigation targets
 the preview rather than the on-air program. Assign an OBS hotkey or add the
 palette to the Action Strip for faster access.
 
-![Quick Find returns a source and its existing filter](docs/screenshots/readme/quick-find.webp)
+![Quick Find with matching source and attached filters](docs/screenshots/2026-11-30/quick-find.png)
 
 [Source and navigation guide](docs/user-guide.md#sources-and-navigation)
 
@@ -255,11 +288,9 @@ action available. The ordinary Source context menu stays a familiar single
 column. Popups remain on their invocation monitor; nested menus align to
 their triggering row, including on offset dual-monitor layouts.
 
-| Native source menu | Augmented source menu |
-| :---: | :---: |
-| ![Default OBS source context menu](docs/screenshots/readme/menu-disabled.png) | ![Aftermarket menu icons](docs/screenshots/readme/menu-enabled.png) |
+![Current native source context menu with Aftermarket icons](docs/screenshots/2026-11-30/source-context-menu.png)
 
-![A compact Filters Add submenu attached to its actual parent menu](docs/screenshots/readme/filter-submenu-anchored.webp)
+[Earlier compact filter submenu example](docs/screenshots/readme/filter-submenu-anchored.webp).
 
 Native Qt tooltips have a configurable maximum width (360 logical px by default), with automatic wrapping and a native unlimited option.
 
@@ -287,11 +318,13 @@ palette. Optional refinements include:
 - Gradient tracks and optional native dock titlebar accents or full-header gradients: Flow, Reverse, Ping-pong, Breathing, Shimmer, Drift, Aurora, Tide, Bloom, Orbit, Nebula, Vortex, Ripple and Static, using one shared palette, loop and clock. Organic styles deform and blend cyclic color bands; spatial styles render radial, spiral and mesh color fields in two dimensions; loop durations extend to 60 seconds, with adjustable 50–400% gradient size, independent 0–200% titlebar tint strength and 0–100% accent strength. Both strengths default to 100% (the existing appearance); zero restores native surfaces and keeps a functional gain arc. Native meter colors are independent.
 - Animated menu artwork (soft, pop, spin, fade and lift), dock collapse, and a two-sided perspective flip between Audio Mixer and AudioBus. Aftermarket-owned dock, Studio and Action Strip toggle controls have subtle animated state feedback. Bounded elapsed-time steps, partial repaint regions and idle timers reduce GUI work. Disable Motion for immediate transitions.
 
-| List backgrounds | Transform selection |
+| Alternating scene rows | Alternating source rows |
 | :---: | :---: |
-| ![Alternating rows in OBS lists](docs/screenshots/readme/alternating-scenes-sources.webp) | ![Theme-colored source selection and transform handles](docs/screenshots/readme/transform-modern.png) |
+| ![Alternating native Scenes row backgrounds](docs/screenshots/2026-11-30/scene-stripes.png) | ![Alternating native Sources row backgrounds](docs/screenshots/2026-11-30/source-stripes.png) |
 
-![Native Color Correction filter settings reflowed into three columns](docs/screenshots/readme/responsive-filter-properties.webp)
+[Theme-colored transform selection example](docs/screenshots/readme/transform-modern.png).
+
+![Native Color Correction filter in a responsive two-column layout](docs/screenshots/2026-11-30/responsive-filters.png)
 
 ![Aligned label and editor columns inside a native property section](docs/screenshots/readme/responsive-section-controls.png)
 
@@ -305,6 +338,31 @@ dialog using a synthetic Camera Controls group, not a physical camera.
 the overflow menu to update, rename, delete, or undo the last load. Presets
 are scoped to the exact source/filter type. In Filters, toggle **Whole filter chain** in the overflow menu to save or replace an ordered chain, including settings and enabled state. Import/export supports both preset scopes. Native Defaults and source
 OK/Cancel remain intact. See [property presets](docs/user-guide.md#named-source-and-filter-presets).
+
+![Native filter preset footer with saved Studio accent preset](docs/screenshots/2026-11-30/filter-presets.png)
+
+### Surface textures
+
+In OBS Settings → Aftermarket → Appearance, the Surface textures editor
+appears when the applied theme declares compatible surface slots and local
+validated SVG tiles exist. Each role can inherit the theme, explicitly
+disable its texture, or use up to three ordered layers with independent
+pattern, strength (0–300%), scale (25–200%), quarter-turn rotation and ink.
+The editor stages changes until native Apply/OK, and previews the actual
+composed tile. Overrides persist by role across compatible palettes.
+
+Themes opt in with a comment immediately before a background-image
+declaration, e.g. `/* aftermarket-surface:workspace */ background-image: ...;`.
+Aftermarket discovers these markers in the resolved Qt stylesheet and
+validated SVGs in the theme search path's patterns directory. It replaces
+only the marked image values in memory, using cached local PNG tiles;
+it never rewrites theme files or requires Colorway. Inherit, safe mode,
+unsupported theme switches and unload restore native appearance. Layers
+must form a seamless repeating tile within 512×512 pixels. Imported SVGs
+must be static single-ink shapes with explicit inherited fill alpha;
+external resources, scripts, filters and arbitrary CSS are rejected.
+
+![Native Appearance editor with custom texture layers](docs/screenshots/2026-11-30/surface-textures.png)
 
 ### Soft Touch material
 
@@ -323,6 +381,8 @@ or graphics-effect widget is introduced.
 
 Conditional performance alerts show when OBS detects new frame loss, stream connection problems, sustained CPU/GPU/render pressure or confirmed playback problems in active Streaming Media/Audio sources. Media alerts use optional fresh source telemetry and do not equate decoder stalls with outgoing network problems. The command-field indicator hides after recovery and exposes detailed metrics on demand. It compacts to an icon on narrow launchers and falls back to the status bar when the command field is hidden. Existing status-bar/menu-bar placements remain selectable.
 
+Optional on-air microphone reminders flag muted, enabled and routed global microphone inputs while streaming or unpaused recording. Disabled by default; recording disk thresholds and semantic alert colors are configurable.
+
 Optional Restart OBS command (Tools → Aftermarket, configurable native hotkey, or action-strip button) uses OBS's ordinary close and a separate process that waits for the original instance to exit before relaunching.
 
 ## Settings and Workspace
@@ -331,7 +391,9 @@ Open **OBS → Settings → Aftermarket** for normal preferences.
 Use the native Apply, OK, and Cancel buttons. The six pages are
 Appearance, Menus, Mixer, Gradients, Panels, and Action strip. Compact native sections keep related controls together; Gradients includes an editable theme-aware palette preview and color picker.
 
-![Aftermarket's native OBS Settings page](docs/screenshots/readme/aftermarket-obs-settings.webp)
+![Native Appearance settings with performance alerts and textures](docs/screenshots/2026-11-30/settings-appearance.png)
+
+![Gradient settings with independent strengths and live palette preview](docs/screenshots/2026-11-30/settings-gradients.png)
 
 All Aftermarket tools are grouped in a single **Tools → Aftermarket** submenu. For advanced per-target rules, open **Tools → Aftermarket → Workspace**.
 Capture an actual menu or widget, browse its native identity, and customize
@@ -363,10 +425,11 @@ DPI configurations, and OBS versions need additional verification.
 
 ## Build and verification
 
-At source checkpoint `20e0b2e`, all eight OBS 32.2.0/33.0.3
-platform/SDK jobs passed in [the November 29 workflow](https://github.com/myrqyry/aftermarket/actions/runs/46234746707).
-The latest local suite passed 49/49 CTests. Recent isolated Linux OBS32
-probes verified titlebar tabs (25 checks each in dark and light themes),
+At source checkpoint `169323d`, all eight OBS 32.2.0/33.0.3 platform/SDK jobs passed in [the November 30 workflow](https://github.com/myrqyry/aftermarket/actions/runs/46554474109), including Linux OBS 33 after the shared Qt SVG runtime-loader fix. This qualifies that published revision, not subsequent local commits.
+The latest recorded local suite passed 50/50 CTests, with 26/26 native
+mixer group, adjustment and command checks.
+
+Recent isolated Linux OBS 32 probes verified titlebar tabs (25 checks each in dark and light themes),
 the consolidated mixer footer (9 checks), and adaptive filter columns
 (4 checks plus 10 existing group-layout checks). These are scoped
 runtime checks, not blanket cross-platform acceptance.
@@ -399,7 +462,7 @@ when ready.
 - [Dock layouts](docs/dock-layouts.md) — saving, switching, rollback, and compatibility.
 - [Verification and development history](ACTIVE_WORK.md) — implementation checkpoints and real runtime evidence.
 
-Screenshots are captured from isolated OBS sessions with native themes and Colorway. The single-row mixer, adaptive filter fixture and tab headers are from November 28–29, 2026; the Soft Touch crop shows its earlier rotary-material checkpoint. Other captures illustrate verified features and may predate subsequent UI refinements. The project is independent of OBS Studio and does not replace its
+The primary screenshots were captured November 30, 2026 from the installed Aftermarket module in isolated OBS 32.2.0 using Colorway Neumorphic Rosé Pine Love and Bricolage Grotesque. Demo artwork, audio, notes, presets and cues are local fixtures. Some views are cropped to omit local device names or file-path controls. Earlier native dark/light, grid, synthetic filter and Soft Touch examples remain linked where they demonstrate distinct states. See the [dated gallery](docs/screenshots/2026-11-30/README.md) for additional settings and editors. The project is independent of OBS Studio and does not replace its
 theme system or streaming compositor.
 
 ## License
@@ -416,24 +479,3 @@ The bundled libebur128 library and its queue header retain their original
 MIT and BSD-3-Clause terms; see the [third-party notices](third_party/libebur128/THIRD_PARTY_NOTICES.txt).
 OBS Studio, Qt, and separately installed companion plugins retain their own
 licenses. This license does not imply endorsement by their maintainers.
-
-### Surface textures
-
-In OBS Settings → Aftermarket → Appearance, the Surface textures editor
-appears when the applied theme declares compatible surface slots and local
-validated SVG tiles exist. Each role can inherit the theme, explicitly
-disable its texture, or use up to three ordered layers with independent
-pattern, strength (0–300%), scale (25–200%), quarter-turn rotation and ink.
-The editor stages changes until native Apply/OK, and previews the actual
-composed tile. Overrides persist by role across compatible palettes.
-
-Themes opt in with a comment immediately before a background-image
-declaration, e.g. `/* aftermarket-surface:workspace */ background-image: ...;`.
-Aftermarket discovers these markers in the resolved Qt stylesheet and
-validated SVGs in the theme search path's patterns directory. It replaces
-only the marked image values in memory, using cached local PNG tiles;
-it never rewrites theme files or requires Colorway. Inherit, safe mode,
-unsupported theme switches and unload restore native appearance. Layers
-must form a seamless repeating tile within 512×512 pixels. Imported SVGs
-must be static single-ink shapes with explicit inherited fill alpha;
-external resources, scripts, filters and arbitrary CSS are rejected.
