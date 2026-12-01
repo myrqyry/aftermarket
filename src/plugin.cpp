@@ -40,6 +40,7 @@
 #include "obs-settings-page.h"
 #include "source-picker.h"
 #include "health-stats.h"
+#include "output-monitor-obs.h"
 #include "media-health.h"
 #include "restart-request.h"
 #include <QProcess>
@@ -645,6 +646,7 @@ static void stopCustomUi(){
     if(auto *main=static_cast<QWidget*>(obs_frontend_get_main_window())){
         for(auto *editor:main->findChildren<QDialog*>("aftermarket-note-editor"))delete editor;
         for(auto *editor:main->findChildren<QDialog*>("aftermarket-property-schema"))delete editor;
+        for(auto *editor:main->findChildren<QDialog*>("aftermarket-output-monitor"))delete editor;
     }
     nativeNotes.reset();
     contextNotes.reset();
@@ -846,6 +848,12 @@ static bool startCustomUi(){
                 QList<augment::CommandChoice> result;
                 if(!frontendReady||!uiActive)return result;
                 result.append({"workspace","Open Workspace","Aftermarket",false});
+                result.append({"output-monitor","Production output monitor","Aftermarket",false});
+                if(dockLayouts){
+                    for(const auto &layout:dockLayouts->snapshots())
+                        result.append({"workspace-layout:"+layout.id,"Switch workspace: "+layout.name,"Workspace layouts",false});
+                    if(dockLayouts->canUndo())result.append({"workspace-undo","Undo workspace switch","Workspace layouts",false});
+                }
                 result.append({"find","Find Sources","Aftermarket",false});
                 if(sourceInspector)result.append({"inspect","Source Inspector","Aftermarket",false});
                 if(frontAudio)result.append(augment::mixerGroupCommands(QDir(QFileInfo(stripConfigPath).absolutePath()).filePath("mixer-groups.json")));
@@ -858,6 +866,11 @@ static bool startCustomUi(){
                 if(!frontendReady||!uiActive)return false;
                 using Command=augment::ToolsMenu::Command;
                 if(id=="inspect")return showSourceInspector();
+                if(id=="output-monitor"){
+                    augment::showOutputMonitor(static_cast<QWidget*>(obs_frontend_get_main_window()));return true;
+                }
+                if(id=="workspace-undo")return dockLayouts&&dockLayouts->undo();
+                if(id.startsWith("workspace-layout:"))return dockLayouts&&dockLayouts->restore(id.mid(17));
                 if(id=="workspace"||id=="find"){
                     auto *action=toolsMenu?toolsMenu->action(id=="workspace"?Command::Workspace:Command::Find):nullptr;
                     if(!action||!action->isEnabled())return false;
