@@ -26,6 +26,25 @@ bool attached(obs_source_t *owner,obs_source_t *filter){
     },&match);
     return match.found;
 }
+// Only explicitly reviewed editor-open buttons. OBS property buttons can
+// perform arbitrary actions; never promote all buttons into commands.
+struct CompanionEditor {const char *type,*button,*label;};
+constexpr CompanionEditor companionEditors[]={
+    {"atkaudio_plugin_host2","open_filter_graph","Open atkAudio filter graph"},
+    {"atkaudio_plugin_host","open_plugin_settings","Open atkAudio plugin settings"},
+    {"atkaudio_device_io2","open_device_settings","Open atkAudio device settings"},
+    {"atkaudio_device_io","open_device_settings","Open atkAudio device settings"},
+};
+using Properties=std::unique_ptr<obs_properties_t,decltype(&obs_properties_destroy)>;
+const CompanionEditor *companionEditor(obs_source_t *source){
+    const auto id=QString::fromUtf8(obs_source_get_unversioned_id(source));
+    for(const auto &editor:companionEditors)if(id==QString::fromUtf8(editor.type))return &editor;
+    return nullptr;
+}
+obs_property_t *editorButton(obs_properties_t *props,const char *key){
+    auto *p=props?obs_properties_get(props,key):nullptr;
+    return p&&obs_property_get_type(p)==OBS_PROPERTY_BUTTON&&obs_property_enabled(p)&&obs_property_visible(p)?p:nullptr;
+}
 QList<SourceAction> actionsFor(obs_source_t *source,bool filter=false){
     if(filter?!filterUsable(source):!usable(source))return {};
     calldata_t call;calldata_init(&call);
@@ -38,7 +57,13 @@ QList<SourceAction> actionsFor(obs_source_t *source,bool filter=false){
         }
     }
     calldata_free(&call);
-    return parseSourceActions(payload);
+    auto actions=parseSourceActions(payload);
+    if(filter)if(auto *editor=companionEditor(source)){
+        Properties props(obs_source_properties(source),obs_properties_destroy);
+        if(editorButton(props.get(),editor->button))
+            actions.append({QString::fromUtf8(editor->button),QString::fromUtf8(editor->label),QString::fromUtf8(editor->button)});
+    }
+    return actions;
 }
 }
 QList<SourceAction> parseSourceActions(const QByteArray &json){
@@ -118,8 +143,19 @@ bool SourceActionCatalog::run(const QString &token,const QString &collection)con
     if(target.parent?!attached(parent.get(),source.get()):!usable(source.get()))return false;
     const auto current=actionsFor(source.get(),bool(parent));
     if(std::none_of(current.cbegin(),current.cend(),[&](const auto &action){
-        return action.id==target.action.id&&action.label==target.action.label;
+        return action.id==target.action.id&&action.label==target.action.label&&action.nativeButton==target.action.nativeButton;
     }))return false;
+    if(!target.action.nativeButton.isEmpty()){
+        // Reacquire instance properties and validate again at execution time.
+        // The OBS callback's bool is a properties-refresh request, not an
+        // acknowledgement of the third-party editor opening.
+        const auto key=target.action.nativeButton.toUtf8();
+        Properties props(obs_source_properties(source.get()),obs_properties_destroy);
+        auto *button=editorButton(props.get(),key.constData());
+        if(!button||!attached(parent.get(),source.get()))return false;
+        if(obs_property_button_clicked(button,source.get()))obs_source_update_properties(source.get());
+        return true;
+    }
     calldata_t call;calldata_init(&call);
     const auto id=target.action.id.toUtf8();
     calldata_set_string(&call,"id",id.constData());

@@ -1564,3 +1564,20 @@ Attached filter actions appear under the public parent / filter path, for exampl
 action changes, reopen Command Center. Admission does not guarantee the
 provider has completed the action. No additional plugin is required for
 ordinary Aftermarket commands, and no shell or WebSocket endpoint is exposed.
+
+**Optional atkAudio integration:** When [atkAudio Plugin for OBS](https://github.com/atkAudio/PluginForObsRelease/)
+is installed and its filter is already attached to a public OBS source,
+search Command Center for /Open atkAudio filter graph (PluginHost2),
+/Open atkAudio plugin settings (PluginHost), or /Open atkAudio device settings
+(DeviceIo / DeviceIo2). Select the parent/filter path and confirm. Aftermarket
+invokes only the reviewed, visible, enabled native editor-open property
+button on that exact instance. It never creates a filter, changes routing,
+scans plugins, or starts audio. The plugin is optional; there are no commands
+when the matching instance or property is absent. The third-party editor
+remains responsible for its own controls and lifecycle. No JUCE or atkAudio
+code is linked into Aftermarket.
+
+The PluginHost2 path was verified with installed atkAudio 0.36.1 in
+isolated Linux OBS 32.2.0. The other three source IDs are covered by the
+same allowlisted property adapter, but their actual editors and newer
+atkAudio releases have not been runtime-qualified.

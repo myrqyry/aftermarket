@@ -6,7 +6,7 @@
 #include <memory>
 
 namespace augment {
-struct SourceAction {QString id,label;};
+struct SourceAction {QString id,label;QString nativeButton;};
 QList<SourceAction> parseSourceActions(const QByteArray &json);
 
 // GUI-thread-only, transient catalog. A command token cannot outlive its

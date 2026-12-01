@@ -1,5 +1,20 @@
 # Active work
 
+## Optional atkAudio editor interoperability
+
+Added explicit per-instance Command Center access to PluginHost2, PluginHost,
+DeviceIo and DeviceIo2 editor-open OBS property buttons. Existing declared
+source actions remain independent. Exact attached-filter identity, collection,
+property type, visibility and enabled state are revalidated before dispatch;
+arbitrary property buttons are not exposed. No required module, JUCE,
+upstream code or audio path changes. RED/GREEN regression uses actual libobs
+button2 fixture. Native Linux OBS 32.2.0 + installed atkAudio 0.36.1 probe
+verified 6/6 checks, including an actual PluginHost2 X11 editor window and
+declining confirmation. Other companion editors and releases are not yet
+runtime-qualified. Runner: tests/native/run-atkaudio.sh. HyperDSP retains
+native DSP, graph, clock sync and LADSPA; use existing optional host and
+ordinary OBS routing for complementary formats.
+
 ## Shared inspector — inline transform editing
 
 Uses Unscene’s pinned shared transform form with independent preset storage,
