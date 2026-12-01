@@ -30,6 +30,14 @@ int main(int argc,char **argv){
  REQUIRE(!c.texturePatterns().contains("bad.svg"));
  REQUIRE(!c.texturePatterns().contains("implicit.svg"));
  const QJsonObject layer1{{"pattern","pattern.svg"},{"strength",100},{"scale",100},{"ink","#ff0000"},{"rotation",0}};
+ const QJsonObject role{{"mode","custom"},{"layers",QJsonArray{layer1}}};
+ const auto first=augment::SurfaceTextures::preview(role);
+ REQUIRE(!first.isNull());
+ const auto repeated=augment::SurfaceTextures::preview(role);
+ REQUIRE(repeated.cacheKey()==first.cacheKey());
+ REQUIRE(put(dir.filePath("patterns/pattern.svg"),"<svg xmlns='http://www.w3.org/2000/svg' width='8' height='8'><path fill='#908caa' fill-opacity='0.5' d='M4 0h4v8H4z'/></svg>"));
+ REQUIRE(augment::SurfaceTextures::preview(role)!=first);
+ REQUIRE(put(dir.filePath("patterns/pattern.svg"),"<svg xmlns='http://www.w3.org/2000/svg' width='8' height='8'><path fill='#908caa' fill-opacity='0.5' d='M0 0h4v8H0z'/></svg>"));
  const QJsonObject layer2{{"pattern","weave.svg"},{"strength",100},{"scale",100},{"ink","#00ff00"},{"rotation",0}};
  QJsonObject settings{{"buttons",QJsonObject{{"mode","custom"},{"layers",QJsonArray{layer1,layer2}}}}};
  QString error;

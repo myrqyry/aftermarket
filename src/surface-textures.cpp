@@ -15,6 +15,9 @@
 #include <QTransform>
 #include <QColor>
 #include <QSet>
+#include <QCache>
+#include <QCryptographicHash>
+#include <QJsonDocument>
 #include <numeric>
 #include <cmath>
 
@@ -49,9 +52,8 @@ QString patternPath(const QString &name){
 }
 // Accept static local single-ink geometry only, no external images, links,
 // scripts, CSS, entity definitions or expensive filters. Author SVGs remain untouched.
-QByteArray svgFor(const QString &file,const QString &ink,int strength){
-    QFile f(file);if(file.isEmpty()||!f.open(QIODevice::ReadOnly)||f.size()>128*1024)return {};
-    QXmlStreamReader xml(f.readAll());
+QByteArray svgFor(const QByteArray &bytes,const QString &ink,int strength){
+    QXmlStreamReader xml(bytes);
     QByteArray result;QXmlStreamWriter out(&result);
     const QSet<QString> elements{"svg","g","path","circle","ellipse","rect","polygon","polyline"};
     const QSet<QString> attrs{"width","height","viewBox","fill","fill-opacity","fill-rule","d","cx","cy","r","rx","ry","x","y","points","id"};
@@ -108,8 +110,14 @@ QByteArray svgFor(const QString &file,const QString &ink,int strength){
     if(!result.contains("fill-opacity="))return {};
     return result;
 }
-QImage layerImage(const QJsonObject &layer){
-    auto svg=svgFor(patternPath(layer.value("pattern").toString()),layer.value("ink").toString(),layer.value("strength").toInt(100));
+QByteArray patternBytes(const QJsonObject &layer){
+    QFile f(patternPath(layer.value("pattern").toString()));
+    if(f.fileName().isEmpty()||!f.open(QIODevice::ReadOnly)||f.size()>128*1024)return {};
+    auto bytes=f.read(128*1024+1);
+    return bytes.size()<=128*1024?bytes:QByteArray{};
+}
+QImage layerImage(const QJsonObject &layer,const QByteArray &bytes){
+    auto svg=svgFor(bytes,layer.value("ink").toString(),layer.value("strength").toInt(100));
     if(svg.isEmpty())return {};
     QSvgRenderer renderer(svg);auto size=renderer.defaultSize();
     if(!renderer.isValid()||size.width()<1||size.height()<1||size.width()>128||size.height()>128)return {};
@@ -121,10 +129,24 @@ QImage layerImage(const QJsonObject &layer){
     if(rotate)image=image.transformed(QTransform().rotate(rotate),Qt::FastTransformation);
     return image;
 }
+QImage layerImage(const QJsonObject &layer){return layerImage(layer,patternBytes(layer));}
 QImage compose(const QJsonArray &layers){
-    QList<QImage> images;int w=1,h=1;
+    // GUI-owned immutable tile cache: hash the exact bytes we will validate,
+    // not names or mtime (which can remain unchanged after an edit).
+    static QCache<QByteArray,QImage> tiles(8*1024*1024);
+    QList<QByteArray> inputs;
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    hash.addData(QJsonDocument(layers).toJson(QJsonDocument::Compact));
     for(const auto &value:layers){
-        auto image=layerImage(value.toObject());if(image.isNull())return {};
+        auto bytes=patternBytes(value.toObject());if(bytes.isEmpty())return {};
+        hash.addData(QCryptographicHash::hash(bytes,QCryptographicHash::Sha256));
+        inputs.append(std::move(bytes));
+    }
+    auto key=hash.result();
+    if(auto *cached=tiles.object(key))return *cached;
+    QList<QImage> images;int w=1,h=1;
+    for(int i=0;i<layers.size();++i){
+        auto image=layerImage(layers[i].toObject(),inputs[i]);if(image.isNull())return {};
         w=std::lcm(w,image.width());h=std::lcm(h,image.height());
         if(w>512||h>512)return {};
         images.append(image);
@@ -134,7 +156,7 @@ QImage compose(const QJsonArray &layers){
     QPainter painter(&tile);
     for(const auto &image:images)
         for(int y=0;y<h;y+=image.height())for(int x=0;x<w;x+=image.width())painter.drawImage(x,y,image);
-    painter.end();return tile;
+    painter.end();tiles.insert(key,new QImage(tile),tile.sizeInBytes());return tile;
 }
 }
 SurfaceTextures::SurfaceTextures(){if(qApp)qApp->installEventFilter(this);}
