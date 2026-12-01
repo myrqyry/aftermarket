@@ -4583,3 +4583,12 @@ HyperDSP provider + command catalog and Timeline action consumer verified
 real audio, rename, detach, and serialized source recreation; transient
 catalog token refused after recreation. No new full desktop UI probe or
 cross-platform qualification in this pass.
+
+- Aitum-inspired production monitor and workspace switching (2026-11-30,
+  cdfe15d): one bounded read-only output inventory, canvas/encoder mapping,
+  elapsed-time-normalized throughput, dropped frame deltas and history;
+  Command Center opens monitor and restores/undoes existing named layouts.
+  GREEN 53/53 CTests, production Linux module built. No live-output monitor
+  or full desktop UI qualification yet. Remaining: per-encoder render/encode
+  timing and shared production telemetry; adaptive panel layouts and preview
+  guides. Do not start outputs or replace the workspace manager.
