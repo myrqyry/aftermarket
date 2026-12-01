@@ -1,4 +1,5 @@
 #include "source-inspector-dock.h"
+#include "shared-inspector/transform-editor.hpp"
 #include "obs-note-targets.h"
 #include <QToolButton>
 #include <QMenu>
@@ -30,6 +31,7 @@ namespace {
 QString utf(const char *s){return s?QString::fromUtf8(s):QString{};}
 QString uuid(obs_source_t *s){return s?utf(obs_source_get_uuid(s)):QString{};}
 void label(QLabel *w,const QString &s){if(w->text()!=s)w->setText(s);}
+QString currentCollection(){char *name=obs_frontend_get_current_scene_collection();auto result=utf(name);bfree(name);return result;}
 struct Selection{QString source,scene;qint64 item=-1;int count=0,visited=0;QSet<obs_scene_t*> ancestors;};
 void selected(obs_scene_t *scene,Selection &s){
  if(!scene||s.visited>=25000||s.ancestors.contains(scene)||s.ancestors.size()>=16)return;
@@ -71,6 +73,27 @@ SourceInspectorDock::SourceInspectorDock(QMainWindow *main,QString presetFile,st
  connect(transform_,&QWidget::customContextMenuRequested,this,[this](const QPoint &p){
   if(target_.item<0)return;const auto target=target_;QMenu menu(this);menu.addAction(itemNote_->isHidden()?"Add item note…":"Edit item note…",this,[this,target]{if(target_.source==target.source&&target_.scene==target.scene&&target_.item==target.item)editSourceNote(true);});menu.exec(transform_->mapToGlobal(p));
  });
+ editorToggle_=new QPushButton("Edit transform",this);
+ editorToggle_->setObjectName("aftermarket-transform-editor-toggle");editorToggle_->setCheckable(true);root->addWidget(editorToggle_);
+ editorPanel_=new QWidget(this);auto *editorLayout=new QVBoxLayout(editorPanel_);editorLayout->setContentsMargins(0,0,0,0);
+ editor_=new loam_inspector::TransformEditor(editorPanel_);editorLayout->addWidget(editor_,1);
+ auto *editorButtons=new QHBoxLayout;
+ editorDiscard_=new QPushButton("Discard",editorPanel_);editorDiscard_->setObjectName("aftermarket-transform-discard");
+ editorApply_=new QPushButton("Apply",editorPanel_);editorApply_->setObjectName("aftermarket-transform-apply");
+ editorButtons->addStretch();editorButtons->addWidget(editorDiscard_);editorButtons->addWidget(editorApply_);editorLayout->addLayout(editorButtons);
+ root->addWidget(editorPanel_,1);editorPanel_->hide();
+ connect(editorToggle_,&QPushButton::toggled,this,[this](bool shown){editorPanel_->setVisible(shown);if(shown)refresh();});
+ connect(editorDiscard_,&QPushButton::clicked,this,[this]{resetEditor();refresh();label(feedback_,"Transform draft discarded.");});
+ connect(editorApply_,&QPushButton::clicked,this,[this]{
+  if(!editor_->dirty()||!currentTargetStillValid()||editorCollection_!=currentCollection()){
+   label(feedback_,"Target changed. Discard the draft before continuing.");return;
+  }
+  const auto draft=editor_->draft();
+  if(!applyItemTransformDraft(target_,editorBase_,encodeTransform(draft.info,draft.crop))){
+   label(feedback_,"Transform changed externally or is unavailable. Discard to reload.");return;
+  }
+  resetEditor();refresh();label(feedback_,"Transform applied. Undo from OBS Edit menu.");
+ });
  auto *presetRow=new QHBoxLayout;
  transformPresets_=new QComboBox(this);transformPresets_->setObjectName("aftermarket-inspect-transform-presets");
  transformPresets_->setEditable(true);transformPresets_->setInsertPolicy(QComboBox::NoInsert);
@@ -82,9 +105,10 @@ SourceInspectorDock::SourceInspectorDock(QMainWindow *main,QString presetFile,st
  for(auto *button:{saveTransform_,loadTransform_,deleteTransform_})button->setFixedWidth(qMax(button->sizeHint().height(),style()->pixelMetric(QStyle::PM_SmallIconSize)+14));
  presetRow->addWidget(saveTransform_);presetRow->addWidget(loadTransform_);presetRow->addWidget(deleteTransform_);root->addLayout(presetRow);
  feedback_=new QLabel(this);feedback_->setTextFormat(Qt::PlainText);feedback_->setWordWrap(true);feedback_->setObjectName("aftermarket-inspect-feedback");root->addWidget(feedback_);
+ editor_->onChanged=[this]{updateEditorActions();};
  refreshPresetNames();
  connect(saveTransform_,&QPushButton::clicked,this,[this]{
-  if(!currentTargetStillValid())return;
+  if(editor_->dirty()||!currentTargetStillValid())return;
   const auto name=transformPresets_->currentText().trimmed();
   const auto data=readItemTransform(target_);
   if(data.isEmpty()||!presets_.save("transform:v1",name,data,false)){
@@ -93,7 +117,7 @@ SourceInspectorDock::SourceInspectorDock(QMainWindow *main,QString presetFile,st
   refreshPresetNames();transformPresets_->setCurrentText(name);label(feedback_,"Transform preset saved.");
  });
  connect(loadTransform_,&QPushButton::clicked,this,[this]{
-  if(!currentTargetStillValid())return;
+  if(editor_->dirty()||!currentTargetStillValid())return;
   const auto data=presets_.read("transform:v1",transformPresets_->currentText().trimmed());
   if(data.isEmpty()||!applyItemTransform(target_,data)){label(feedback_,"Preset unavailable or target changed.");return;}
   label(feedback_,"Transform loaded. Undo from OBS Edit menu.");refresh();
@@ -162,26 +186,32 @@ void SourceInspectorDock::setPinned(bool pinned){
  const QSignalBlocker block(pin_);pin_->setChecked(pinned_);pin_->setText(pinned_?"Unpin":"Pin");
 }
 void SourceInspectorDock::clearSelection(){
- target_={};sourceNote_->hide();itemNote_->hide();setPinned(false);label(heading_,"Select one source");label(detail_,{});label(transform_,{});label(usage_,{});
+ resetEditor();target_={};sourceNote_->hide();itemNote_->hide();setPinned(false);label(heading_,"Select one source");label(detail_,{});label(transform_,{});label(usage_,{});
  if(!filterRows_.isEmpty()||filterList_->count()){filterRows_.clear();updateFilterList();}setTransformAvailable(false);addFilter_->setEnabled(false);removeFilter_->setEnabled(false);up_->setEnabled(false);down_->setEnabled(false);pin_->setEnabled(false);properties_->setEnabled(false);filters_->setEnabled(false);usageButton_->setEnabled(false);
 }
 void SourceInspectorDock::schedule(){if(isVisible()&&!coalesce_.isActive())coalesce_.start();}
 void SourceInspectorDock::showEvent(QShowEvent *e){QWidget::showEvent(e);schedule();refreshTimer_.start();}
 void SourceInspectorDock::hideEvent(QHideEvent *e){refreshTimer_.stop();coalesce_.stop();QWidget::hideEvent(e);}
 bool SourceInspectorDock::inspect(const QuickFindEntry &entry){
- if(entry.kind!=QuickFindEntry::Source)return false;
+ if(entry.kind!=QuickFindEntry::Source||editor_->dirty())return false;
  OBSSourceAutoRelease source=obs_get_source_by_uuid(entry.id.toUtf8().constData());
  if(!source||obs_source_removed(source))return false;
- target_={entry.id,{},-1};label(usage_,{});setPinned(true);refresh();return true;
+ resetEditor();target_={entry.id,{},-1};label(usage_,{});setPinned(true);refresh();return true;
 }
 void SourceInspectorDock::refresh(){
  if(!isVisible())return;
+ if(!editorCollection_.isEmpty()&&editorCollection_!=currentCollection()){clearSelection();}
  if(!pinned_){
   OBSSourceAutoRelease current=obs_frontend_preview_program_mode_active()?obs_frontend_get_current_preview_scene():obs_frontend_get_current_scene();
   Selection s;selected(obs_scene_from_source(current),s);
-  if(s.count!=1||s.visited>25000){clearSelection();if(s.count>1)label(heading_,"Select one source (multiple selected)");return;}
-  if(target_.source!=s.source||target_.scene!=s.scene||target_.item!=s.item)label(usage_,{});
-  target_={s.source,s.scene,s.item};
+  const bool same=s.count==1&&s.visited<=25000&&target_.source==s.source&&target_.scene==s.scene&&target_.item==s.item;
+  if(!same&&editor_->dirty()){
+   label(feedback_,"Selection changed. Return to the original item or discard the transform draft.");
+  }else{
+   if(s.count!=1||s.visited>25000){clearSelection();if(s.count>1)label(heading_,"Select one source (multiple selected)");return;}
+   if(!same){resetEditor();label(usage_,{});}
+   target_={s.source,s.scene,s.item};
+  }
  }
  OBSSourceAutoRelease source=obs_get_source_by_uuid(target_.source.toUtf8().constData());
  if(!source||obs_source_removed(source)){clearSelection();return;}
@@ -195,12 +225,13 @@ void SourceInspectorDock::refresh(){
   if(!scene&&owner&&!obs_source_removed(owner))scene=obs_group_from_source(owner);
   auto *item=scene?obs_scene_find_sceneitem_by_id(scene,target_.item):nullptr;
   if(!item||uuid(obs_sceneitem_get_source(item))!=target_.source){clearSelection();return;}
-  setTransformAvailable(!obs_sceneitem_locked(item)&&!obs_sceneitem_is_group(item)&&obs_scene_from_source(owner)!=nullptr);
+  const bool editable=!obs_sceneitem_locked(item)&&!obs_sceneitem_is_group(item)&&obs_scene_from_source(owner)!=nullptr;
+  setTransformAvailable(editable);refreshEditor(editable);
   vec2 pos,scale;obs_sceneitem_get_pos(item,&pos);obs_sceneitem_get_scale(item,&scale);
   label(transform_,QString("Scene item · %1%2\nPosition %3, %4 · Scale %5, %6 · Rotation %7°")
      .arg(utf(obs_source_get_name(owner)),obs_sceneitem_locked(item)?" · Locked":"")
      .arg(pos.x,0,'f',1).arg(pos.y,0,'f',1).arg(scale.x,0,'f',2).arg(scale.y,0,'f',2).arg(obs_sceneitem_get_rot(item),0,'f',1));
- }else{setTransformAvailable(false);label(transform_,"Shared source · select a scene item for its transform");}
+ }else{setTransformAvailable(false);refreshEditor(false);label(transform_,"Shared source · select a scene item for its transform");}
  QList<FilterRow> rows;
  obs_source_enum_filters(source,[](obs_source_t*,obs_source_t *filter,void *p){
   auto *list=static_cast<QList<FilterRow>*>(p);
@@ -213,6 +244,7 @@ void SourceInspectorDock::refresh(){
 }
 bool SourceInspectorDock::currentTargetStillValid()const{
  if(target_.source.isEmpty())return false;
+ if(!editorCollection_.isEmpty()&&editorCollection_!=currentCollection())return false;
  if(pinned_)return true;
  OBSSourceAutoRelease current=obs_frontend_preview_program_mode_active()?obs_frontend_get_current_preview_scene():obs_frontend_get_current_scene();
  Selection s;selected(obs_scene_from_source(current),s);
@@ -224,8 +256,34 @@ void SourceInspectorDock::refreshPresetNames(){
  transformPresets_->clear();transformPresets_->addItems(presets_.names("transform:v1"));transformPresets_->setCurrentText(current);
 }
 void SourceInspectorDock::setTransformAvailable(bool available){
- transformPresets_->setEnabled(available);saveTransform_->setEnabled(available);
- loadTransform_->setEnabled(available);deleteTransform_->setEnabled(available);
+ transformPresets_->setEnabled(available&&!editor_->dirty());saveTransform_->setEnabled(available&&!editor_->dirty());
+ loadTransform_->setEnabled(available&&!editor_->dirty());deleteTransform_->setEnabled(available&&!editor_->dirty());
+ editorToggle_->setEnabled(available||editor_->dirty());
+}
+void SourceInspectorDock::resetEditor(){
+ editorBase_.clear();editorCollection_.clear();editor_->invalidate();
+}
+void SourceInspectorDock::updateEditorActions(){
+ const bool dirty=editor_->dirty();
+ editorDiscard_->setEnabled(dirty);
+ editorApply_->setEnabled(dirty&&editor_->available());
+ if(dirty)setTransformAvailable(editor_->available());
+}
+void SourceInspectorDock::refreshEditor(bool available){
+ const auto live=available?readItemTransform(target_):QByteArray{};
+ if(editor_->dirty()){
+  editor_->setLocked(live.isEmpty());
+  updateEditorActions();return;
+ }
+ if(live.isEmpty()){
+  resetEditor();updateEditorActions();return;
+ }
+ if(live!=editorBase_){
+  loam_inspector::TransformState state;
+  if(!decodeTransform(live,state.info,state.crop)){resetEditor();return;}
+  editorBase_=live;editorCollection_=currentCollection();editor_->load(state,false);
+ }else editor_->setLocked(false);
+ setTransformAvailable(true);updateEditorActions();
 }
 void SourceInspectorDock::changeFilterOrder(bool up){
  auto *item=filterList_->currentItem();if(!item||!currentTargetStillValid())return;

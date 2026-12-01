@@ -9,6 +9,7 @@ QByteArray encodeTransform(const obs_transform_info &,const obs_sceneitem_crop &
 bool decodeTransform(const QByteArray &,obs_transform_info &,obs_sceneitem_crop &);
 QByteArray readItemTransform(const InspectorItem &);
 bool applyItemTransform(const InspectorItem &,const QByteArray &);
+bool applyItemTransformDraft(const InspectorItem &,const QByteArray &expected,const QByteArray &desired);
 bool setInspectorFilterEnabled(const QString &source,const QString &filter,bool enabled);
 struct InspectorFilterType {QString id,name;};
 QList<InspectorFilterType> inspectorFilterTypes(const QString &source);

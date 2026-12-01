@@ -4,6 +4,9 @@
 #include <QMainWindow>
 #include <QDockWidget>
 #include <QComboBox>
+#include <QDoubleSpinBox>
+#include <QEventLoop>
+#include <QElapsedTimer>
 #include <QInputDialog>
 #include <QMessageBox>
 #include <QAbstractButton>
@@ -32,6 +35,14 @@ static bool history(bool undo){
  auto *action=mainWindow->findChild<QAction*>(undo?"actionMainUndo":"actionMainRedo");
  if(!action||!action->isEnabled())return false;
  blog(LOG_INFO,"EDITDETAIL history %s",qPrintable(action->text()));action->trigger();return true;
+}
+static bool selectFilter(const QString &name){
+ QElapsedTimer deadline;deadline.start();
+ do {
+  if(auto*l=list())for(int i=0;i<l->count();++i)if(l->item(i)->text()==name){l->setCurrentRow(i);return true;}
+  QEventLoop loop;QTimer::singleShot(40,&loop,&QEventLoop::quit);loop.exec();
+ }while(deadline.elapsed()<1800);
+ return false;
 }
 static bool pos(obs_sceneitem_t *item,float x,float y){
  vec2 v;obs_sceneitem_get_pos(item,&v);return std::abs(v.x-x)<.1&&std::abs(v.y-y)<.1;
@@ -69,6 +80,23 @@ static void probe(){
   check("stale_transform_undo_refused",history(true)&&pos(b,777,222));
   external={555,333};obs_sceneitem_set_pos(b,&external);
   check("stale_transform_redo_refused",history(false)&&pos(b,555,333));
+  if(auto *toggle=button("aftermarket-transform-editor-toggle"))toggle->click();
+  auto *x=dock->findChild<QDoubleSpinBox*>("positionX");
+  check("inline_editor",x&&x->isVisible()&&x->value()==555);
+  if(x)x->setValue(650);
+  check("draft_not_live",x&&pos(b,555,333));
+  check("inline_apply",click("aftermarket-transform-apply")&&pos(b,650,333));
+  check("inline_undo",history(true)&&pos(b,555,333));
+  check("inline_redo",history(false)&&pos(b,650,333));
+  if(x)x->setValue(700);
+  vec2 stale{800,333};obs_sceneitem_set_pos(b,&stale);
+  check("stale_draft_refused",click("aftermarket-transform-apply")&&pos(b,800,333));
+  check("discard_draft",click("aftermarket-transform-discard")&&x&&x->value()==800);
+  if(x)x->setValue(820);
+  obs_sceneitem_select(b,false);obs_sceneitem_select(a,true);
+  check("draft_selection_refused",click("aftermarket-transform-apply")&&pos(b,800,333)&&pos(a,123,45));
+  obs_sceneitem_select(a,false);obs_sceneitem_select(b,true);
+  check("draft_preserved",x&&x->value()==820&&click("aftermarket-transform-discard")&&x->value()==800);
   obs_sceneitem_set_locked(b,true);
  });
  QTimer::singleShot(2900,qApp,[]{
@@ -116,8 +144,8 @@ static void probe(){
   if(f){obs_data_t *s=obs_source_get_settings(f);obs_data_set_double(s,"gamma",.37);obs_source_update(f,s);obs_data_release(s);obs_source_set_enabled(f,false);obs_source_release(f);}
  });
  QTimer::singleShot(7800,qApp,[]{
-  auto *l=list();if(l)for(int i=0;i<l->count();++i)if(l->item(i)->text()==addedName)l->setCurrentRow(i);
-  check("remove_prompt",click("aftermarket-inspect-filter-remove"));
+  const bool selected=selectFilter(addedName);
+  check("remove_prompt",selected&&click("aftermarket-inspect-filter-remove"));
   auto *prompt=dock->findChild<QMessageBox*>("aftermarket-inspect-filter-remove-confirm");
   if(prompt)prompt->button(QMessageBox::No)->click();
   auto *f=obs_source_get_filter_by_name(other,addedName.toUtf8().constData());
@@ -126,7 +154,7 @@ static void probe(){
   prompt=dock->findChild<QMessageBox*>("aftermarket-inspect-filter-remove-confirm");
   if(prompt)prompt->button(QMessageBox::Yes)->click();
  });
- QTimer::singleShot(8800,qApp,[]{
+ QTimer::singleShot(10000,qApp,[]{
   auto *f=obs_source_get_filter_by_name(other,addedName.toUtf8().constData());
   check("removed",!f);if(f)obs_source_release(f);
   bool undo=history(true);f=obs_source_get_filter_by_name(other,addedName.toUtf8().constData());
@@ -136,7 +164,7 @@ static void probe(){
   check("remove_redo",history(false)&&!obs_source_get_filter_by_name(other,addedName.toUtf8().constData()));
   check("original_filters_untouched",obs_filter_get_parent(f1)==other&&obs_filter_get_parent(f2)==other);
  });
- QTimer::singleShot(9800,qApp,[]{
+ QTimer::singleShot(11000,qApp,[]{
   bool undo=history(true);auto *f=obs_source_get_filter_by_name(other,addedName.toUtf8().constData());
   check("restore_again",undo&&f&&QString::fromUtf8(obs_source_get_uuid(f))==addedId);
   if(f){auto *s=obs_source_get_settings(f);obs_data_set_double(s,"gamma",.61);obs_source_update(f,s);obs_data_release(s);}
@@ -145,10 +173,10 @@ static void probe(){
   check("stale_remove_redo_refused",redo&&live&&live==f&&settings&&std::abs(obs_data_get_double(settings,"gamma")-.61)<.001);
   if(settings)obs_data_release(settings);if(live)obs_source_release(live);if(f)obs_source_release(f);
  });
- QTimer::singleShot(10800,qApp,[]{
-  auto *l=list();if(l)for(int i=0;i<l->count();++i)if(l->item(i)->text()==addedName)l->setCurrentRow(i);
+ QTimer::singleShot(13200,qApp,[]{
+  const bool selected=selectFilter(addedName);
   // Dialog confirmation must not retarget to a different selected source.
-  bool promptOpened=click("aftermarket-inspect-filter-remove");
+  bool promptOpened=selected&&click("aftermarket-inspect-filter-remove");
   auto *prompt=dock->findChild<QMessageBox*>("aftermarket-inspect-filter-remove-confirm");
   obs_sceneitem_select(b,false);obs_sceneitem_select(a,true);
   if(prompt)prompt->button(QMessageBox::Yes)->click();

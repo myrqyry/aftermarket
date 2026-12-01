@@ -729,6 +729,8 @@ and filter presets and OBS's normal dialog behavior. Selection changes
 coalesce via native source-list selection signals and frontend events, with
 a 750 ms fallback only while the dock is visible. Usage indexing is on demand.
 
+**Inline transform editor:** Click Edit transform on an unlocked top-level scene item. Position, scale, rotation, alignment, bounds and crop are staged in a compact form shared with Unscene. Apply records one native OBS undo action; Discard reloads the live item. Changing selection preserves the draft but prevents applying it to a different item. Returning to the original selection or pinning the original target allows continued editing; external transform changes require discard/reload. Collection changes and deleted targets invalidate drafts. Existing named preset loads remain immediate, and preset controls are disabled while a draft is pending.
+
 **Transform presets:** Select one unlocked top-level scene item (not a
 group), type a new name and click the Save icon. Choose a saved name and
 click Load to explicitly apply its position, rotation, scale, alignment,

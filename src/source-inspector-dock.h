@@ -7,6 +7,7 @@
 #include "inspector-edits.h"
 #include "property-presets.h"
 #include "context-notes.h"
+namespace loam_inspector {class TransformEditor;}
 class QLabel;
 class QPushButton;
 class QLineEdit;
@@ -46,6 +47,14 @@ private:
  QComboBox *transformPresets_;
  QPushButton *saveTransform_,*loadTransform_,*deleteTransform_,*up_,*down_,*addFilter_,*removeFilter_;
  QLabel *feedback_;
+ loam_inspector::TransformEditor *editor_;
+ QWidget *editorPanel_;
+ QPushButton *editorToggle_,*editorApply_,*editorDiscard_;
+ QByteArray editorBase_;
+ QString editorCollection_;
+ void refreshEditor(bool available);
+ void updateEditorActions();
+ void resetEditor();
  bool updating_=false;
  void refreshPresetNames();
  void setTransformAvailable(bool);

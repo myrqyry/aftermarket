@@ -1,5 +1,19 @@
 # Active work
 
+## Shared inspector — inline transform editing
+
+Uses Unscene’s pinned shared transform form with independent preset storage,
+selection and native undo. Unlocked top-level items get a compact optional
+editor, staged precision-preserving values, explicit Apply/Discard, original
+collection/selection and expected-transform checks. Existing preset format
+and immediate load behavior remain unchanged. RED native probe failed before
+implementation; GREEN full build, 52/52 CTests and 39/39 isolated native OBS
+checks including stale draft and selection refusal. Native filter probe now
+waits for the real asynchronous list refresh rather than assuming timer
+scheduling. Shared file provenance and sync script recorded. Embedded native
+source/filter property editors, shared filter mutations, usage and presets
+remain follow-on work; no cross-plugin runtime dependency.
+
 ## November 30 README showcase
 
 Refreshed the README from the isolated OBS 32.2.0 screenshot session,

@@ -228,8 +228,8 @@ and registered OBS hotkeys. Hotkeys require explicit confirmation. Source
 results pin the optional native Source Inspector dock without changing scenes.
 Select a search result and press **Shift+Enter** or **Inspect property keys**
 to see its declared OBS setting IDs, types and scalar values without editing it.
-Open **Docks → Source Inspector** to follow source selection, see the scene-item
-transform, save/load named transform presets, add/search/toggle/reorder/remove
+Open **Docks → Source Inspector** to follow source selection, edit the scene-item
+transform with Apply/Discard, save/load named transform presets, add/search/toggle/reorder/remove
 filters and check scene references, or open native Properties and Filters.
 Transform loads and filter edits participate in OBS Edit → Undo/Redo.
 Attached filter results expose supported native actions and read-only property inspection.

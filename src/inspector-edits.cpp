@@ -200,17 +200,19 @@ QByteArray readItemTransform(const InspectorItem &target){
  auto bytes=snapshot(resolve(target,owner));obs_transform_info info{};obs_sceneitem_crop crop{};
  return decodeTransform(bytes,info,crop)?bytes:QByteArray{};
 }
-bool applyItemTransform(const InspectorItem &target,const QByteArray &bytes){
+static bool applyTransform(const InspectorItem &target,const QByteArray &bytes,const QByteArray *expected){
  OBSSourceAutoRelease owner=obs_get_source_by_uuid(target.scene.toUtf8().constData());
  auto *item=resolve(target,owner);const auto before=snapshot(item);
  obs_transform_info i{};obs_sceneitem_crop c{};
- if(!decodeTransform(before,i,c)||!writeTransform(item,bytes))return false;
+ if((expected&&before!=*expected)||!decodeTransform(before,i,c)||!writeTransform(item,bytes))return false;
  const auto after=snapshot(item);if(before==after)return true;
  auto undo=payload("transform",target.source,QString::number(target.item),QString::fromUtf8(after),QString::fromUtf8(before));
  auto redo=payload("transform",target.source,QString::number(target.item),QString::fromUtf8(before),QString::fromUtf8(after));
  undo["scene"]=target.scene;redo["scene"]=target.scene;
- history("Aftermarket: Load transform preset",undo,redo);return true;
+ history(expected?"Aftermarket: Edit transform":"Aftermarket: Load transform preset",undo,redo);return true;
 }
+bool applyItemTransform(const InspectorItem &target,const QByteArray &bytes){return applyTransform(target,bytes,nullptr);}
+bool applyItemTransformDraft(const InspectorItem &target,const QByteArray &expected,const QByteArray &desired){return !expected.isEmpty()&&applyTransform(target,desired,&expected);}
 bool setInspectorFilterEnabled(const QString &source,const QString &id,bool enabled){
  OBSSourceAutoRelease parent=obs_get_source_by_uuid(source.toUtf8().constData());
  auto list=filters(parent);auto *f=findFilter(list,id);
