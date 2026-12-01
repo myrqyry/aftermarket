@@ -15,12 +15,12 @@ concurrency:
 
 jobs:
   build:
-    uses: myrqyry/obs-plugin-ci/.github/workflows/build.yml@5fa9df365362a023a404d5bb4b276e62ec906043
+    uses: myrqyry/obs-plugin-ci/.github/workflows/build.yml@4f0d20e09f9514ba90c866cc5d47062bf6e51390
     with:
       module: aftermarket
       profile: full
       driver: caller
-      engine-revision: 5fa9df365362a023a404d5bb4b276e62ec906043
+      engine-revision: 4f0d20e09f9514ba90c866cc5d47062bf6e51390
       linux-sdk-cache: true
       required-paths: |
         .github/scripts/ci-project.sh
