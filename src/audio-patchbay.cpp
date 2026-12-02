@@ -37,6 +37,7 @@
 #include <QStyleOptionFocusRect>
 #include <QStyle>
 #include <algorithm>
+#include "shared-color/qt-color.hpp"
 
 namespace augment {
 AudioPatchbay::SourceIcon AudioPatchbay::iconForType(const QString &type){
@@ -56,14 +57,7 @@ AudioPatchbay::ActivityState AudioPatchbay::activityForSource(const RouteSource 
     return src.signalActive?ActivityState::Active:ActivityState::Silent;
 }
 namespace {
-double luminance(const QColor &c){
-    auto linear=[](double v){return v<=.04045?v/12.92:std::pow((v+.055)/1.055,2.4);};
-    return .2126*linear(c.redF())+.7152*linear(c.greenF())+.0722*linear(c.blueF());
-}
-double contrastRatio(const QColor &a,const QColor &b){
-    auto x=luminance(a),y=luminance(b);
-    return (qMax(x,y)+.05)/(qMin(x,y)+.05);
-}
+double contrastRatio(const QColor &a,const QColor &b){return color::contrast(a,b);}
 // Keep the host palette hue when possible; repair only the actual painted
 // foreground. QColor's raw Text role need not contrast with Button.
 QColor routeInk(const QColor &seed,const QColor &surface,double minimum){

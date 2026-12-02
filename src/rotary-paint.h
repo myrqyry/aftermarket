@@ -1,5 +1,6 @@
 #pragma once
 #include "material-shape.h"
+#include "shared-color/qt-color.hpp"
 #include <QPainter>
 #include <QApplication>
 #include <QPainterPath>
@@ -11,14 +12,8 @@
 namespace augment {
 // Fit palette-derived pigments to their actual surface. A common pole
 // keeps interpolated gradient stops on the same side of the background.
-inline double materialLuminance(const QColor &c){
-    auto linear=[](double v){return v<=.04045?v/12.92:std::pow((v+.055)/1.055,2.4);};
-    return .2126*linear(c.redF())+.7152*linear(c.greenF())+.0722*linear(c.blueF());
-}
-inline double materialContrast(const QColor &a,const QColor &b){
-    const auto x=materialLuminance(a),y=materialLuminance(b);
-    return (qMax(x,y)+.05)/(qMin(x,y)+.05);
-}
+inline double materialLuminance(const QColor &c){return color::luminance(c);}
+inline double materialContrast(const QColor &a,const QColor &b){return color::contrast(a,b);}
 inline QColor materialInk(const QColor &seed,const QColor &surface,double minimum,bool commonPolarity=false){
     const auto bg=materialLuminance(surface);
     const QColor pole=(1.05/(bg+.05)>(bg+.05)/.05)?Qt::white:Qt::black;
@@ -29,18 +24,23 @@ inline QColor materialInk(const QColor &seed,const QColor &surface,double minimu
     };
     auto opaque=seed.toRgb();opaque.setAlpha(255);
     if(passes(opaque))return opaque;
-    // A small fixed search, only for failing colors. Quantize before testing
-    // because the native widget backing store is normally 8-bit.
-    auto mix=[&](double t){return QColor(
-        qRound(opaque.red()*(1-t)+pole.red()*t),
-        qRound(opaque.green()*(1-t)+pole.green()*t),
-        qRound(opaque.blue()*(1-t)+pole.blue()*t));};
+    // Search a hue-preserving path toward the contrast pole, fitting
+    // each candidate into SDR sRGB before testing the actual 8-bit ink.
+    // Keep the passing endpoint even if quantization makes the path
+    // locally non-monotonic. Only repair colors that need it.
+    const auto seedLch=color::Math::to_lch(color::Math::to_lab(color::rgb(opaque)));
+    const double target=pole==QColor(Qt::white)?1.:0.;
+    QColor best=pole;
     double lo=0,hi=1;
     for(int i=0;i<9;++i){
         const double t=(lo+hi)/2;
-        if(passes(mix(t)))hi=t;else lo=t;
+        const auto mapped=color::Math::fit({seedLch.l+(target-seedLch.l)*t,
+            seedLch.c*(1-t),seedLch.h});
+        if(!mapped)break;
+        const auto candidate=color::quantized(*mapped);
+        if(passes(candidate)){hi=t;best=candidate;}else lo=t;
     }
-    return mix(hi);
+    return best;
 }
 // Keep the idle track visible but quieter than the active value arc.
 inline QColor materialTrackInk(const QColor &seed,const QColor &surface){

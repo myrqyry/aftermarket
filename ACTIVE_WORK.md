@@ -1,5 +1,24 @@
 # Active work
 
+## Shared perceptual SDR color
+
+Adopted exact obs-plugin 9917973 color header and Qt adapter.
+Material pigment repair now follows an OKLab hue-preserving path
+toward the contrast pole with gamut fitting and actual 8-bit
+contrast checks. Existing passing ink, polarity, gradients and
+animation preserved. AudioBus shares contrast math without changing
+its palette policy. RED saturated blue hue drift; GREEN independent
+OKLab hue regression, contrast across light/dark/mid-tone surfaces
+and painted controls. Focused 3/3, full CTest 53/53, module build
+and temporary staged install pass. Actual isolated OBS 32.2.0
+Colorway Fluffy Dark full Aurora title-gradient 12/12, exit 0.
+Evidence /tmp/am-title-gradient.TA2QNt/obs.log and
+/tmp/am-perceptual-{red,green,full-test,native}.log.
+No live install, push, GPU shader, or performance claim; added
+gamut fitting is limited to failing pigments. Existing untracked
+Python bytecode preserved.
+
+
 ## Optional atkAudio editor interoperability
 
 Added explicit per-instance Command Center access to PluginHost2, PluginHost,

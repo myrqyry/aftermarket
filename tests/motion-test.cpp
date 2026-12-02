@@ -69,6 +69,25 @@ int main(int argc,char **argv) {
     auto x=luminance(a),y=luminance(b);
     return (qMax(x,y)+.05)/(qMin(x,y)+.05);
  };
+ // Saturated blue needs contrast repair without drifting toward violet.
+ // Independent OKLab hue calculation; compare the actual 8-bit ink.
+ auto hue=[](QColor c){
+    auto linear=[](double v){return v<=.04045?v/12.92:std::pow((v+.055)/1.055,2.4);};
+    const double r=linear(c.redF()),g=linear(c.greenF()),b=linear(c.blueF());
+    const double l=std::cbrt(.4122214708*r+.5363325363*g+.0514459929*b);
+    const double m=std::cbrt(.2119034982*r+.6806995451*g+.1073969566*b);
+    const double z=std::cbrt(.0883024619*r+.2817188376*g+.6299787005*b);
+    return std::atan2(.0259040371*l+.7827717662*m-.8086757660*z,
+        1.9779984951*l-2.4285922050*m+.4505937099*z)*180./3.14159265358979323846;
+ };
+ const QColor blue("#0000ff"),gray("#303030");
+ const auto repaired=augment::materialInk(blue,gray,4.5,true);
+ REQUIRE(contrast(repaired,gray)>=4.5);
+ REQUIRE(std::abs(std::remainder(hue(repaired)-hue(blue),360.))<2.);
+ REQUIRE(augment::materialInk(QColor("#ffddaa"),gray,4.5,true)==QColor("#ffddaa"));
+ for(auto bg:{QColor("#18181a"),QColor("#777777"),QColor("#eeeeee")})
+    for(auto seed:{QColor("#ff0044"),QColor("#00ff44"),QColor("#0000ff"),bg})
+        REQUIRE(contrast(augment::materialInk(seed,bg,4.5,true),bg)>=4.5);
  app.setStyleSheet("/* colorway-soft-touch-v1: material */");
  for(const auto surface:{QColor("#242932"),QColor("#eee5da")}){
     QPalette collision;
