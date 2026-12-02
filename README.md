@@ -502,3 +502,16 @@ The bundled libebur128 library and its queue header retain their original
 MIT and BSD-3-Clause terms; see the [third-party notices](third_party/libebur128/THIRD_PARTY_NOTICES.txt).
 OBS Studio, Qt, and separately installed companion plugins retain their own
 licenses. This license does not imply endorsement by their maintainers.
+
+
+### Optional HyperDSP surround controls
+
+Audio Mixer overflow → Channel settings → source → Spatial audio lists only
+existing HyperDSP Surround filters on that source. Open the exact filter to
+choose its mode, drag the spatial position in Immersive mode, trim individual
+speakers and inspect recent per-channel sample peaks. The panel follows the
+actual OBS 5.1/7.1 layout, uses native settings rather than a second mixer,
+and never adds a filter or changes the global layout. Drag edits commit on
+release; numeric controls support keyboard input. Unsupported or detached
+targets disable edits and stale telemetry clears. Stereo-safe and Immersive
+explicitly replace existing non-FL/FR content; use Direct for native surround.

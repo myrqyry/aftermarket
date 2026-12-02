@@ -51,6 +51,7 @@
 #include <obs.hpp>
 #include <QVariant>
 #include "native-audio-settings.h"
+#include "native-surround-controls.h"
 #include "mixer-groups.h"
 #include "obs-signal-levels.h"
 #include <QToolButton>
@@ -562,6 +563,10 @@ static bool setAudioMixerBackside(bool enabled) {
         [](const QString &id,int ms){return augment::NativeAudioSettings::setOffsetMs(id,ms);},
         []{if(frontendReady)obs_frontend_save();}
     );
+    auto* spatial=new augment::NativeSurroundControls(frontAudio.get());
+    frontAudio->setChannelMenuExtension([spatial,main](QMenu* sub,const QString& uuid){
+        spatial->populate(sub,uuid,main,[]{if(frontendReady)obs_frontend_save();});
+    });
     frontAudio->setAdjustmentHistory(augment::makeMixerAdjustmentHistory());
     frontAudio->attach(dockFaces->front(dock));
     auto *loudness=new augment::ObsMixerLoudness(QDir(QFileInfo(stripConfigPath).absolutePath()).filePath("mixer-loudness.ini"));

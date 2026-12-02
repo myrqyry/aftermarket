@@ -35,6 +35,8 @@ public:
     int rowCount()const;
     QStringList channelOrder()const;
     void populateSettingsMenu(QMenu *menu);
+    using ChannelMenuExtension=std::function<void(QMenu*,const QString&)>;
+    void setChannelMenuExtension(ChannelMenuExtension extension);
     bool setMenuButton(QToolButton *button);
     bool setFooterHost(QWidget *host);
     enum class AdjustmentPhase { Before, Applied, Finished };

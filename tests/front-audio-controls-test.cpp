@@ -428,6 +428,10 @@ int main(int argc,char **argv){
  volumeName->setPalette(palette);
  const auto originalArrow=volumeName->grab().toImage().copy(volumeName->indicatorRect());
  augment::FrontAudioControls menuUi(tmp.filePath("menu-test.json"),[&]{return current;},{},{});
+ QStringList extended;
+ menuUi.setChannelMenuExtension([&](QMenu* menu,const QString& uuid){extended.append(uuid);menu->addAction("Extension probe")->setObjectName("channel-extension-probe");});
+ QMenu extensionMenu;menuUi.populateSettingsMenu(&extensionMenu);
+ REQUIRE(extended.size()==current.size()&&extensionMenu.findChildren<QAction*>("channel-extension-probe").size()==current.size());
  REQUIRE(menuUi.attach(&menuMixer));app.processEvents();
  const auto glyph=volumeName->grab().toImage().copy(volumeName->indicatorRect());
  REQUIRE(glyph!=originalArrow);

@@ -368,6 +368,7 @@ struct FrontAudioControls::State {
     SetPan pan;
     SetOffset offset;
     AdjustmentHistory history;
+    ChannelMenuExtension channelMenuExtension;
     bool writePan(const QString &id,double value,bool continuous){
         if(!pan)return false;
         if(history)history(id,true,AdjustmentPhase::Before);
@@ -1359,6 +1360,7 @@ FrontAudioControls::FrontAudioControls(QString settingsFile,Query q,SetPan p,
     });
 }
 FrontAudioControls::~FrontAudioControls(){detach();}
+void FrontAudioControls::setChannelMenuExtension(ChannelMenuExtension extension){state->channelMenuExtension=std::move(extension);}
 void FrontAudioControls::setAdjustmentHistory(AdjustmentHistory observer){state->history=std::move(observer);}
 bool FrontAudioControls::attach(QWidget *nativeMixer){
     if(state->native||!nativeMixer)return false;
@@ -1609,6 +1611,7 @@ void FrontAudioControls::populateSettingsMenu(QMenu *menu){
         action->setDefaultWidget(row);
         sub->addAction(action);
         const QString uuid=source.id;
+        if(state->channelMenuExtension)state->channelMenuExtension(sub,uuid);
         connect(pan,&QSpinBox::valueChanged,this,[this,uuid](int v){
             if(state->writePan(uuid,v/100.0,false)){
                 state->saveDebounce.start();
