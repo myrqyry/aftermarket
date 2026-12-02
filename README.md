@@ -515,3 +515,10 @@ and never adds a filter or changes the global layout. Drag edits commit on
 release; numeric controls support keyboard input. Unsupported or detached
 targets disable edits and stale telemetry clears. Stereo-safe and Immersive
 explicitly replace existing non-FL/FR content; use Direct for native surround.
+
+
+Rhythm trigger usability: mode-specific cells now explicitly distinguish
+**Inherit any-mode action** from **Do nothing (override)**. Existing
+missing/empty cells retain their inheritance behavior. The table shows
+the latest received connection/state and a non-executing preview of the
+selected effective action. Missing actions are labeled unavailable.
