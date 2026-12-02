@@ -27,6 +27,7 @@
 #include "dock-layouts.h"
 #include "workspace-checkpoints.h"
 #include "cue-deck.h"
+#include "rhythm-triggers.h"
 #include "native-action-bridge.h"
 #include "dock-attach-retry.h"
 #include "emergency-recovery.h"
@@ -105,6 +106,7 @@ static std::unique_ptr<augment::ActionStrip> actionStrip;
 static std::unique_ptr<augment::MenuSettingsCorner> menuSettings;
 static std::unique_ptr<augment::DockLayouts> dockLayouts;
 static std::unique_ptr<augment::CueDeck> cueDeck;
+static std::unique_ptr<mqr::RhythmTriggers> rhythmTriggers;
 static std::unique_ptr<augment::NativeActionBridge> nativeActions;
 static std::unique_ptr<augment::DockAttachRetry> mixerRetry;
 static QString stripConfigPath;
@@ -849,6 +851,7 @@ static bool startCustomUi(){
                 if(!frontendReady||!uiActive)return result;
                 result.append({"workspace","Open Workspace","Aftermarket",false});
                 result.append({"output-monitor","Production output monitor","Aftermarket",false});
+                if(rhythmTriggers)result.append({"rhythm-triggers","Rhythm cue triggers","Aftermarket",false});
                 if(dockLayouts){
                     for(const auto &layout:dockLayouts->snapshots())
                         result.append({"workspace-layout:"+layout.id,"Switch workspace: "+layout.name,"Workspace layouts",false});
@@ -866,6 +869,7 @@ static bool startCustomUi(){
                 if(!frontendReady||!uiActive)return false;
                 using Command=augment::ToolsMenu::Command;
                 if(id=="inspect")return showSourceInspector();
+                if(id=="rhythm-triggers"&&rhythmTriggers){rhythmTriggers->open();return true;}
                 if(id=="output-monitor"){
                     augment::showOutputMonitor(static_cast<QWidget*>(obs_frontend_get_main_window()));return true;
                 }
@@ -966,6 +970,7 @@ static void frontendEvent(enum obs_frontend_event event, void *) {
             return launched;
         });
         frontendReady=false;
+        rhythmTriggers.reset();
         cleanupUi();
         if(controller){controller->setMeterProvider({});controller->setAudioProvider({});}
         audio.reset();
@@ -1018,6 +1023,9 @@ MODULE_EXPORT bool obs_module_load(void) {
             return list;
         },
         [](const QString &id){return frontendReady&&nativeActions&&nativeActions->triggerHotkey(id);});
+    rhythmTriggers=std::make_unique<mqr::RhythmTriggers>("aftermarket_rhythm_triggers_v1","Aftermarket Rhythm Cue Triggers",
+        []{QList<QPair<QString,QString>> out;if(cueDeck)for(const auto& cue:cueDeck->cues())out.append({cue.id,cue.name});return out;},
+        [](const QString& id){return frontendReady&&uiActive&&cueDeck&&!cueDeck->running()&&cueDeck->run(id);});
     quickFindHotkey=obs_hotkey_register_frontend("aftermarket.quick_find",
         "Aftermarket: Quick Find sources and filters",quickFindHotkeyCallback,nullptr);
     obs_frontend_add_save_callback(quickFindHotkeyState,nullptr);
@@ -1102,6 +1110,7 @@ MODULE_EXPORT bool obs_module_load(void) {
     return true;
 }
 MODULE_EXPORT void obs_module_unload(void) {
+    rhythmTriggers.reset();
     obs_frontend_remove_event_callback(frontendEvent,nullptr);
     obs_frontend_remove_save_callback(quickFindHotkeyState,nullptr);
     obs_frontend_remove_save_callback(restartHotkeyState,nullptr);

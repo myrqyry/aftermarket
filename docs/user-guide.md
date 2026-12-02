@@ -608,6 +608,17 @@ dock late, and stops retrying on emergency recovery. It does not copy Timeline's
 
 ### Cue Deck
 
+Use **Tools → Aftermarket Rhythm Cue Triggers** to map the stable
+game-state events published by JKPS to existing saved cues. Each row
+represents a game state; columns select Any mode or an individual
+ruleset. Select No action to leave a cell unbound. The configuration
+is saved with the scene collection and disabled by default. Enable
+telemetry monitoring in JKPS's Rhythm Scene Director; automatic scene
+switching there is optional. A cue must still pass the Cue Deck's
+normal target preflight. A running cue is not interrupted by a new
+trigger; repeated and disconnected observations do not replay it.
+
+
 **Tools → Aftermarket → Workspace → Cue Deck** opens the embedded cue manager.
 
 ![Earlier Cue Deck tab with populated cues](screenshots/readme/workspace-cues.webp)
