@@ -822,9 +822,22 @@ video auxiliary sockets are not interchangeable. HyperDSP owns the
 passive audio tap and its mute/stale-packet behavior. Existing unsupported
 bindings are preserved.
 
+**HyperDSP Effect Builder graphs:** existing source-11 modulation routes
+in a schema-1 HyperDSP Graph also expose audio-peak sockets, labeled by
+their destination macro. Wiring replaces only that route's channel UUID
+through HyperDSP's own validated apply procedure. The accepted graph must
+match the editable definition; a rejected draft or pending crossfade
+blocks the edit. Graph routes require a nonempty channel: the × action
+therefore removes the route (its tooltip identifies this), rather than
+clearing the channel. Native undo restores the exact prior graph using
+the same validated procedure and refuses a changed graph or filter
+chain. Other graph settings and macro values are not overwritten. Graph
+reconfiguration is structural; HyperDSP's existing crossfade and latency
+rules apply. Create new routes in the Effect Builder; Aftermarket does
+not invent macro destinations or silently create routes.
+
 This does not support arbitrary intermediate textures, scene branching,
-Sight outputs, HyperDSP Effect Builder graph routes or Timeline control
-ports yet.
+Sight outputs or Timeline control ports yet.
 Drag an output port to an input port (or the reverse gesture) to place the
 output's filter immediately before the input's filter. The source output
 moves the connected filter to the start; the terminal output node's input

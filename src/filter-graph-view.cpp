@@ -210,7 +210,7 @@ void FilterGraphView::rebuild(){
      auto*row=new QHBoxLayout(line);row->setContentsMargins(4,0,0,0);row->setSpacing(3);
      auto*desc=plain(slot.label+" · "+binding,line);row->addWidget(desc,1);
      if(slot.mode==2){
-      auto*clear=new QPushButton("×",line);clear->setObjectName(controlName(id,"aux-clear-"+QString::number(slot.index)));clear->setToolTip(slot.media==OBS_SOURCE_AUDIO?"Disconnect sidechain source":"Disconnect texture source");clear->setFixedWidth(24);row->addWidget(clear);
+      auto*clear=new QPushButton("×",line);clear->setObjectName(controlName(id,"aux-clear-"+QString::number(slot.index)));clear->setToolTip(slot.removesRoute?"Remove this sidechain route (undo restores it)":slot.media==OBS_SOURCE_AUDIO?"Disconnect sidechain source":"Disconnect texture source");clear->setFixedWidth(24);row->addWidget(clear);
       connect(clear,&QPushButton::clicked,this,[this,owner,id,i=slot.index,rev]{if(owner_==owner&&bindAux)bindAux(owner,id,i,{},rev);queueRebuild();});
      }
      l->addWidget(line);

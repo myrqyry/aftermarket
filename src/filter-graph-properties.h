@@ -26,9 +26,10 @@ struct FilterGraphAuxSlot {
  int index=0;
  QString label,bound;
  int mode=0;
+ bool removesRoute=false;
  uint32_t media=OBS_SOURCE_VIDEO;
  QList<FilterGraphAuxSource> sources;
- bool operator==(const FilterGraphAuxSlot&o)const{return index==o.index&&label==o.label&&bound==o.bound&&mode==o.mode&&media==o.media&&sources==o.sources;}
+ bool operator==(const FilterGraphAuxSlot&o)const{return index==o.index&&label==o.label&&bound==o.bound&&mode==o.mode&&removesRoute==o.removesRoute&&media==o.media&&sources==o.sources;}
 };
 struct FilterGraphSettings {
  QByteArray revision;

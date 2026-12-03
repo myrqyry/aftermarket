@@ -255,8 +255,9 @@ paths and fonts have native pickers. Audio/video ports follow live OBS
 capabilities and incompatible targets dim during wire dragging. HyperShaderFX
 texture sockets follow the loaded shader and can bind eligible external
 video sources with native undo, without changing filter order. HyperDSP
-shared modulation routes expose sidechain audio-peak sockets with the
-same guarded binding and undo behavior. The full OBS Filters dialog remains available for complex properties.
+shared modulation routes and existing Effect Builder graph routes expose
+sidechain audio-peak sockets with guarded binding and undo. Graph route
+edits use HyperDSP’s validated apply procedure. The full OBS Filters dialog remains available for complex properties.
 Transform loads and filter edits participate in OBS Edit → Undo/Redo.
 Attached filter results expose supported native actions and read-only property inspection.
 With the optional atkAudio plugin installed, Command Center also opens supported

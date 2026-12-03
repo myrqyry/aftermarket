@@ -3,6 +3,9 @@
 #include <obs.hpp>
 #include <QMetaType>
 #include <QSet>
+#include <QJsonDocument>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <cstring>
 #include <cmath>
 #include <algorithm>
@@ -168,11 +171,45 @@ QList<FilterGraphAuxSlot> sidechainSlots(obs_source_t*parent,obs_properties_t*p,
  }
  return result;
 }
+QList<FilterGraphAuxSlot> graphSidechainSlots(obs_source_t*parent,obs_data_t*d){
+ QList<FilterGraphAuxSlot> result;
+ const QByteArray raw=obs_data_get_string(d,"graph_json");
+ if(raw.isEmpty()||raw.size()>1024*1024)return result;
+ auto graph=QJsonDocument::fromJson(raw).object();
+ auto routes=graph.value("routes").toArray(),controls=graph.value("controls").toArray();
+ if(graph.value("schema").toInt()!=1||routes.size()>4||controls.size()>128)return result;
+ QList<FilterGraphAuxSource> candidates;
+ struct Context{obs_source_t*parent;QList<FilterGraphAuxSource>&out;} ctx{parent,candidates};
+ obs_enum_sources([](void*p,obs_source_t*src){
+  auto&c=*static_cast<Context*>(p);
+  if(c.out.size()>=64)return false;
+  if(!src||src==c.parent||obs_source_removed(src)||obs_source_get_type(src)!=OBS_SOURCE_TYPE_INPUT||
+     !(obs_source_get_output_flags(src)&OBS_SOURCE_AUDIO)||!obs_source_enabled(src))return true;
+  bool dependent=false;auto mark=[](obs_source_t*,obs_source_t*,void*p){*static_cast<bool*>(p)=true;};
+  obs_source_enum_filters(src,mark,&dependent);obs_source_enum_full_tree(src,mark,&dependent);
+  if(!dependent)c.out.append({utf(obs_source_get_uuid(src)),utf(obs_source_get_name(src)),OBS_SOURCE_AUDIO});
+  return true;
+ },&ctx);
+ for(int i=0;i<routes.size();++i){
+  const auto r=routes[i].toObject();
+  if(r.value("source").toInt()!=11)continue;
+  const auto id=r.value("control").toString(),channel=r.value("channel").toString();
+  if(id.isEmpty()||channel.isEmpty())continue;
+  QString destination;
+  for(const auto&entry:controls){const auto c=entry.toObject();if(c.value("id").toString()==id)destination=c.value("name").toString();}
+  if(destination.isEmpty())continue;
+  FilterGraphAuxSlot slot;slot.index=i;slot.media=OBS_SOURCE_AUDIO;slot.removesRoute=true;
+  slot.label=QString("Sidechain %1 → %2").arg(i+1).arg(destination);
+  slot.bound=channel;slot.mode=2;slot.sources=candidates;result.append(slot);
+ }
+ return result;
+}
 QList<FilterGraphAuxSlot> auxSlots(obs_source_t*parent,obs_source_t*f,obs_properties_t*p,obs_data_t*d){
  QList<FilterGraphAuxSlot> result;
  if(!f||!p||!d)return result;
  const auto typeId=utf(obs_source_get_unversioned_id(f));
  if(dspAuxSupported(typeId))return sidechainSlots(parent,p,d);
+ if(typeId=="hyperdsp_graph_filter")return graphSidechainSlots(parent,d);
  if(typeId!="hypershader_filter")return result;
  for(int i=0;i<4;++i){
   QByteArray prefix="channel"+QByteArray::number(i);
@@ -209,7 +246,7 @@ QList<FilterGraphAuxSlot> auxSlots(obs_source_t*parent,obs_source_t*f,obs_proper
  return result;
 }
 }
-bool filterGraphAuxSupported(const QString&type){return type=="hypershader_filter"||dspAuxSupported(type);}
+bool filterGraphAuxSupported(const QString&type){return type=="hypershader_filter"||type=="hyperdsp_graph_filter"||dspAuxSupported(type);}
 QList<FilterGraphAuxSlot> readFilterGraphAux(const QString&owner,const QString&filter){
  OBSSourceAutoRelease parent=obs_get_source_by_uuid(owner.toUtf8().constData());
  auto f=attached(parent,filter);if(!f||!filterGraphAuxSupported(utf(obs_source_get_unversioned_id(f))))return {};
@@ -229,6 +266,17 @@ bool bindFilterGraphAux(const QString&owner,const QString&filter,int index,const
  }else{
   if(it->mode==2&&it->bound==source)return false;
   if(std::none_of(it->sources.begin(),it->sources.end(),[&](const auto&s){return s.id==source;}))return false;
+ }
+ if(it->removesRoute){
+  const QByteArray raw=obs_data_get_string(d,"graph_json");
+  auto graph=QJsonDocument::fromJson(raw).object();auto routes=graph.value("routes").toArray();
+  if(index>=routes.size())return false;
+  if(source.isEmpty())routes.removeAt(index);
+  else{auto route=routes[index].toObject();route["channel"]=source;routes.replace(index,route);}
+  graph["routes"]=routes;
+  const auto desired=QJsonDocument(graph).toJson(QJsonDocument::Compact);
+  if(!applyInspectorGraphRouting(f,raw,desired))return false;
+  return recordInspectorGraphRouting(owner,filter,raw,desired);
  }
  if(it->media==OBS_SOURCE_AUDIO){
   const QByteArray key="route"+QByteArray::number(index+1)+"_audio_source";

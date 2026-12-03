@@ -10,14 +10,16 @@ cp "$module" "$cfg/plugins/aftermarket/bin/64bit/aftermarket.so"
 printf '[General]\nFirstRun=true\n' >"$cfg/user.ini"
 printf '{"enabled":true,"motion":false,"rules":[]}\n' >"$cfg/plugin_config/aftermarket/rules.json"
 g++ -std=c++17 -fPIC -shared "$repo/tests/native/filter-graph-probe.cpp" -o "$cfg/plugins/filter-graph-probe/bin/64bit/filter-graph-probe.so" $(pkg-config --cflags --libs Qt6Widgets) -I/usr/include/obs -lobs -lobs-frontend-api
-if [[ "${2:-}" == "--sidechain" ]]; then
+if [[ "${2:-}" == "--sidechain" || "${2:-}" == "--builder-sidechain" ]]; then
+  phase=1; prefix=side; count=10
+  if [[ "$2" == "--builder-sidechain" ]]; then phase=builder; prefix=builder_side; count=11; fi
   dsp="$(realpath "${3:?HyperDSP installed plugin directory required}")"
   mkdir -p "$cfg/plugins/hyperdsp/bin/64bit"
   cp "$dsp/bin/64bit/hyperdsp.so" "$cfg/plugins/hyperdsp/bin/64bit/"
   cp -a "$dsp/data" "$cfg/plugins/hyperdsp/data"
-  timeout 60s nice -n 10 xvfb-run -a -s '-screen 0 1600x1000x24' env HOME="$root/home" XDG_CONFIG_HOME="$root/home/.config" XDG_CACHE_HOME="$root/home/.cache" XDG_DATA_HOME="$root/home/.local/share" LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=2 PRESET_ROOT="$root" PRESET_SIDECHAIN=1 obs --multi --disable-shutdown-check --no-updater >"$root/obs.log" 2>&1
+  timeout 60s nice -n 10 xvfb-run -a -s '-screen 0 1600x1000x24' env HOME="$root/home" XDG_CONFIG_HOME="$root/home/.config" XDG_CACHE_HOME="$root/home/.cache" XDG_DATA_HOME="$root/home/.local/share" LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=2 PRESET_ROOT="$root" PRESET_SIDECHAIN="$phase" obs --multi --disable-shutdown-check --no-updater >"$root/obs.log" 2>&1
   grep -E "GRAPHCHECK|SIDE_RMS" "$root/obs.log"
-  [[ $(grep -c 'GRAPHCHECK side_.*=1$' "$root/obs.log") == 10 ]]
+  [[ $(grep -c "GRAPHCHECK ${prefix}_.*=1$" "$root/obs.log") == "$count" ]]
   ! grep -q 'GRAPHCHECK .*=[0]$' "$root/obs.log"
   exit 0
 fi

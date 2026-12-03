@@ -145,6 +145,10 @@ void replay(const char *data){
   return;
  }
  auto *filter=findFilter(list,id);if(!filter)return;
+ if(kind=="graph-routing"){
+  if(applyInspectorGraphRouting(filter,o.value("settingsExpected").toString().toUtf8(),o.value("settingsDesired").toString().toUtf8()))obs_frontend_save();
+  return;
+ }
  if(kind=="settings"){
   OBSDataAutoRelease live=obs_source_get_settings(filter);
   if(!live||QByteArray(obs_data_get_json(live))!=o.value("settingsExpected").toString().toUtf8())return;
@@ -268,6 +272,36 @@ bool removeInspectorFilter(const QString &source,const QString &id){
  const auto before=chain(list);obs_source_filter_remove(parent,filter);
  const auto after=chain(filters(parent));if(after.size()!=before.size()-1)return false;
  membershipHistory("Aftermarket: Remove filter",source,id,bytes,after,before,false);return true;
+}
+bool applyInspectorGraphRouting(obs_source_t *filter,const QByteArray &expected,const QByteArray &desired){
+ if(!filter||obs_source_removed(filter)||!obs_source_enabled(filter)||utf(obs_source_get_unversioned_id(filter))!="hyperdsp_graph_filter"||
+    expected.isEmpty()||desired.isEmpty()||expected==desired||expected.size()>snapshotLimit||desired.size()>snapshotLimit)return false;
+ OBSDataAutoRelease live=obs_source_get_settings(filter);
+ if(!live||QByteArray(obs_data_get_string(live,"graph_json"))!=expected)return false;
+ // The owning plugin's no-op patch is a guarded check that the editable
+ // graph is also the accepted graph, with no pending crossfade.
+ auto*proc=obs_source_get_proc_handler(filter);if(!proc)return false;
+ calldata_t check;calldata_init(&check);
+ calldata_set_string(&check,"expected_graph",expected.constData());calldata_set_string(&check,"graph",expected.constData());
+ bool ok=proc_handler_call(proc,"hyperdsp_graph_patch_v1",&check)&&calldata_bool(&check,"ok");calldata_free(&check);
+ if(!ok)return false;
+ auto apply=[&](bool validate){
+  calldata_t call;calldata_init(&call);
+  calldata_set_string(&call,"graph",desired.constData());calldata_set_bool(&call,"validate_only",validate);
+  bool accepted=proc_handler_call(proc,"hyperdsp_graph_apply_v1",&call)&&calldata_bool(&call,"ok");
+  calldata_free(&call);return accepted;
+ };
+ if(!apply(true)||QByteArray(obs_data_get_string(live,"graph_json"))!=expected||!apply(false))return false;
+ return QByteArray(obs_data_get_string(live,"graph_json"))==desired;
+}
+bool recordInspectorGraphRouting(const QString &source,const QString &id,const QByteArray &before,const QByteArray &after){
+ OBSSourceAutoRelease parent=obs_get_source_by_uuid(source.toUtf8().constData());
+ const auto list=filters(parent);auto*f=findFilter(list,id);
+ if(!f||before.isEmpty()||after.isEmpty()||before==after||before.size()>snapshotLimit||after.size()>snapshotLimit)return false;
+ const auto state=chain(list);auto u=payload("graph-routing",source,id,state,state),r=u;
+ u["settingsExpected"]=QString::fromUtf8(after);u["settingsDesired"]=QString::fromUtf8(before);
+ r["settingsExpected"]=QString::fromUtf8(before);r["settingsDesired"]=QString::fromUtf8(after);
+ history("Aftermarket: Edit graph modulation route",u,r);return true;
 }
 bool recordInspectorFilterSettings(const QString &source,const QString &id,const QByteArray &before,const QByteArray &after){
  OBSSourceAutoRelease parent=obs_get_source_by_uuid(source.toUtf8().constData());
