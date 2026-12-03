@@ -4,7 +4,7 @@
 
 Detailed workflows, configuration, compatibility, and implementation notes for the native OBS interface extensions.
 
-[Setup](#setup-and-configuration) · [Workspace](#workspace-and-dock-controls) · [Sources](#sources-and-navigation) · [Mixer and AudioBus](#mixer-and-audiobus) · [Menus and rules](#menus-and-rules) · [Appearance](#appearance-and-motion) · [Recovery and verification](#safety-and-implementation)
+[Setup](#setup-and-configuration) · [Workspace](#workspace-and-dock-controls) · [Sources](#sources-and-navigation) · [Filter graph](#native-filter-graph) · [Mixer and AudioBus](#mixer-and-audiobus) · [Menus and rules](#menus-and-rules) · [Appearance](#appearance-and-motion) · [Recovery and verification](#safety-and-implementation)
 
 ## Setup and configuration
 
@@ -48,7 +48,7 @@ exercised with OBS 32.2.0 on Linux. The Source Dock fork requires its own
 build and replaces the stock Source Dock module, not a second copy; back
 up the stock binary outside the OBS plugin directory. Its versioned API
 and preview properties are optional capabilities, detected at runtime.
-Aftermarket's installer does not download companion plugins.
+Aftermarket's installer does not download companion plugins. The native filter graph works without companion plugins; optional HyperShaderFX and HyperDSP sockets appear only for supported filter instances and their declared inputs.
 
 ### Optional Colorway plugin icons
 
@@ -230,7 +230,7 @@ Automatic defaults are intentionally excluded. No settings are applied merely by
 
 #### Whole filter chains
 
-Open the native Filters dialog and toggle **Whole filter chain** in the
+Open the native Filters dialog in **List** mode and toggle **Whole filter chain** in the
 preset overflow menu. The same dropdown, Load, Save and management
 actions now operate on the entire chain rather than the selected filter.
 This mode is available even on sources with no filters. Toggle it off
@@ -754,47 +754,69 @@ visibility and identity are unchanged. A pinned shared source without an
 item context cannot load a transform. Group children and group transforms
 are excluded until their parent-layout side effects are qualified.
 
-**Filter graph:** Click Graph next to Search filters in Source Inspector.
-The native Qt canvas replaces the list and hides transform/usage controls
-to make room for the graph. It displays source input, native filter instances,
-and output in enumeration/processing order (audio and video still execute in
-their respective OBS callbacks). Use Horizontal/Vertical to switch layout,
-zoom buttons or Ctrl+wheel, and drag empty canvas space or middle-drag
-anywhere to pan. All fits the whole chain; Focus zooms to the selected
-filter. Below half-size zoom, the canvas is a read-only overview:
-double-click a node to return to its editable settings. Switching sources
-returns the viewport to the start of the graph. Nodes expose
-the filter's current visible boolean, integer, floating point, simple text,
-fixed-choice, color/alpha, file/directory paths, fonts, and multiline text settings, including supported nested groups; numeric/text
-changes commit on editing completion and checkbox/list changes commit directly.
-Property metadata drives ranges, steps, disabled choices and visibility.
-Nodes initially display up to twelve controls; Show all expands up to 128.
-Long chains initially collapse their nodes; click the node chevron to expand.
-The reload button refreshes metadata after asynchronous plugin changes.
-Multiline text opens a native Qt plain-text editor from the node face, with
-accept/cancel and the same guarded undo history as scalar edits. Password
-fields remain in the native Filters dialog.
-File and directory pickers respect the declared path mode and filter; font
-selection writes OBS’s face/style/size/flags object. Complex types (custom
-buttons, editable lists, and other
-specialized widgets) remain in the authoritative native Filters dialog.
-Selecting a node uses the same add/remove/reorder controls as the list,
-including OBS category boundaries; bypass uses the actual filter enabled state.
-Drag the small grip on a node to an insertion position; the highlighted line
-shows the intended position. Dropping commits one native reorder with undo;
-a changed chain or crossing an asynchronous/synchronous category is refused.
-### Graph in the native Filters window
+### Native filter graph
 
-Right-click a source in OBS and choose Filters, then select **Graph** in
-the upper-right of the dialog. The original list, preview, native property
-editor, presets and Restore Defaults remain available in **List** mode.
-The graph uses the same node canvas as the Source Inspector but starts
-with horizontal flow. Use Add filter… and Remove selected… to change
-membership, or **Native Filters…** on a node to return to its full native
-editor. Graph edits use the established guarded undo path. The dialog is
-bound to the source OBS opened, not the current scene selection. An
-unexpected native widget layout or ambiguous source identity leaves the
-original window untouched.
+#### Open the graph
+
+1. Right-click the source in OBS's Sources dock and choose **Filters**.
+2. Click **Graph** in the upper-right of the native Filters dialog.
+3. Click **List** to return to the original filter lists, preview, property
+   editor, preset footer and Restore Defaults. The selected node is
+   selected in the native list when returning.
+
+![Native Filters dialog with the alternate Graph view](screenshots/2026-12-03/native-filter-graph.png)
+
+This is a native Qt canvas in the original OBS dialog. It is bound to
+the exact source opened by OBS, not the current scene selection. Unknown
+native layouts or ambiguous source identity leave the original dialog
+untouched. The Graph button is independent of the optional dock.
+
+Alternatively, open **Docks → Source Inspector** and click Graph next to
+Search filters. This uses the same canvas and saves positions in the same
+local layout store. The dock hides its transform/usage controls during
+graph mode; apply or discard a pending transform draft before switching.
+
+#### Navigation and inline editing
+
+| Control | Behavior |
+| --- | --- |
+| Horizontal / Vertical | Switch flow direction. Native Filters starts horizontally; Source Inspector starts vertically. |
+| − / +, Ctrl+wheel | Zoom the canvas. |
+| Fit / Fit width | Fit node width at an editable scale. |
+| All | Fit the entire chain; below half-size zoom, the canvas is a read-only overview. Double-click a node to focus it. |
+| Focus | Focus the selected filter. |
+| Middle-drag | Pan anywhere, including over embedded controls. |
+| Free / Tidy / Reset | Position cards independently, repair overlaps, or reset saved positions. |
+| Reload | Refresh settings and property metadata. |
+| Add filter… / Remove selected… | Create a compatible filter or confirm undoable removal in the native window. |
+| Native Filters… | Return to List and open the selected node's complete native editor. |
+
+The canvas displays source input, filter instances and output in native
+processing order. Audio and video still execute in their respective OBS
+callbacks. Switching sources returns the viewport to the start.
+
+Nodes expose current visible boolean, integer, floating-point, simple
+text, fixed-choice, color/alpha, file/directory paths, fonts and multiline
+text settings, including supported nested groups. Numeric and text
+changes commit on editing completion; checkbox and list changes commit
+directly. Metadata controls ranges, steps, disabled choices and visibility.
+Nodes initially show up to twelve controls; Show all expands up to 128.
+Long chains initially collapse nodes; click the chevron to expand.
+
+Multiline text opens a native Qt plain-text editor with accept/cancel.
+Path pickers respect declared path modes and filters; font selection
+writes OBS's face/style/size/flags object. Passwords, deferred updates,
+custom buttons, editable lists and other unsupported widgets remain in
+the native List editor. Changes use guarded native undo rather than
+writing through a separate settings store.
+
+Select a node and use its checkbox for the actual filter enabled state.
+In automatic layout, drag the small grip to an insertion position; the
+highlighted line previews the drop. In Free mode, the grip moves the card
+without changing processing order. The graph supports native category-safe
+reorder, not arbitrary independent execution.
+
+#### Native and auxiliary connections
 
 Ports are generated from the live source and filter audio/video flags.
 Audio-only and video-only filters have one matching input/output pair;
@@ -822,7 +844,9 @@ settings and candidate eligibility are revalidated at drop time. Hidden,
 removed, filtered, scene/group and arbitrary plugin sources are not
 activated or rewired. Existing unsupported bindings are left intact and
 shown as unavailable to this adapter. Shader switches and source changes
-refresh the ports. **HyperDSP sidechains:** Dynamics, Color, Time, Space, Spectral and
+refresh the ports.
+
+**HyperDSP sidechains:** Dynamics, Color, Time, Space, Spectral and
 Formant expose an auxiliary audio-peak socket for each existing modulation
 route whose Source is set to Sidechain audio peak. The label names its
 destination parameter. Wire an eligible external audio input to that
@@ -862,10 +886,9 @@ hiding the canvas also cancels it. The color swatch opens a native Qt picker, in
 alpha only for properties that support it; cancel makes no edit.
 Settings edits record undo/redo with exact pre/post user-settings snapshots and
 refuse stale edits/history rather than overwriting external changes.
-List returns to the existing inspector. A pending transform draft must be
-applied or discarded before entering graph mode. The graph does not create
-parallel processing or custom texture routing; ports and connections edit
-the existing native chain.
+List restores the original editor in either host. Native chain ports edit
+OBS processing order; auxiliary ports bind existing owning-plugin inputs.
+Neither creates arbitrary parallel processing or intermediate textures.
 
 **Free layout:** Enable Free in the graph toolbar to position filter nodes
 independently of processing order. Drag the grip to a new canvas location;
@@ -877,7 +900,8 @@ it prioritizes saved positions, then automatic nodes in native order, moving
 intersecting cards perpendicular to the flow. It saves the repaired layout
 without changing filter settings or processing order. Port wiring still reorders the native chain. The source and
 output endpoints remain automatic anchors. Positions are saved atomically
-in an owner-only local graph-layout configuration, scoped to the source UUID
+in the owner-only local `plugin_config/aftermarket/filter-graph-layouts.json`
+configuration, shared by both graph hosts and scoped to the source UUID
 and horizontal/vertical direction, not in filter settings or scene data.
 Toggle Free off to view the automatic chain without discarding positions;
 turn it back on to restore them. Reset layout clears saved positions for
@@ -905,13 +929,29 @@ or incompatible targets. OBS may consume a skipped history entry even when
 no mutation occurs. Out-of-band edits are not silently overwritten. The
 native history is not a persistent preset library.
 
-Embedded native property editing and property search remain separate
-follow-on work. OBS does not export its property-editor implementation in
-the plugin SDK. The upstream Source Inspector Dock builds a separately
-pinned OBS property-editor source dependency; Aftermarket has not adopted
-that dependency or declared a repository-wide license. No upstream code
-was copied. Emergency restore removes the field, popup and inspector
-dock without changing source settings or undoing completed edits.
+The graph uses Aftermarket's property metadata adapter and native Qt
+controls; it does not embed a copied OBS private property editor.
+Unsupported properties use the original OBS dialog. Property search,
+Sight map/control sockets and Timeline control ports remain follow-on
+work. Aftermarket is GPL-3.0-or-later. Emergency restore removes custom UI,
+including the alternate graph panel, without undoing completed edits.
+Native graph emergency recovery and simultaneous layout edits in multiple
+windows still need dedicated runtime qualification.
+
+#### Graph verification
+
+The native-window checkpoint `ec6b4d5` passed 15/15 native window
+interaction checks, 81/81 existing graph checks, 41/41 native preset
+checks and 55/55 CTests on Linux OBS 32.2.0. The earlier graph adapters
+passed 12/12 texture, 10/10 standalone sidechain and 11/11 Builder checks.
+Actual shader pixels and DSP output were measured; the Builder disconnect
+and undo restore its graph definition through the owning plugin.
+One early switch crash was diagnosed and corrected. A separate staged
+libobs worker crash before the switch remained unexplained; the staged
+retry passed. Windows/macOS native interaction, current live-session
+acceptance, dedicated remove-dialog and recovery checks are outstanding.
+See [CI and package verification](ci.md#native-filter-graph-qualification--2026-12-03)
+and the development history for scope.
 
 ### Contextual notes
 
@@ -1653,7 +1693,7 @@ Inspector slice verification (same isolated OBS configuration):
 Real OBS testing is limited to Linux/X11 with OBS 32.2.0 and Qt 6.4.2, using native themes and Colorway.
 Additional themes, DPI scaling, RTL, other platforms and unsupported native widgets need validation. See the [verification history](../ACTIVE_WORK.md) for individual runtime receipts and known limitations.
 
-Current local verification at `f111fbe` (November 25, 2026): **44/44 CTests passed**. Isolated OBS runs
+Historical local verification at `f111fbe` (November 25, 2026): **44/44 CTests passed**. Isolated OBS runs
 covered responsive source/filter settings, dynamic property reloads, native
 mixer reorder and optional device sends, checkpoint capture, Source Dock
 pinning and lightweight previews, and the unified Workspace with emergency
@@ -1665,9 +1705,7 @@ contextual-note checks (native rows plus inspector/search). The two-sided mixer 
 loaded together in a disposable profile; OBS exited normally. No claim is
 made that every combination of plugins, source types, hardware or graphics
 drivers has been exercised. Optional preview caching is SDR-only and total
-GPU savings have not been benchmarked. Hosted Linux CI has not yet passed
-the latest completed run: two UI assertions failed at `58df432`. See
-[CI and package verification](ci.md) for the exact verification boundary.
+GPU savings have not been benchmarked. The earlier hosted failure at `58df432` is historical. All eight platform/SDK jobs passed at `6a91b82` on December 3. See [CI and package verification](ci.md) for the exact verification boundary.
 
 ### Disable/remove
 

@@ -2,7 +2,7 @@
 
 ## Current qualification contract
 
-The full shared matrix uses pinned workflow and engine `5fa9df3` with
+The full shared matrix uses pinned workflow and engine `4f0d20e09f9514ba90c866cc5d47062bf6e51390` with
 caller preflight, four engine builds, and verified Linux SDK-only caching.
 Both Linux legs retain the specialized verifier and 49-test minimum.
 The package allowlist requires the module, its adjacent restart helper,
@@ -13,6 +13,55 @@ Native Windows/macOS fixtures reject missing helpers, unexpected files,
 and missing licenses. Hosted runtime execution of the helper is not
 established by these fixtures. The following sections record the earlier
 pilot history.
+
+## Native filter graph qualification — 2026-12-03
+
+The [December 3 hosted run](https://github.com/myrqyry/aftermarket/actions/runs/47220549949)
+at `6a91b82` completed successfully: all four shared engine jobs and
+all eight OBS 32.2.0/33.0.3 platform/SDK jobs passed. This is not hosted
+qualification of the later native-dialog adapter.
+
+Local Linux/X11 OBS 32.2.0 / Qt 6.4.2 checkpoint `ec6b4d5`:
+
+| Gate | Result |
+| --- | --- |
+| CTest | 55/55 |
+| Actual native Filters List/Graph switching and editing | 15/15 |
+| Existing Source Inspector graph | 81/81 |
+| Native property presets | 41/41 |
+
+Earlier graph adapters passed isolated native HyperShaderFX texture
+(12/12), standalone HyperDSP sidechain (10/10) and Effect Builder
+(11/11) checks. These exercised actual rendered pixels and audio PCM;
+they are not hardware-GPU or all-platform acceptance. The latest
+native-window module was staged and installed with exact byte comparison
+and dependency checks. A first staged run crashed in a libobs worker
+before the switch; the root cause is unresolved, and the retry passed.
+An earlier property widget lifetime crash was diagnosed and fixed.
+Live-session and dedicated emergency-restore checks remain separate.
+
+To reproduce on Linux from a matching SDK build, with OBS/Xvfb available:
+
+```sh
+cmake --build build
+ctest --test-dir build --output-on-failure
+stage=$(mktemp -d)
+cmake --install build --prefix "$stage"
+module="$stage/bin/64bit/aftermarket.so"
+tests/native/run-filter-graph.sh "$module" --native-window
+tests/native/run-filter-graph.sh "$module"
+tests/native/run-property-presets.sh "$module"
+# Optional companion integrations (use actual installed plugin directories):
+tests/native/run-filter-graph.sh "$module" --aux "$HOME/.config/obs-studio/plugins/hypershader"
+tests/native/run-filter-graph.sh "$module" --sidechain "$HOME/.config/obs-studio/plugins/hyperdsp"
+tests/native/run-filter-graph.sh "$module" --builder-sidechain "$HOME/.config/obs-studio/plugins/hyperdsp"
+tests/native/run-filter-graph.sh "$module" --restart
+```
+
+The probes use disposable profiles and do not edit the user's active scene
+collection. Run native GUI checks separately from hosted compile/package
+checks. The workflow minimum remains 49 CTests; every registered test
+must pass.
 
 ## Original pilot
 
@@ -67,7 +116,7 @@ shared-library checks, SHA-256 verification and extraction comparison.
 The original 32-test SDK/package qualification above is historical, not a
 claim that the latest package was requalified against that SDK.
 
-## Current qualification — 2026-11-25
+## Historical qualification — 2026-11-25
 
 The local build at `f111fbe` passed all **44/44 CTests** using the installed
 OBS 32.2.0 SDK and Qt 6.4.2. The CI minimum now follows the expanded

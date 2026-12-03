@@ -18,11 +18,11 @@ layout, and presentation.
 
 [Browse the November 30 screenshot gallery](docs/screenshots/2026-11-30/README.md).
 
-[Getting started](#getting-started) · [Audio and routing](#audio-and-routing) · [Workspace](#workspace) · [Sources and navigation](#sources-and-navigation) · [Menus](#menus) · [Appearance and motion](#appearance-and-motion) · [Install](#install-locally-linux) · [User guide](docs/user-guide.md)
+[Getting started](#getting-started) · [Audio and routing](#audio-and-routing) · [Workspace](#workspace) · [Sources and navigation](#sources-and-navigation) · [Filter graph](#native-filter-graph) · [Menus](#menus) · [Appearance and motion](#appearance-and-motion) · [Install](#install-locally-linux) · [User guide](docs/user-guide.md)
 
 > **Development preview.** Linux/X11, OBS 32.2.0 and Qt 6.4.2 are the
 > locally exercised runtime target. No public binary release is established.
-> [CI build results](https://github.com/myrqyry/aftermarket/actions/runs/46554474109) · [Install locally](#install-locally-linux)
+> [CI build results](https://github.com/myrqyry/aftermarket/actions/runs/47220549949) · [Install locally](#install-locally-linux)
 
 ## Getting started
 
@@ -242,26 +242,6 @@ to see its declared OBS setting IDs, types and scalar values without editing it.
 Open **Docks → Source Inspector** to follow source selection, edit the scene-item
 transform with Apply/Discard, save/load named transform presets, add/search/toggle/reorder/remove
 filters and check scene references, or open native Properties and Filters.
-Use **Graph** in Source Inspector for a native node view of the same filter
-chain, with inline scalar and color settings, bypass, zoom/pan and horizontal/vertical
-layout. Drag a node grip or connect input/output ports to reorder within
-its native category, or select a node to use the existing native actions.
-Free mode saves independent per-source node positions with overlap-safe
-drops; automatic layout can be restored without modifying the filter chain.
-The native OBS Filters window also offers a **Graph** / **List** switch
-in its upper-right corner, with the same inline controls, routing and
-layout tools. Graph mode starts horizontally; **Native Filters…** on a
-node switches back to that filter's full OBS editor.
-Fit the entire canvas, focus a selected node, or middle-drag to navigate.
-Tidy resolves overlaps while retaining non-conflicting positions, and
-multiline text properties open a native plain-text editor. File/directory
-paths and fonts have native pickers. Audio/video ports follow live OBS
-capabilities and incompatible targets dim during wire dragging. HyperShaderFX
-texture sockets follow the loaded shader and can bind eligible external
-video sources with native undo, without changing filter order. HyperDSP
-shared modulation routes and existing Effect Builder graph routes expose
-sidechain audio-peak sockets with guarded binding and undo. Graph route
-edits use HyperDSP’s validated apply procedure. The full OBS Filters dialog remains available for complex properties.
 Transform loads and filter edits participate in OBS Edit → Undo/Redo.
 Attached filter results expose supported native actions and read-only property inspection.
 With the optional atkAudio plugin installed, Command Center also opens supported
@@ -275,6 +255,48 @@ Aftermarket does not host or replace the external audio engine.
 ![Read-only native filter property schema](docs/screenshots/2026-11-30/property-schema.png)
 
 [Command center guide](docs/user-guide.md#command-center-and-source-inspector).
+
+### Native filter graph
+
+Right-click any supported source in OBS, choose **Filters**, then click
+**Graph** in the upper-right corner. This is an alternate view inside
+the native dialog, not a new dock or a replacement for OBS's filter engine.
+**List** restores the original editor, preview, presets and Defaults.
+The optional Source Inspector also offers the same graph canvas.
+
+![Native OBS Filters dialog in Graph mode, with editable Color Correction nodes](docs/screenshots/2026-12-03/native-filter-graph.png)
+
+*Actual isolated OBS 32.2.0 session, using two built-in Color Correction
+filters. One is bypassed; the canvas is horizontally scrolled.*
+
+- Edit visible scalar, fixed-choice, color/alpha, multiline text, file,
+  directory and font properties directly on the node. Unsupported or
+  complex properties remain in the full native editor; click
+  **Native Filters…** on a node to open its selected filter in List mode.
+- Add a compatible registered filter, remove a selected filter with
+  confirmation, or toggle bypass. Drag node grips or connect matching
+  ports to reorder the native chain. Audio/video sockets follow the
+  actual capabilities of each filter; incompatible targets dim during
+  wire dragging.
+- Horizontal flow is the default in the Filters dialog; switch to
+  Vertical, zoom, middle-drag to pan, fit the whole canvas, or focus
+  a selected node. Free mode saves positions independently of native
+  order; Tidy resolves overlaps and Reset restores automatic placement.
+  Saved positions are shared with Source Inspector by source UUID and
+  orientation.
+- HyperShaderFX texture inputs follow the loaded shader. Compatible
+  external video sources bind through the native texture picker.
+  HyperDSP standalone modulation routes and existing Effect Builder
+  sidechain routes expose audio-peak inputs. Builder edits use its
+  validated apply procedure; disconnect removes a Builder route, while
+  standalone disconnect clears its source binding only.
+- Guarded OBS undo/redo records settings, order and membership changes;
+  stale or incompatible edits are refused. Native chain wiring is not
+  an arbitrary parallel-processing graph. Sight and Timeline control
+  sockets are not yet implemented.
+
+[Filter graph walkthrough and limitations](docs/user-guide.md#native-filter-graph).
+
 
 ### Contextual notes
 
@@ -370,7 +392,7 @@ dialog using a synthetic Camera Controls group, not a physical camera.
 
 **Property presets:** choose a saved preset, Load, Save a new preset, or use
 the overflow menu to update, rename, delete, or undo the last load. Presets
-are scoped to the exact source/filter type. In Filters, toggle **Whole filter chain** in the overflow menu to save or replace an ordered chain, including settings and enabled state. Import/export supports both preset scopes. Native Defaults and source
+are scoped to the exact source/filter type. In Filters, switch to **List** and toggle **Whole filter chain** in the overflow menu to save or replace an ordered chain, including settings and enabled state. Import/export supports both preset scopes. Native Defaults and source
 OK/Cancel remain intact. See [property presets](docs/user-guide.md#named-source-and-filter-presets).
 
 ![Native filter preset footer with saved Studio accent preset](docs/screenshots/2026-11-30/filter-presets.png)
@@ -468,9 +490,19 @@ DPI configurations, and OBS versions need additional verification.
 
 ## Build and verification
 
-At source checkpoint `169323d`, all eight OBS 32.2.0/33.0.3 platform/SDK jobs passed in [the November 30 workflow](https://github.com/myrqyry/aftermarket/actions/runs/46554474109), including Linux OBS 33 after the shared Qt SVG runtime-loader fix. This qualifies that published revision, not subsequent local commits.
-The latest recorded local suite passed 50/50 CTests, with 26/26 native
-mixer group, adjustment and command checks.
+At source checkpoint `6a91b82`, all eight OBS 32.2.0/33.0.3
+platform/SDK jobs passed in [the December 3 workflow](https://github.com/myrqyry/aftermarket/actions/runs/47220549949).
+This qualifies that revision, not subsequent commits.
+
+The native Filters graph checkpoint `ec6b4d5` passed **55/55 CTests**,
+**15/15** native Filters window interaction checks, **81/81** existing
+graph checks and **41/41** native preset checks on Linux OBS 32.2.0.
+The previous graph adapters also passed 12/12 HyperShaderFX texture,
+10/10 HyperDSP standalone and 11/11 Effect Builder checks, including
+rendered pixels and measured PCM changes. An initial native-window
+switch crash was fixed; a separate staged libobs worker crash before
+the switch was not diagnosed, and the retry passed. These are scoped
+local tests, not cross-platform runtime qualification.
 
 Recent isolated Linux OBS 32 probes verified titlebar tabs (25 checks each in dark and light themes),
 the consolidated mixer footer (9 checks), and adaptive filter columns

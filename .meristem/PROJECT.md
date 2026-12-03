@@ -12,6 +12,10 @@ obs-ui-augment to preserve existing workspace references. No OBS fork or video e
 Current capabilities include native mixer/AudioBus faces, responsive
 property forms, source/filter presets, native command/search surfaces,
 theme-aware plugin icons and private contextual notes on scene/source rows.
+Native OBS Filters and Source Inspector share a typed filter graph with inline
+settings, guarded undo, persistent layouts, HyperShaderFX texture bindings
+and HyperDSP standalone/Effect Builder sidechain bindings. Sight and
+Timeline sockets remain follow-up work.
 The local runtime target is OBS 32.2.0 / Qt 6.4.2 / Linux X11.
 See README.md and docs/user-guide.md for current behavior, docs/ci.md
 for qualification boundaries, and ACTIVE_WORK.md for historical receipts.
