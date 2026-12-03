@@ -1,4 +1,7 @@
 #include <obs-module.h>
+#include <obs.hpp>
+#include <QMetaType>
+Q_DECLARE_METATYPE(OBSSource);
 #include <graphics/graphics.h>
 #include <graphics/vec4.h>
 #include <vector>
@@ -7,6 +10,8 @@
 #include <QApplication>
 #include <QMainWindow>
 #include <QDockWidget>
+#include <QDialog>
+#include <QListWidget>
 #include <QGraphicsView>
 #include <QGraphicsScene>
 #include <QGraphicsProxyWidget>
@@ -346,7 +351,89 @@ static void builderSidechainProbe(){
  check("builder_side_stale_route",stale&&raw()=="invalid draft"&&!port(input)&&!port(output));
  finish();
 }
+static void nativeWindowProbe(){
+ auto*m=static_cast<QMainWindow*>(obs_frontend_get_main_window());
+ auto*scene=obs_frontend_get_current_scene();auto*sc=scene?obs_scene_from_source(scene):nullptr;
+ auto*source=obs_source_create("color_source_v3","Native graph fixture",nullptr,nullptr);
+ auto*other=obs_source_create("color_source_v3","Other graph fixture",nullptr,nullptr);
+ auto*first=obs_source_create_private("color_filter_v2","Native warm",nullptr);
+ auto*last=obs_source_create_private("color_filter_v2","Native cool",nullptr);
+ auto finish=[&]{for(auto*w:QApplication::topLevelWidgets())if(w->inherits("OBSBasicFilters"))w->close();if(first)obs_source_release(first);if(last)obs_source_release(last);if(source)obs_source_release(source);if(other)obs_source_release(other);if(scene)obs_source_release(scene);if(m)m->close();};
+ if(!sc||!source||!other||!first||!last){check("window_setup",false);finish();return;}
+ auto*item=obs_scene_add(sc,other);obs_sceneitem_select(item,true);obs_scene_add(sc,source);
+ obs_source_filter_add(source,first);obs_source_filter_add(source,last);
+ obs_frontend_open_source_filters(source);wait(850);
+ QDialog*dlg=nullptr;for(auto*w:QApplication::topLevelWidgets())if(w->inherits("OBSBasicFilters")&&w->isVisible())dlg=qobject_cast<QDialog*>(w);
+ if(!dlg){check("window_setup",false);finish();return;}
+ dlg->resize(1100,740);
+ auto*t=dlg->findChild<QPushButton*>("aftermarket-native-filter-graph-toggle");
+ auto*list=dlg->findChild<QListWidget*>("effectFilters");
+ auto*split=dlg->findChild<QWidget*>("rightLayout");
+ check("window_toggle",t&&t->isVisible()&&list&&list->isVisible()&&split&&split->isVisible());
+ if(!t){finish();return;}
+ t->click();wait(450);
+ auto*v=dlg->findChild<QGraphicsView*>("aftermarket-filter-graph");
+ check("window_graph",v&&v->isVisible()&&!list->isVisible()&&!split->isVisible()&&v->width()>500);
+ auto uid=[](obs_source_t*f){return QString::fromUtf8(obs_source_get_uuid(f));};
+ auto control=[&](obs_source_t*f,const QString&key)->QWidget*{
+  if(v)for(auto*i:v->scene()->items())if(auto*p=qgraphicsitem_cast<QGraphicsProxyWidget*>(i)){
+   if(auto*w=p->widget()->findChild<QWidget*>("aftermarket-graph-"+uid(f)+"-"+key))return w;
+  }return nullptr;
+ };
+ check("window_owner",control(first,"select")&&control(last,"select"));
+ auto*spin=qobject_cast<QDoubleSpinBox*>(control(first,"property-gamma"));
+ if(spin){spin->setValue(.35);QMetaObject::invokeMethod(spin,"editingFinished");}wait(350);
+ check("window_edit",spin&&std::abs(gamma(first)-.35)<.01);
+ auto*on=qobject_cast<QCheckBox*>(control(last,"enabled"));if(on)on->click();wait(350);
+ check("window_bypass",on&&!obs_source_enabled(last));
+ auto*select=qobject_cast<QPushButton*>(control(first,"select"));if(select)select->click();wait(200);
+ QPushButton*native=nullptr;if(v)for(auto*i:v->scene()->items())if(auto*p=qgraphicsitem_cast<QGraphicsProxyWidget*>(i)){
+  if(p->widget()->findChild<QWidget*>("aftermarket-graph-"+uid(first)+"-select"))for(auto*b:p->widget()->findChildren<QPushButton*>())if(b->text()=="Native Filters…")native=b;
+ }
+ if(native)native->click();wait(450);
+ check("window_native_return",native&&!t->isChecked()&&list->isVisible()&&split->isVisible()&&list->currentItem()&&list->currentItem()->data(Qt::UserRole).value<OBSSource>()==first);
+ t->click();wait(300);check("window_reopen",v&&v->isVisible()&&control(first,"property-gamma")&&std::abs(qobject_cast<QDoubleSpinBox*>(control(first,"property-gamma"))->value()-.35)<.01);
+ // Test the actual wire gesture, not a direct reorder helper.
+ auto*dir=dlg->findChild<QPushButton*>("aftermarket-native-filter-graph-direction");
+ if(dir&&!dir->isChecked())dir->click();wait(250);
+ auto port=[&](const QString&tag){if(v)for(auto*i:v->scene()->items())if(i->data(0).toString()==tag)return i;return static_cast<QGraphicsItem*>(nullptr);};
+ auto*g=port("am-out:"+uid(last)),*h=port("am-in:"+uid(first));
+ int originalFirst=obs_source_filter_get_index(source,first),originalLast=obs_source_filter_get_index(source,last);
+ bool wired=false;
+ if(g&&h){
+  v->centerOn((g->sceneBoundingRect().center()+h->sceneBoundingRect().center())/2);
+  auto a=v->mapFromScene(g->sceneBoundingRect().center()),b=v->mapFromScene(h->sceneBoundingRect().center());
+  auto send=[&](QEvent::Type type,QPoint pos,Qt::MouseButton button,Qt::MouseButtons buttons){QMouseEvent e(type,QPointF(pos),QPointF(v->viewport()->mapToGlobal(pos)),button,buttons,Qt::NoModifier);QApplication::sendEvent(v->viewport(),&e);};
+  wired=v->viewport()->rect().contains(a)&&v->viewport()->rect().contains(b);
+  blog(LOG_INFO,"WINDOW_WIRE before=%d,%d points=%d,%d -> %d,%d viewport=%d,%d scale=%f inview=%d",originalFirst,originalLast,a.x(),a.y(),b.x(),b.y(),v->viewport()->width(),v->viewport()->height(),v->transform().m11(),wired);
+  if(wired){send(QEvent::MouseButtonPress,a,Qt::LeftButton,Qt::LeftButton);blog(LOG_INFO,"WINDOW_WIRE opacity=%f",h->opacity());send(QEvent::MouseMove,b,Qt::NoButton,Qt::LeftButton);send(QEvent::MouseButtonRelease,b,Qt::LeftButton,Qt::NoButton);}
+ }
+ wait(450);blog(LOG_INFO,"WINDOW_WIRE after=%d,%d",obs_source_filter_get_index(source,first),obs_source_filter_get_index(source,last));check("window_wire",wired&&obs_source_filter_get_index(source,last)==originalFirst&&obs_source_filter_get_index(source,first)==originalLast);
+ check("window_wire_undo",wired&&history(m,true)&&obs_source_filter_get_index(source,first)==originalFirst&&obs_source_filter_get_index(source,last)==originalLast);wait(450);
+ auto*add=dlg->findChild<QPushButton*>("aftermarket-native-filter-graph-add");
+ if(add)add->click();wait(200);
+ QInputDialog*pick=nullptr;for(auto*w:QApplication::topLevelWidgets())if(auto*i=qobject_cast<QInputDialog*>(w);i&&i->isVisible())pick=i;
+ if(pick){auto*c=pick->findChild<QComboBox*>();if(c)for(int n=0;n<c->count();++n)if(c->itemText(n).contains("(color_filter_v2)")){c->setCurrentIndex(n);break;}pick->accept();}wait(550);
+ int count=0;obs_source_enum_filters(source,[](obs_source_t*,obs_source_t*,void*p){++*static_cast<int*>(p);},&count);
+ check("window_add",pick&&count==3);
+ check("window_add_undo",pick&&history(m,true));wait(450);
+ count=0;obs_source_enum_filters(source,[](obs_source_t*,obs_source_t*,void*p){++*static_cast<int*>(p);},&count);
+ check("window_add_undo_count",count==2);
+ if(v)dlg->grab().save(QString::fromUtf8(qgetenv("PRESET_ROOT"))+"/native-graph.png");
+ obs_source_filter_remove(source,last);wait(950);check("window_external_remove",!control(last,"select")&&control(first,"select"));
+ t->click();wait(400);check("window_list_restored",list->isVisible()&&split->isVisible()&&list->count()==1);
+ dlg->close();wait(350);obs_frontend_open_source_filters(other);wait(650);
+ QDialog*next=nullptr;for(auto*w:QApplication::topLevelWidgets())if(w->inherits("OBSBasicFilters")&&w->isVisible())next=qobject_cast<QDialog*>(w);
+ auto*nextToggle=next?next->findChild<QPushButton*>("aftermarket-native-filter-graph-toggle"):nullptr;
+ if(nextToggle)nextToggle->click();wait(300);
+ auto*nextView=next?next->findChild<QGraphicsView*>("aftermarket-filter-graph"):nullptr;
+ bool empty=nextView&&nextView->isVisible();if(nextView)for(auto*i:nextView->scene()->items())if(i->data(0).toString()=="am-drag:"+uid(first))empty=false;
+ check("window_empty_other",empty);
+ finish();
+}
 static void run(){
+ if(qgetenv("PRESET_NATIVE_WINDOW")=="1"){nativeWindowProbe();return;}
+
  if(qgetenv("PRESET_SIDECHAIN")=="builder"){builderSidechainProbe();return;}
  if(qgetenv("PRESET_SIDECHAIN")=="1"){sidechainProbe();return;}
 

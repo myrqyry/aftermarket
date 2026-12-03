@@ -321,7 +321,7 @@ void FilterGraphView::rebuild(){
     if(model.more||model.properties.isEmpty())l->addWidget(plain("Additional settings in native Filters…",w));
    }
    auto*native=new QPushButton("Native Filters…",w);native->setToolTip("Open the authoritative OBS filter editor");l->addWidget(native);
-   connect(native,&QPushButton::clicked,this,[this,owner]{if(owner_==owner&&openNative)openNative(owner);});
+   connect(native,&QPushButton::clicked,this,[this,owner,id]{if(owner_==owner&&openNative){if(select)select(owner,id);openNative(owner);}});
    add(w,true,true,r.enabled,id,r.media);
    const auto rect=bounds_.value(id);
    for(const auto&slot:available){

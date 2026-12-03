@@ -365,7 +365,7 @@ void PropertyPresetFooter::scan(){
             else if(view&&supports(target)){f->uuid=uuid;f->type=typeOf(target);}
             f->refresh(state->store);
         }
-        f->setVisible(!f->uuid.isEmpty()||(filter&&!ownerId.isEmpty()&&ownerId==f->ownerUuid));
+        f->setVisible(!dialog->property("aftermarketNativeGraphActive").toBool()&&(!f->uuid.isEmpty()||(filter&&!ownerId.isEmpty()&&ownerId==f->ownerUuid)));
     }
 }
 }

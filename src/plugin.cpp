@@ -11,6 +11,7 @@
 #include "property-sections.h"
 #include "property-columns.h"
 #include "property-preset-footer.h"
+#include "native-filter-graph.h"
 #include "tools-menu.h"
 #include "row-stripes.h"
 #include "menu-bar-compact.h"
@@ -101,6 +102,7 @@ static std::unique_ptr<augment::Panels> panels;
 static std::unique_ptr<augment::PropertySections> propertySections;
 static std::unique_ptr<augment::PropertyColumns> propertyColumns;
 static std::unique_ptr<augment::PropertyPresetFooter> propertyPresetFooter;
+static std::unique_ptr<augment::NativeFilterGraph> nativeFilterGraph;
 static std::unique_ptr<augment::RowStripes> rowStripes;
 static std::unique_ptr<augment::MenuBarCompact> compactBar;
 static std::unique_ptr<augment::ActionStrip> actionStrip;
@@ -674,6 +676,7 @@ static void stopCustomUi(){
     compactBar.reset(); // return original OBS QAction identities
     nativePluginIcons.reset(); // restore native source pixmaps and remove filter glyphs
     rowStripes.reset();
+    nativeFilterGraph.reset();
     propertyPresetFooter.reset();
     propertyColumns.reset();
     propertySections.reset();
@@ -709,6 +712,7 @@ static bool startCustomUi(){
     propertyColumns=std::make_unique<augment::PropertyColumns>();
     propertyColumns->setMode(controller->propertyColumns());
     propertyPresetFooter=std::make_unique<augment::PropertyPresetFooter>(QFileInfo(stripConfigPath).dir().filePath("property-presets.json"));
+    nativeFilterGraph=std::make_unique<augment::NativeFilterGraph>(QFileInfo(stripConfigPath).dir().filePath("filter-graph-layouts.json"));
     nativePluginIcons=std::make_unique<augment::NativePluginIcons>(
         [](const QString &name)->QString{
             const auto bytes=name.toUtf8();

@@ -248,6 +248,10 @@ layout. Drag a node grip or connect input/output ports to reorder within
 its native category, or select a node to use the existing native actions.
 Free mode saves independent per-source node positions with overlap-safe
 drops; automatic layout can be restored without modifying the filter chain.
+The native OBS Filters window also offers a **Graph** / **List** switch
+in its upper-right corner, with the same inline controls, routing and
+layout tools. Graph mode starts horizontally; **Native Filters…** on a
+node switches back to that filter's full OBS editor.
 Fit the entire canvas, focus a selected node, or middle-drag to navigate.
 Tidy resolves overlaps while retaining non-conflicting positions, and
 multiline text properties open a native plain-text editor. File/directory

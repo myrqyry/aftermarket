@@ -1,0 +1,213 @@
+#include "native-filter-graph.h"
+#include "filter-graph-view.h"
+#include "inspector-edits.h"
+#include <obs.hpp>
+#include <obs-frontend-api.h>
+#include <QApplication>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QBoxLayout>
+#include <QPushButton>
+#include <QLabel>
+#include <QListWidget>
+#include <QPointer>
+#include <QTimer>
+#include <QEvent>
+#include <QAction>
+#include <QInputDialog>
+#include <QMessageBox>
+#include <QMap>
+#include <algorithm>
+#include <QSignalBlocker>
+Q_DECLARE_METATYPE(OBSSource);
+namespace augment {
+namespace {
+QString utf(const char*s){return s?QString::fromUtf8(s):QString{};}
+QString collection(){auto*s=obs_frontend_get_current_scene_collection();auto name=utf(s);bfree(s);return name;}
+OBSSource ownerFor(QDialog*d){
+ const auto format=utf(obs_frontend_get_locale_string("Basic.Filters.Title"));
+ if(!d||!format.contains("%1"))return {};
+ struct Lookup{QString title,format;OBSSource owner;bool ambiguous=false;} l{d->windowTitle(),format,{}};
+ auto match=[](void*p,obs_source_t*s){
+  auto&l=*static_cast<Lookup*>(p);
+  if(!obs_source_removed(s)&&l.format.arg(utf(obs_source_get_name(s)))==l.title){
+   if(l.owner&&l.owner!=s)l.ambiguous=true;else l.owner=s;
+  }
+  return true;
+ };
+ obs_enum_sources(match,&l);obs_enum_scenes(match,&l);
+ if(l.ambiguous||!l.owner)return {};
+ // Verify all native rows against the inferred dialog owner (including
+ // private attached filters); fail closed on an unexpected host layout.
+ for(auto name:{"asyncFilters","effectFilters"}){
+  auto*list=d->findChild<QListWidget*>(name);if(!list)return {};
+  for(int i=0;i<list->count();++i){
+   auto value=list->item(i)->data(Qt::UserRole);
+   if(value.metaType()!=QMetaType::fromType<OBSSource>())return {};
+   auto f=value.value<OBSSource>();if(!f||obs_filter_get_parent(f)!=l.owner)return {};
+  }
+ }
+ return l.owner;
+}
+class Panel final:public QWidget {
+public:
+ Panel(QDialog*d,QBoxLayout*layout,QString path,obs_source_t*source):QWidget(d),dialog(d),id(utf(obs_source_get_uuid(source))),sceneCollection(collection()){
+  setObjectName("aftermarket-native-filter-graph-panel");
+  auto*root=new QVBoxLayout(this);root->setContentsMargins(0,0,0,0);root->setSpacing(4);
+  auto*header=new QHBoxLayout;header->setContentsMargins(0,0,0,0);
+  header->addStretch();toggle=new QPushButton("Graph",this);toggle->setObjectName("aftermarket-native-filter-graph-toggle");
+  toggle->setCheckable(true);toggle->setAutoDefault(false);toggle->setToolTip("Switch between native Filters list and graph");header->addWidget(toggle);root->addLayout(header);
+  body=new QWidget(this);auto*bodyLayout=new QVBoxLayout(body);bodyLayout->setContentsMargins(0,0,0,0);bodyLayout->setSpacing(4);
+  auto*tools=new QHBoxLayout;
+  auto button=[&](QString label,QString key,auto callback){
+   auto*b=new QPushButton(label,body);b->setObjectName("aftermarket-native-filter-graph-"+key);b->setAutoDefault(false);
+   connect(b,&QPushButton::clicked,this,callback);tools->addWidget(b);return b;
+  };
+  button("−","zoom-out",[this]{graph->zoomBy(1/1.2);});
+  button("+","zoom-in",[this]{graph->zoomBy(1.2);});
+  button("Fit","fit",[this]{graph->fitWidth();});
+  button("All","all",[this]{graph->fitAll();});
+  button("Focus","focus",[this]{graph->focusSelected();});
+  auto*direction=button("Horizontal","direction",[this](bool on){graph->setHorizontal(on);});direction->setCheckable(true);
+  connect(direction,&QPushButton::toggled,this,[direction](bool on){direction->setText(on?"Vertical":"Horizontal");});
+  auto*layoutTools=new QHBoxLayout;tools->addStretch();bodyLayout->addLayout(tools);tools=layoutTools;
+  auto*free=button("Free","free",[this](bool on){graph->setFreeLayout(on);});free->setCheckable(true);
+  button("Reset","reset",[this]{graph->resetLayout();});
+  auto*tidy=button("Tidy","tidy",[this]{graph->tidyLayout();});tidy->setEnabled(false);
+  connect(free,&QPushButton::toggled,tidy,&QPushButton::setEnabled);
+  button("Reload","reload",[this]{graph->reload();});
+  tools->addStretch();bodyLayout->addLayout(tools);
+  auto*actions=new QHBoxLayout;auto*add=new QPushButton("Add filter…",body),*remove=new QPushButton("Remove selected…",body);
+  add->setAutoDefault(false);remove->setAutoDefault(false);actions->addWidget(add);actions->addWidget(remove);actions->addStretch();bodyLayout->addLayout(actions);
+  add->setObjectName("aftermarket-native-filter-graph-add");remove->setObjectName("aftermarket-native-filter-graph-remove");
+  graph=new FilterGraphView(body,path);bodyLayout->addWidget(graph,1);direction->click();
+  feedback=new QLabel(body);feedback->setTextFormat(Qt::PlainText);feedback->setWordWrap(true);bodyLayout->addWidget(feedback);
+  root->addWidget(body,1);body->hide();
+  layout->insertWidget(0,this);setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Maximum);
+  graph->select=[this](const QString&owner,const QString&f){if(valid(owner))selected=f;};
+  graph->openNative=[this](const QString&owner){if(valid(owner))toggle->setChecked(false);};
+  graph->bypass=[this](const QString&owner,const QString&f,bool on){if(valid(owner)){report(setInspectorFilterEnabled(owner,f,on),"Filter updated");queueRefresh();}};
+  graph->edit=[this](const QString&owner,const QString&f,const QString&key,const QVariant&value,const QByteArray&rev){if(valid(owner)){report(applyFilterGraphProperty(owner,f,key,value,rev),"Setting updated");queueRefresh();}};
+  graph->reorder=[this](const QString&owner,const QString&f,const QStringList&order,int index){if(valid(owner)){report(dragInspectorFilter(owner,f,order,index),"Filter reordered");queueRefresh();}};
+  graph->bindAux=[this](const QString&owner,const QString&f,int slot,const QString&source,const QByteArray&rev){if(valid(owner)){report(bindFilterGraphAux(owner,f,slot,source,rev),"External connection updated");queueRefresh();}};
+  graph->layoutFeedback=[this](const QString&message){feedback->setText(message);};
+  connect(add,&QPushButton::clicked,this,[this]{
+   if(!valid(id))return;
+   QMap<QString,QString> choices;for(const auto&t:inspectorFilterTypes(id))choices.insert(t.name+" ("+t.id+")",t.id);
+   if(choices.isEmpty())return;
+   auto*pick=new QInputDialog(this);pick->setAttribute(Qt::WA_DeleteOnClose);pick->setWindowTitle("Add filter");pick->setLabelText("Filter type");pick->setComboBoxItems(choices.keys());
+   connect(pick,&QInputDialog::textValueSelected,this,[this,choices](const QString&name){if(valid(id)){report(addInspectorFilter(id,choices.value(name)),"Filter added");queueRefresh();}});pick->open();
+  });
+  connect(remove,&QPushButton::clicked,this,[this]{
+   if(!valid(id)||selected.isEmpty())return;
+   const auto target=selected;
+   auto*prompt=new QMessageBox(QMessageBox::Question,"Remove filter","Remove the selected filter from this source?",QMessageBox::Yes|QMessageBox::No,this);
+   prompt->setAttribute(Qt::WA_DeleteOnClose);prompt->setDefaultButton(QMessageBox::No);
+   connect(prompt,&QMessageBox::finished,this,[this,target](int result){if(result==QMessageBox::Yes&&valid(id)){report(removeInspectorFilter(id,target),"Filter removed");queueRefresh();}});prompt->open();
+  });
+  connect(toggle,&QPushButton::toggled,this,[this](bool on){switchMode(on);});
+  timer.setInterval(400);connect(&timer,&QTimer::timeout,this,[this]{refresh();});timer.start();
+ }
+ QPointer<QDialog> dialog;
+ void restore(){if(toggle->isChecked())toggle->setChecked(false);}
+private:
+ QString id,sceneCollection,selected;
+ QPushButton*toggle=nullptr;QWidget*body=nullptr;FilterGraphView*graph=nullptr;QLabel*feedback=nullptr;
+ QTimer timer;QList<QPair<QPointer<QWidget>,bool>> nativeVisibility;
+ QList<QPointer<QAction>> removedActions;
+ QPointer<QBoxLayout> columns;int leftStretch=0,rightStretch=0;
+ bool active=false;
+ bool valid(const QString&owner)const{
+  if(!dialog||!active||!dialog->isVisible()||owner!=id||collection()!=sceneCollection)return false;
+  OBSSourceAutoRelease s=obs_get_source_by_uuid(id.toUtf8().constData());
+  return s&&!obs_source_removed(s)&&utf(obs_frontend_get_locale_string("Basic.Filters.Title")).arg(utf(obs_source_get_name(s)))==dialog->windowTitle();
+ }
+ QList<QListWidget*> lists()const{
+  return {dialog->findChild<QListWidget*>("asyncFilters"),dialog->findChild<QListWidget*>("effectFilters")};
+ }
+ OBSSource rowSource(QListWidgetItem*item)const{
+  if(!item)return {};const auto v=item->data(Qt::UserRole);
+  return v.metaType()==QMetaType::fromType<OBSSource>()?v.value<OBSSource>():OBSSource{};
+ }
+ void reloadNative(){
+  if(!dialog)return;
+  // Reload destroys the old property widgets synchronously. Never
+  // continue iterating a raw child snapshot after invoking it.
+  QPointer<QWidget> view;
+  for(auto*w:dialog->findChildren<QWidget*>())if(w->inherits("OBSPropertiesView")&&w->isVisible()){
+   if(view)return;view=w;
+  }
+  if(view)QMetaObject::invokeMethod(view,"ReloadProperties",Qt::DirectConnection);
+ }
+ void switchMode(bool on){
+  if(!dialog)return;
+  if(on){
+   auto source=ownerFor(dialog);
+   if(!source||utf(obs_source_get_uuid(source))!=id||collection()!=sceneCollection){QSignalBlocker b(toggle);toggle->setChecked(false);return;}
+   // Reload flushes OBS's pending property-widget history before graph edits.
+   reloadNative();
+   selected.clear();
+   for(auto*l:lists())if(l&&l->isVisible()&&l->currentItem()){
+    auto f=rowSource(l->currentItem());if(f&&(selected.isEmpty()||l->hasFocus()))selected=utf(obs_source_get_uuid(f));
+   }
+   nativeVisibility.clear();
+   columns=dialog->findChild<QBoxLayout*>("horizontalLayout");
+   if(columns&&columns->count()==2){leftStretch=columns->stretch(0);rightStretch=columns->stretch(1);columns->setStretch(0,0);columns->setStretch(1,1);}else columns.clear();
+   for(auto name:{"asyncWidget","effectWidget","separatorLine","rightLayout"}){
+    if(auto*w=dialog->findChild<QWidget*>(name)){nativeVisibility.append({w,!w->isHidden()});w->hide();}
+   }
+   if(auto*box=dialog->findChild<QDialogButtonBox*>("buttonBox"))if(auto*b=box->button(QDialogButtonBox::RestoreDefaults)){nativeVisibility.append({b,!b->isHidden()});b->hide();}
+   // Native shortcuts must not remove/reorder an invisible list selection.
+   for(auto name:{"actionRemoveFilter","actionMoveUp","actionMoveDown","actionRenameFilter"})if(auto*a=dialog->findChild<QAction*>(name))if(dialog->actions().contains(a)){removedActions.append(a);dialog->removeAction(a);}
+   dialog->setProperty("aftermarketNativeGraphActive",true);
+   if(auto*w=dialog->findChild<QWidget*>("aftermarket-property-presets"))w->hide();
+   active=true;toggle->setText("List");setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Expanding);body->show();
+   refresh();graph->fitWidth();
+  }else{
+   active=false;body->hide();toggle->setText("Graph");setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Maximum);
+   for(auto&v:nativeVisibility)if(v.first)v.first->setVisible(v.second);
+   nativeVisibility.clear();if(columns){columns->setStretch(0,leftStretch);columns->setStretch(1,rightStretch);columns.clear();}
+   for(auto&a:removedActions)if(a)dialog->addAction(a);removedActions.clear();
+   dialog->setProperty("aftermarketNativeGraphActive",false);
+   if(auto*w=dialog->findChild<QWidget*>("aftermarket-property-presets"))w->show();
+   for(auto*l:lists())if(l&&l->isVisible())for(int i=0;i<l->count();++i){
+    auto f=rowSource(l->item(i));if(f&&utf(obs_source_get_uuid(f))==selected){l->setCurrentRow(i);l->setFocus();break;}
+   }
+   reloadNative();
+  }
+ }
+ void report(bool ok,const QString&message){feedback->setText(ok?message+" · OBS Undo/Redo available":"Edit refused: filter or source changed");}
+ void queueRefresh(){QTimer::singleShot(0,this,[this]{refresh();});}
+ void refresh(){
+  if(!active||!dialog||!dialog->isVisible())return;
+  if(!valid(id)){toggle->setChecked(false);return;}
+  OBSSourceAutoRelease s=obs_get_source_by_uuid(id.toUtf8().constData());
+  QList<FilterGraphRow> rows;obs_source_enum_filters(s,[](obs_source_t*,obs_source_t*f,void*p){
+   auto&rows=*static_cast<QList<FilterGraphRow>*>(p);if(rows.size()>=257)return;
+   const auto flags=obs_source_get_output_flags(f);
+   rows.append({utf(obs_source_get_uuid(f)),utf(obs_source_get_name(f)),utf(obs_source_get_unversioned_id(f)),obs_source_enabled(f),bool(flags&OBS_SOURCE_ASYNC),flags&(OBS_SOURCE_AUDIO|OBS_SOURCE_VIDEO)});
+  },&rows);
+  if(rows.size()>256){feedback->setText("Too many filters; use List mode.");toggle->setChecked(false);return;}
+  if(std::none_of(rows.begin(),rows.end(),[this](const auto&r){return r.id==selected;}))selected=rows.isEmpty()?QString{}:rows.first().id;
+  graph->setChain(id,utf(obs_source_get_name(s)),rows,selected,obs_source_get_output_flags(s)&(OBS_SOURCE_AUDIO|OBS_SOURCE_VIDEO));graph->refreshSettings();
+ }
+};
+}
+struct NativeFilterGraph::State {QString path;QList<QPointer<Panel>> panels;bool queued=false;};
+NativeFilterGraph::NativeFilterGraph(QString path):state_(new State{std::move(path),{},false}){qApp->installEventFilter(this);schedule();}
+NativeFilterGraph::~NativeFilterGraph(){qApp->removeEventFilter(this);for(auto&p:state_->panels)if(p){p->restore();delete p.data();}}
+bool NativeFilterGraph::eventFilter(QObject*obj,QEvent*e){
+ auto*w=qobject_cast<QWidget*>(obj);if(w&&w->inherits("OBSBasicFilters")&&(e->type()==QEvent::Show||e->type()==QEvent::WindowTitleChange))schedule();
+ return false;
+}
+void NativeFilterGraph::schedule(){if(state_->queued)return;state_->queued=true;QTimer::singleShot(0,this,[this]{state_->queued=false;scan();});}
+void NativeFilterGraph::scan(){
+ for(auto it=state_->panels.begin();it!=state_->panels.end();)if(it->isNull())it=state_->panels.erase(it);else ++it;
+ for(auto*w:QApplication::topLevelWidgets()){
+  auto*d=qobject_cast<QDialog*>(w);if(!d||!d->isVisible()||!d->inherits("OBSBasicFilters")||d->findChild<QWidget*>("aftermarket-native-filter-graph-panel"))continue;
+  auto*container=d->findChild<QWidget*>("rightContainerLayout");auto*layout=container?qobject_cast<QBoxLayout*>(container->layout()):nullptr;
+  if(!layout||!d->findChild<QWidget*>("rightLayout")||!d->findChild<QWidget*>("asyncWidget")||!d->findChild<QWidget*>("effectWidget"))continue;
+  auto source=ownerFor(d);if(source)state_->panels.append(new Panel(d,layout,state_->path,source));
+ }
+}
+}

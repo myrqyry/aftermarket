@@ -783,6 +783,19 @@ including OBS category boundaries; bypass uses the actual filter enabled state.
 Drag the small grip on a node to an insertion position; the highlighted line
 shows the intended position. Dropping commits one native reorder with undo;
 a changed chain or crossing an asynchronous/synchronous category is refused.
+### Graph in the native Filters window
+
+Right-click a source in OBS and choose Filters, then select **Graph** in
+the upper-right of the dialog. The original list, preview, native property
+editor, presets and Restore Defaults remain available in **List** mode.
+The graph uses the same node canvas as the Source Inspector but starts
+with horizontal flow. Use Add filter… and Remove selected… to change
+membership, or **Native Filters…** on a node to return to its full native
+editor. Graph edits use the established guarded undo path. The dialog is
+bound to the source OBS opened, not the current scene selection. An
+unexpected native widget layout or ambiguous source identity leaves the
+original window untouched.
+
 Ports are generated from the live source and filter audio/video flags.
 Audio-only and video-only filters have one matching input/output pair;
 combined filters have separate audio and video pairs. Wires show the native
