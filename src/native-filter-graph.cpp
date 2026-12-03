@@ -92,20 +92,17 @@ public:
   graph->reorder=[this](const QString&owner,const QString&f,const QStringList&order,int index){if(valid(owner)){report(dragInspectorFilter(owner,f,order,index),"Filter reordered");queueRefresh();}};
   graph->bindAux=[this](const QString&owner,const QString&f,int slot,const QString&source,const QByteArray&rev){if(valid(owner)){report(bindFilterGraphAux(owner,f,slot,source,rev),"External connection updated");queueRefresh();}};
   graph->layoutFeedback=[this](const QString&message){feedback->setText(message);};
-  connect(add,&QPushButton::clicked,this,[this]{
-   if(!valid(id))return;
-   QMap<QString,QString> choices;for(const auto&t:inspectorFilterTypes(id))choices.insert(t.name+" ("+t.id+")",t.id);
-   if(choices.isEmpty())return;
-   auto*pick=new QInputDialog(this);pick->setAttribute(Qt::WA_DeleteOnClose);pick->setWindowTitle("Add filter");pick->setLabelText("Filter type");pick->setComboBoxItems(choices.keys());
-   connect(pick,&QInputDialog::textValueSelected,this,[this,choices](const QString&name){if(valid(id)){report(addInspectorFilter(id,choices.value(name)),"Filter added");queueRefresh();}});pick->open();
-  });
-  connect(remove,&QPushButton::clicked,this,[this]{
-   if(!valid(id)||selected.isEmpty())return;
-   const auto target=selected;
+  graph->addFilter=[this](const QString&owner,const QString&type){
+   if(valid(owner)){report(addInspectorFilter(owner,type),"Filter added");queueRefresh();}
+  };
+  graph->removeFilter=[this](const QString&owner,const QString&target){
+   if(!valid(owner)||target.isEmpty())return;
    auto*prompt=new QMessageBox(QMessageBox::Question,"Remove filter","Remove the selected filter from this source?",QMessageBox::Yes|QMessageBox::No,this);
    prompt->setAttribute(Qt::WA_DeleteOnClose);prompt->setDefaultButton(QMessageBox::No);
-   connect(prompt,&QMessageBox::finished,this,[this,target](int result){if(result==QMessageBox::Yes&&valid(id)){report(removeInspectorFilter(id,target),"Filter removed");queueRefresh();}});prompt->open();
-  });
+   connect(prompt,&QMessageBox::finished,this,[this,owner,target](int result){if(result==QMessageBox::Yes&&valid(owner)){report(removeInspectorFilter(owner,target),"Filter removed");queueRefresh();}});prompt->open();
+  };
+  connect(add,&QPushButton::clicked,this,[this]{graph->openFilterPicker();});
+  connect(remove,&QPushButton::clicked,this,[this]{if(graph->removeFilter)graph->removeFilter(id,selected);});
   connect(toggle,&QPushButton::toggled,this,[this](bool on){switchMode(on);});
   timer.setInterval(400);connect(&timer,&QTimer::timeout,this,[this]{refresh();});timer.start();
  }

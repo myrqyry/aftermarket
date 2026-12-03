@@ -277,10 +277,13 @@ cards, a compact header and labeled, colored audio/video sockets.*
   complex properties remain in the full native editor; click
   **Native Filters…** on a node to open its selected filter in List mode.
 - Add a compatible registered filter, remove a selected filter with
-  confirmation, or toggle bypass. Drag node grips or connect matching
+  confirmation, or toggle bypass. Drag node titles or grips, or connect matching
   ports to reorder the native chain. Audio/video sockets follow the
   actual capabilities of each filter; incompatible targets dim during
   wire dragging.
+- Right-click empty canvas for a searchable compatible-filter picker or
+  Fit entire graph. Right-click a node title for focus, native properties
+  and confirmed removal. The native Add filter button uses the same picker.
 - Horizontal flow is the default in the Filters dialog; switch to
   Vertical, zoom, middle-drag to pan, fit the whole canvas, or focus
   a selected node. Free mode saves positions independently of native

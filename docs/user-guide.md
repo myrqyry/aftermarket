@@ -795,7 +795,10 @@ graph mode; apply or discard a pending transform draft before switching.
 | Middle-drag | Pan anywhere, including over embedded controls. |
 | Free / Tidy / Reset | Position cards independently, repair overlaps, or reset saved positions. |
 | Reload | Refresh settings and property metadata. |
-| Add filter… / Remove selected… | Create a compatible filter or confirm undoable removal in the native window. |
+| Add filter… / Remove selected… | Search compatible filter names/IDs and press Enter to add, or confirm undoable removal. |
+| Right-click empty canvas | Add a filter node, fit the graph, or tidy when Free is active. |
+| Right-click node title | Focus, open native properties, or confirm removal. |
+| Drag node title or grip | Reorder in automatic layout, move visually in Free mode. |
 | Native Filters… | Return to List and open the selected node's complete native editor. |
 
 The canvas displays source input, filter instances and output in native
@@ -818,8 +821,8 @@ the native List editor. Changes use guarded native undo rather than
 writing through a separate settings store.
 
 Select a node and use its checkbox for the actual filter enabled state.
-In automatic layout, drag the small grip to an insertion position; the
-highlighted line previews the drop. In Free mode, the grip moves the card
+In automatic layout, drag the node title or small grip to an insertion position; the
+highlighted line previews the drop. In Free mode, the title or grip moves the card
 without changing processing order. The graph supports native category-safe
 reorder, not arbitrary independent execution.
 
@@ -946,6 +949,11 @@ Native graph emergency recovery and simultaneous layout edits in multiple
 windows still need dedicated runtime qualification.
 
 #### Graph verification
+
+The interaction pass adds native title-drag/undo, canvas context menu,
+filtered node search and Enter-to-add checks. The native GUI runner
+snapshots itself and its probe before execution and uses a disposable
+profile; its probe refuses a non-isolated profile.
 
 The visual refresh passed 21/21 native-window checks in default dark and Colorway Neumorphic Rosé Pine Dawn, including palette changes, rendered header/body surfaces and selection/bypass state. The staged build passed 82/82 existing graph checks, 12/12 texture and 10/10 standalone sidechain checks, and 55/55 CTests. The earlier native-window checkpoint `ec6b4d5` passed 15/15 native window
 interaction checks, 81/81 existing graph checks, 41/41 native preset

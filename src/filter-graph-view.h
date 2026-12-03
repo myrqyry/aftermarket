@@ -28,6 +28,9 @@ public:
  std::function<void(const QString&,const QString&,int,const QString&,const QByteArray&)> bindAux;
  void setChain(const QString&owner,const QString&name,const QList<FilterGraphRow>&rows,const QString&selection,uint32_t sourceMedia);
  void refreshSettings();
+ void openFilterPicker();
+ std::function<void(const QString&,const QString&)> addFilter;
+ std::function<void(const QString&,const QString&)> removeFilter;
  void reload(){queueRebuild();}
  void setSelected(const QString&id);
  void zoomBy(double ratio);
@@ -45,6 +48,7 @@ protected:
  void resizeEvent(QResizeEvent*)override;
  void changeEvent(QEvent*)override;
  void mousePressEvent(QMouseEvent*)override;
+ void contextMenuEvent(QContextMenuEvent*)override;
  void mouseDoubleClickEvent(QMouseEvent*)override;
  void mouseMoveEvent(QMouseEvent*)override;
  void mouseReleaseEvent(QMouseEvent*)override;
@@ -88,6 +92,9 @@ private:
  QStringList dragOrder_;
  int dropIndex_=-1;
  QPoint dragStart_;
+ QString titleAt(QPoint)const;
+ QString nodeAt(QPoint)const;
+ void beginNodeDrag(const QString&,QMouseEvent*);
  void cancelDrag();
  void rebuild();
  void queueRebuild();

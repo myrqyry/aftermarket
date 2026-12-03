@@ -208,6 +208,13 @@ SourceInspectorDock::SourceInspectorDock(QMainWindow *main,QString presetFile,st
   label(feedback_,bindFilterGraphAux(owner,id,slot,source,expected)?"External binding changed. Undo from OBS Edit menu.":"External binding refused: source or filter changed.");
   schedule();
  };
+ filterGraph_->addFilter=[this](const QString&owner,const QString&type){
+  if(owner!=target_.source||!currentTargetStillValid())return;
+  label(feedback_,addInspectorFilter(owner,type)?"Filter added. Undo from OBS Edit menu.":"Filter unavailable or could not be created.");refresh();
+ };
+ filterGraph_->removeFilter=[this](const QString&owner,const QString&id){
+  if(owner==target_.source&&currentTargetStillValid()&&filterList_->currentItem()&&filterList_->currentItem()->data(Qt::UserRole).toString()==id)confirmRemoveFilter();
+ };
  filterGraph_->openNative=[this](const QString&owner){
   if(owner!=target_.source||!currentTargetStillValid())return;
   OBSSourceAutoRelease source=obs_get_source_by_uuid(owner.toUtf8().constData());

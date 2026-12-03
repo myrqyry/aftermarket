@@ -1,4 +1,9 @@
 #include "filter-graph-view.h"
+#include "inspector-edits.h"
+#include <QContextMenuEvent>
+#include <QDialogButtonBox>
+#include <QListWidget>
+#include <QMenu>
 #include <QGraphicsScene>
 #include <QGraphicsProxyWidget>
 #include <QGraphicsPathItem>
@@ -274,7 +279,7 @@ void FilterGraphView::rebuild(){
    auto*bar=nodeHeader(w,root);auto*header=new QHBoxLayout(bar);header->setContentsMargins(7,3,7,3);header->setSpacing(3);
    auto*body=new QWidget(w);auto*l=new QVBoxLayout(body);l->setContentsMargins(9,6,9,8);l->setSpacing(4);root->addWidget(body,1);
    auto*title=new QPushButton(r.name,w);title->setObjectName(controlName(id,"select"));title->setCheckable(true);title->setChecked(selected_==id);
-   titleStyle(title,colors);title->setToolTip(r.name);title->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);header->addWidget(title,1);
+   titleStyle(title,colors);title->setToolTip(r.name+" · Drag title to move or reorder");title->setCursor(Qt::OpenHandCursor);title->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);header->addWidget(title,1);
    connect(title,&QPushButton::clicked,this,[this,owner,id]{if(owner_==owner&&select){select(owner,id);setSelected(id);}});
    auto*on=new QCheckBox(w);on->setObjectName(controlName(id,"enabled"));on->setChecked(r.enabled);on->setAccessibleName("Enable "+r.name);on->setToolTip(r.enabled?"Bypass filter":"Enable filter");header->addWidget(on);
    connect(on,&QCheckBox::toggled,this,[this,owner,id](bool checked){if(owner_==owner&&bypass)bypass(owner,id,checked);});
@@ -639,6 +644,89 @@ void FilterGraphView::cancelDrag(){
  middlePanning_=false;
  placing_=false;wireTag_.clear();wireHover_.clear();dragId_.clear();dragOwner_.clear();dragOrder_.clear();dropIndex_=-1;updatePortHighlights();viewport()->unsetCursor();viewport()->update();
 }
+QString FilterGraphView::titleAt(QPoint pos)const{
+ const auto p=mapToScene(pos);
+ for(auto*item:items(pos))if(auto*proxy=qgraphicsitem_cast<QGraphicsProxyWidget*>(item)){
+  auto*w=proxy->widget();if(!w)continue;
+  for(auto it=cards_.cbegin();it!=cards_.cend();++it)if(it.value()==w){
+   auto*title=w->findChild<QPushButton*>(controlName(it.key(),"select"));
+   if(title&&proxy->subWidgetRect(title).contains(proxy->mapFromScene(p)))return it.key();
+   return {};
+  }
+ }
+ return {};
+}
+QString FilterGraphView::nodeAt(QPoint pos)const{
+ for(auto*item:items(pos))if(auto*proxy=qgraphicsitem_cast<QGraphicsProxyWidget*>(item))
+  for(auto it=cards_.cbegin();it!=cards_.cend();++it)if(it.value()==proxy->widget())return it.key();
+ return {};
+}
+void FilterGraphView::beginNodeDrag(const QString&id,QMouseEvent*e){
+ if(select)select(owner_,id);setSelected(id);
+ dragId_=id;dragOwner_=owner_;dragStart_=e->position().toPoint();dragOrder_.clear();
+ for(const auto&r:rows_)dragOrder_.append(r.id);
+ dropIndex_=dragOrder_.indexOf(id);placing_=freeLayout_;
+ if(placing_){placementOrigin_=bounds_.value(id).topLeft();placementPreview_=placementOrigin_;placementStart_=mapToScene(e->position().toPoint());}
+ setFocus(Qt::MouseFocusReason);viewport()->setCursor(Qt::ClosedHandCursor);e->accept();
+}
+void FilterGraphView::openFilterPicker(){
+ if(!addFilter||owner_.isEmpty()||!isVisible())return;
+ if(auto*old=findChild<QDialog*>("aftermarket-graph-filter-picker")){old->raise();old->activateWindow();return;}
+ const auto owner=owner_;const auto types=inspectorFilterTypes(owner);
+ if(types.isEmpty()){if(layoutFeedback)layoutFeedback("No compatible filter types available.");return;}
+ auto*dialog=new QDialog(this);dialog->setAttribute(Qt::WA_DeleteOnClose);dialog->setObjectName("aftermarket-graph-filter-picker");
+ dialog->setWindowTitle("Add filter node");dialog->resize(460,400);
+ auto*root=new QVBoxLayout(dialog);
+ auto*search=new QLineEdit(dialog);search->setObjectName("aftermarket-graph-filter-search");search->setPlaceholderText("Search filter names or IDs…");search->setClearButtonEnabled(true);root->addWidget(search);
+ auto*results=new QListWidget(dialog);results->setObjectName("aftermarket-graph-filter-results");root->addWidget(results,1);
+ auto*buttons=new QDialogButtonBox(QDialogButtonBox::Ok|QDialogButtonBox::Cancel,dialog);auto*ok=buttons->button(QDialogButtonBox::Ok);ok->setText("Add node");root->addWidget(buttons);
+ auto populate=[types,results,ok](const QString&query){
+  results->clear();const auto terms=query.simplified().split(' ',Qt::SkipEmptyParts);
+  auto sorted=types;std::sort(sorted.begin(),sorted.end(),[](const auto&a,const auto&b){return QString::localeAwareCompare(a.name,b.name)<0;});
+  for(const auto&type:sorted){
+   const auto hay=type.name+" "+type.id;
+   if(std::any_of(terms.begin(),terms.end(),[&](const QString&term){return !hay.contains(term,Qt::CaseInsensitive);}))continue;
+   auto*item=new QListWidgetItem(type.name,results);item->setData(Qt::UserRole,type.id);item->setToolTip(type.id);
+  }
+  if(results->count())results->setCurrentRow(0);
+  ok->setEnabled(results->currentItem()!=nullptr);
+ };
+ connect(search,&QLineEdit::textChanged,dialog,populate);
+ connect(results,&QListWidget::currentItemChanged,dialog,[ok](QListWidgetItem*item){ok->setEnabled(item!=nullptr);});
+ auto accept=[dialog,results]{if(results->currentItem())dialog->accept();};
+ connect(buttons,&QDialogButtonBox::accepted,dialog,accept);connect(buttons,&QDialogButtonBox::rejected,dialog,&QDialog::reject);
+ connect(search,&QLineEdit::returnPressed,dialog,accept);
+ connect(results,&QListWidget::itemActivated,dialog,[accept](QListWidgetItem*){accept();});
+ connect(dialog,&QDialog::accepted,this,[this,owner,results]{
+  if(owner_==owner&&isVisible()&&addFilter&&results->currentItem())addFilter(owner,results->currentItem()->data(Qt::UserRole).toString());
+ });
+ populate({});dialog->open();search->setFocus(Qt::OtherFocusReason);
+}
+void FilterGraphView::contextMenuEvent(QContextMenuEvent*e){
+ const auto pos=e->pos();
+ if(transform().m11()<.5){e->ignore();return;}
+ const auto id=titleAt(pos);
+ // Leave editors' standard context menus (copy/paste etc.) untouched.
+ if(id.isEmpty()&&!items(pos).isEmpty()){QGraphicsView::contextMenuEvent(e);return;}
+ if(owner_.isEmpty()){e->ignore();return;}
+ cancelDrag();auto*menu=new QMenu(this);menu->setAttribute(Qt::WA_DeleteOnClose);
+ const auto owner=owner_;
+ auto action=[&](QString text,QString key,auto callback){
+  auto*a=menu->addAction(text);a->setObjectName("aftermarket-graph-menu-"+key);
+  connect(a,&QAction::triggered,this,[this,owner,callback]{if(owner_==owner&&isVisible())callback();});return a;
+ };
+ if(addFilter)action("Add filter node…","add",[this]{openFilterPicker();});
+ if(!id.isEmpty()){
+  auto choose=[this,owner,id]{if(!bounds_.contains(id))return false;if(select)select(owner,id);setSelected(id);return true;};
+  action("Focus node","focus",[this,choose]{if(choose())focusSelected();});
+  action("Native Filters…","native",[this,choose,owner]{if(choose()&&openNative)openNative(owner);});
+  if(removeFilter)action("Remove node…","remove",[this,choose,owner,id]{if(choose())removeFilter(owner,id);});
+  menu->addSeparator();
+ }
+ action("Fit entire graph","fit",[this]{fitAll();});
+ if(freeLayout_)action("Tidy overlapping nodes","tidy",[this]{tidyLayout();});
+ menu->popup(e->globalPos());e->accept();
+}
 void FilterGraphView::mousePressEvent(QMouseEvent*e){
  if(e->button()==Qt::MiddleButton){
   cancelDrag();middlePanning_=true;panLast_=e->position().toPoint();autoFit_=false;
@@ -656,16 +744,11 @@ void FilterGraphView::mousePressEvent(QMouseEvent*e){
    updatePortHighlights();setFocus(Qt::MouseFocusReason);viewport()->setCursor(Qt::CrossCursor);viewport()->update();e->accept();return;
   }
   for(auto*item:items(e->position().toPoint())){
-   auto tag=item->data(0).toString();
-   if(!tag.startsWith("am-drag:"))continue;
-   auto id=tag.mid(8);if(!bounds_.contains(id))continue;
-   dragId_=id;dragOwner_=owner_;dragStart_=e->position().toPoint();dragOrder_.clear();
-   for(const auto&r:rows_)dragOrder_.append(r.id);
-   dropIndex_=dragOrder_.indexOf(id);
-   placing_=freeLayout_;
-   if(placing_){placementOrigin_=bounds_.value(id).topLeft();placementPreview_=placementOrigin_;placementStart_=mapToScene(e->position().toPoint());}
-   setFocus(Qt::MouseFocusReason);viewport()->setCursor(Qt::ClosedHandCursor);e->accept();return;
+   const auto tag=item->data(0).toString();if(!tag.startsWith("am-drag:"))continue;
+   const auto id=tag.mid(8);if(!bounds_.contains(id))continue;
+   beginNodeDrag(id,e);return;
   }
+  const auto title=titleAt(e->position().toPoint());if(!title.isEmpty()){beginNodeDrag(title,e);return;}
  }
  QGraphicsView::mousePressEvent(e);
 }

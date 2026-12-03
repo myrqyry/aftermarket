@@ -1,6 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
-repo="$(cd "$(dirname "$0")/../.." && pwd)"
+if [[ "${GRAPH_RUNNER_FROZEN:-}" != 1 ]]; then
+  repo="$(cd "$(dirname "$0")/../.." && pwd)"
+  frozen=$(mktemp -d /tmp/am-graph-runner.XXXXXX)
+  cp "$0" "$frozen/run.sh"
+  cp "$repo/tests/native/filter-graph-probe.cpp" "$frozen/probe.cpp"
+  exec env GRAPH_RUNNER_FROZEN=1 GRAPH_RUNNER_ROOT="$frozen" GRAPH_RUNNER_REPO="$repo" bash "$frozen/run.sh" "$@"
+fi
+repo="${GRAPH_RUNNER_REPO:?}"
+[[ "$0" == "${GRAPH_RUNNER_ROOT:?}/run.sh" && "$GRAPH_RUNNER_ROOT" == /tmp/am-graph-runner.* ]]
 module="$(realpath "${1:-$repo/build/aftermarket.so}")"
 root=$(mktemp -d /tmp/am-filter-graph.XXXXXX)
 echo "Evidence: $root"
@@ -13,11 +21,17 @@ if [[ -n "${GRAPH_TEST_THEME:-}" ]]; then
   printf '\n[Appearance]\nTheme=%s\nFontScale=10\nDensity=-2\n' "$GRAPH_TEST_THEME" >>"$cfg/user.ini"
 fi
 printf '{"enabled":true,"motion":false,"rules":[]}\n' >"$cfg/plugin_config/aftermarket/rules.json"
-g++ -std=c++17 -fPIC -shared "$repo/tests/native/filter-graph-probe.cpp" -o "$cfg/plugins/filter-graph-probe/bin/64bit/filter-graph-probe.so" $(pkg-config --cflags --libs Qt6Widgets) -I/usr/include/obs -lobs -lobs-frontend-api
+g++ -std=c++17 -fPIC -shared "$GRAPH_RUNNER_ROOT/probe.cpp" -o "$cfg/plugins/filter-graph-probe/bin/64bit/filter-graph-probe.so" $(pkg-config --cflags --libs Qt6Widgets) -I/usr/include/obs -lobs -lobs-frontend-api
+launch_obs() {
+  local limit="$1" logfile="$2"; shift 2
+  [[ "$root" == /tmp/am-filter-graph.* && "$cfg" == "$root/home/.config/obs-studio" ]] || return 98
+  [[ -f "$cfg/plugins/filter-graph-probe/bin/64bit/filter-graph-probe.so" ]] || return 98
+  timeout "$limit" nice -n 10 xvfb-run -a -s '-screen 0 1600x1000x24' env HOME="$root/home" XDG_CONFIG_HOME="$root/home/.config" XDG_CACHE_HOME="$root/home/.cache" XDG_DATA_HOME="$root/home/.local/share" LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=2 PRESET_ROOT="$root" "$@" /usr/bin/obs --multi --disable-shutdown-check --no-updater >"$logfile" 2>&1
+}
 if [[ "${2:-}" == "--native-window" ]]; then
-  timeout 45s nice -n 10 xvfb-run -a -s '-screen 0 1600x1000x24' env HOME="$root/home" XDG_CONFIG_HOME="$root/home/.config" XDG_CACHE_HOME="$root/home/.cache" XDG_DATA_HOME="$root/home/.local/share" LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=2 PRESET_ROOT="$root" PRESET_NATIVE_WINDOW=1 obs --multi --disable-shutdown-check --no-updater >"$root/obs.log" 2>&1
+  launch_obs 45s "$root/obs.log" PRESET_NATIVE_WINDOW=1
   grep -E "GRAPHCHECK" "$root/obs.log"
-  [[ $(grep -c 'GRAPHCHECK window_.*=1$' "$root/obs.log") == 21 ]]
+  [[ $(grep -c 'GRAPHCHECK window_.*=1$' "$root/obs.log") == 26 ]]
   ! grep -q 'GRAPHCHECK .*=[0]$' "$root/obs.log"
   exit 0
 fi
@@ -28,7 +42,7 @@ if [[ "${2:-}" == "--sidechain" || "${2:-}" == "--builder-sidechain" ]]; then
   mkdir -p "$cfg/plugins/hyperdsp/bin/64bit"
   cp "$dsp/bin/64bit/hyperdsp.so" "$cfg/plugins/hyperdsp/bin/64bit/"
   cp -a "$dsp/data" "$cfg/plugins/hyperdsp/data"
-  timeout 60s nice -n 10 xvfb-run -a -s '-screen 0 1600x1000x24' env HOME="$root/home" XDG_CONFIG_HOME="$root/home/.config" XDG_CACHE_HOME="$root/home/.cache" XDG_DATA_HOME="$root/home/.local/share" LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=2 PRESET_ROOT="$root" PRESET_SIDECHAIN="$phase" obs --multi --disable-shutdown-check --no-updater >"$root/obs.log" 2>&1
+  launch_obs 60s "$root/obs.log" PRESET_SIDECHAIN="$phase"
   grep -E "GRAPHCHECK|SIDE_RMS" "$root/obs.log"
   [[ $(grep -c "GRAPHCHECK ${prefix}_.*=1$" "$root/obs.log") == "$count" ]]
   ! grep -q 'GRAPHCHECK .*=[0]$' "$root/obs.log"
@@ -39,7 +53,7 @@ if [[ "${2:-}" == "--aux" ]]; then
   mkdir -p "$cfg/plugins/hypershader/bin/64bit"
   cp "$hs/bin/64bit/hypershader.so" "$cfg/plugins/hypershader/bin/64bit/"
   cp -a "$hs/data" "$cfg/plugins/hypershader/data"
-  timeout 45s nice -n 10 xvfb-run -a -s '-screen 0 1600x1000x24' env HOME="$root/home" XDG_CONFIG_HOME="$root/home/.config" XDG_CACHE_HOME="$root/home/.cache" XDG_DATA_HOME="$root/home/.local/share" LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=2 PRESET_ROOT="$root" PRESET_AUX=1 obs --multi --disable-shutdown-check --no-updater >"$root/obs.log" 2>&1
+  launch_obs 45s "$root/obs.log" PRESET_AUX=1
   grep -E "GRAPHCHECK" "$root/obs.log"
   [[ $(grep -c 'GRAPHCHECK aux_.*=1$' "$root/obs.log") == 12 ]]
   ! grep -q 'GRAPHCHECK .*=[0]$' "$root/obs.log"
@@ -47,7 +61,7 @@ if [[ "${2:-}" == "--aux" ]]; then
 fi
 if [[ "${2:-}" == "--restart" ]]; then
   for phase in seed read; do
-    timeout 45s nice -n 10 xvfb-run -a -s '-screen 0 1600x1000x24' env HOME="$root/home" XDG_CONFIG_HOME="$root/home/.config" XDG_CACHE_HOME="$root/home/.cache" XDG_DATA_HOME="$root/home/.local/share" LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=2 PRESET_ROOT="$root" PRESET_RESTART="$phase" obs --multi --disable-shutdown-check --no-updater >"$root/obs-$phase.log" 2>&1
+    launch_obs 45s "$root/obs-$phase.log" PRESET_RESTART="$phase"
     grep -E "GRAPHCHECK" "$root/obs-$phase.log"
     ! grep -q 'GRAPHCHECK .*=[0]$' "$root/obs-$phase.log"
   done
@@ -56,7 +70,7 @@ if [[ "${2:-}" == "--restart" ]]; then
   exit 0
 fi
 set +e
-timeout 100s nice -n 10 xvfb-run -a -s '-screen 0 1600x1000x24' env HOME="$root/home" XDG_CONFIG_HOME="$root/home/.config" XDG_CACHE_HOME="$root/home/.cache" XDG_DATA_HOME="$root/home/.local/share" LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=2 PRESET_ROOT="$root" obs --multi --disable-shutdown-check --no-updater >"$root/obs.log" 2>&1
+launch_obs 100s "$root/obs.log"
 rc=$?
 set -e
 echo "OBS_EXIT=$rc"

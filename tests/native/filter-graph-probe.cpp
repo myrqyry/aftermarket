@@ -39,6 +39,8 @@ Q_DECLARE_METATYPE(OBSSource);
 #include <QDoubleSpinBox>
 #include <QCheckBox>
 #include <QAction>
+#include <QMenu>
+#include <QContextMenuEvent>
 #include <QTimer>
 #include <QEventLoop>
 #include <QLabel>
@@ -429,13 +431,56 @@ static void nativeWindowProbe(){
  }
  wait(450);blog(LOG_INFO,"WINDOW_WIRE after=%d,%d",obs_source_filter_get_index(source,first),obs_source_filter_get_index(source,last));check("window_wire",wired&&obs_source_filter_get_index(source,last)==originalFirst&&obs_source_filter_get_index(source,first)==originalLast);
  check("window_wire_undo",wired&&history(m,true)&&obs_source_filter_get_index(source,first)==originalFirst&&obs_source_filter_get_index(source,last)==originalLast);wait(450);
+ // Drag the visible title itself, not the dedicated handle.
+ auto titlePoint=[&](obs_source_t*f){
+  auto*w=control(f,"select");
+  if(w)for(auto*i:v->scene()->items())if(auto*p=qgraphicsitem_cast<QGraphicsProxyWidget*>(i))
+   if(p->widget()->isAncestorOf(w))return p->mapToScene(p->subWidgetRect(w).center());
+  return QPointF(-1,-1);
+ };
+ auto aScene=titlePoint(last),bScene=titlePoint(first);
+ v->centerOn((aScene+bScene)/2);
+ auto a=v->mapFromScene(aScene),b=v->mapFromScene(bScene);
+ auto send=[&](QEvent::Type type,QPoint pos,Qt::MouseButton button,Qt::MouseButtons buttons){QMouseEvent e(type,QPointF(pos),QPointF(v->viewport()->mapToGlobal(pos)),button,buttons,Qt::NoModifier);QApplication::sendEvent(v->viewport(),&e);};
+ // Drop on the far side of the target node, in either visual ordering.
+ b+=QPoint(b.x()<a.x()?-125:125,0);
+ blog(LOG_INFO,"TITLE_DRAG points=%d,%d -> %d,%d viewport=%d,%d",a.x(),a.y(),b.x(),b.y(),v->viewport()->width(),v->viewport()->height());
+ if(v->viewport()->rect().contains(a)&&v->viewport()->rect().contains(b)){
+  send(QEvent::MouseButtonPress,a,Qt::LeftButton,Qt::LeftButton);send(QEvent::MouseMove,b,Qt::NoButton,Qt::LeftButton);send(QEvent::MouseButtonRelease,b,Qt::LeftButton,Qt::NoButton);
+ }
+ wait(450);
+ bool dragged=obs_source_filter_get_index(source,first)==originalLast;
+ check("window_title_drag",dragged);
+ check("window_title_drag_undo",dragged&&history(m,true)&&obs_source_filter_get_index(source,first)==originalFirst);wait(300);
+ // Blank canvas context menu must open the same compatible-filter search.
+ QPoint emptyPoint(v->viewport()->width()/2,v->viewport()->height()-10);
+ QContextMenuEvent ctx(QContextMenuEvent::Mouse,emptyPoint,v->viewport()->mapToGlobal(emptyPoint));
+ QApplication::sendEvent(v->viewport(),&ctx);wait(150);
+ auto*menu=qobject_cast<QMenu*>(QApplication::activePopupWidget());
+ QAction*addAction=nullptr;if(menu)for(auto*a:menu->actions())if(a->objectName()=="aftermarket-graph-menu-add")addAction=a;
+ check("window_context_add",addAction!=nullptr);
+ if(addAction){menu->close();addAction->trigger();}wait(200);
+ QPointer<QDialog> searchDialog;for(auto*w:QApplication::topLevelWidgets())if(auto*d=qobject_cast<QDialog*>(w);d&&d->isVisible()&&d->objectName()=="aftermarket-graph-filter-picker")searchDialog=d;
+ auto*search=searchDialog?searchDialog->findChild<QLineEdit*>("aftermarket-graph-filter-search"):nullptr;
+ auto*results=searchDialog?searchDialog->findChild<QListWidget*>("aftermarket-graph-filter-results"):nullptr;
+ if(search)search->setText("color_filter_v2");wait(100);
+ check("window_picker_search",results&&results->count()==1&&results->item(0)->data(Qt::UserRole).toString()=="color_filter_v2");
+ if(search){QKeyEvent enter(QEvent::KeyPress,Qt::Key_Return,Qt::NoModifier);QApplication::sendEvent(search,&enter);}wait(450);
+ int addedCount=0;obs_source_enum_filters(source,[](obs_source_t*,obs_source_t*,void*p){++*static_cast<int*>(p);},&addedCount);
+ bool searchedAdd=addedCount==3;
+ check("window_picker_add",searchedAdd&&history(m,true));wait(400);
+ if(searchDialog&&searchDialog->isVisible())searchDialog->close();
  auto*add=dlg->findChild<QPushButton*>("aftermarket-native-filter-graph-add");
  if(add)add->click();wait(200);
  QInputDialog*pick=nullptr;for(auto*w:QApplication::topLevelWidgets())if(auto*i=qobject_cast<QInputDialog*>(w);i&&i->isVisible())pick=i;
- if(pick){auto*c=pick->findChild<QComboBox*>();if(c)for(int n=0;n<c->count();++n)if(c->itemText(n).contains("(color_filter_v2)")){c->setCurrentIndex(n);break;}pick->accept();}wait(550);
+ bool picked=pick!=nullptr;
+ if(pick){auto*c=pick->findChild<QComboBox*>();if(c)for(int n=0;n<c->count();++n)if(c->itemText(n).contains("(color_filter_v2)")){c->setCurrentIndex(n);break;}pick->accept();}
+ else for(auto*w:QApplication::topLevelWidgets())if(auto*d=qobject_cast<QDialog*>(w);d&&d->isVisible()&&d->objectName()=="aftermarket-graph-filter-picker"){
+  if(auto*input=d->findChild<QLineEdit*>("aftermarket-graph-filter-search")){input->setText("color_filter_v2");QKeyEvent enter(QEvent::KeyPress,Qt::Key_Return,Qt::NoModifier);QApplication::sendEvent(input,&enter);picked=true;}break;
+ }wait(550);
  int count=0;obs_source_enum_filters(source,[](obs_source_t*,obs_source_t*,void*p){++*static_cast<int*>(p);},&count);
- check("window_add",pick&&count==3);
- check("window_add_undo",pick&&history(m,true));wait(450);
+ check("window_add",picked&&count==3);
+ check("window_add_undo",picked&&history(m,true));wait(450);
  count=0;obs_source_enum_filters(source,[](obs_source_t*,obs_source_t*,void*p){++*static_cast<int*>(p);},&count);
  check("window_add_undo_count",count==2);
  if(v){
@@ -900,5 +945,12 @@ static void run(){
  obs_source_remove(s);obs_source_release(a);obs_source_release(b);obs_source_release(s);m->close();
 }
 static void event(obs_frontend_event e,void*){if(e==OBS_FRONTEND_EVENT_FINISHED_LOADING)QTimer::singleShot(3500,qApp,run);}
-bool obs_module_load(){obs_frontend_add_event_callback(event,nullptr);return true;}
+bool obs_module_load(){
+ const QString root=QString::fromUtf8(qgetenv("PRESET_ROOT"));
+ if(!root.startsWith("/tmp/am-filter-graph.")||qgetenv("HOME")!=(root+"/home").toUtf8()||
+    qgetenv("XDG_CONFIG_HOME")!=(root+"/home/.config").toUtf8()||qgetenv("DISPLAY")==":0"){
+  blog(LOG_ERROR,"Filter graph probe refused non-isolated profile");return false;
+ }
+ obs_frontend_add_event_callback(event,nullptr);return true;
+}
 void obs_module_unload(){obs_frontend_remove_event_callback(event,nullptr);}
