@@ -791,9 +791,27 @@ lane. Hover a socket for its media type. During a drag, compatible targets
 are highlighted and incompatible targets are dimmed; direction, media type,
 existing adjacency, self-connections and native category boundaries are
 checked before accepting a connection. Connecting a dual-media filter still
-moves the whole native filter, not just one lane. Plugin-specific auxiliary
-textures, sidechains, masks and depth signals need explicit adapters and
-are not presented as generic native chain ports.
+moves the whole native filter, not just one lane. Plugin-specific auxiliary inputs are separate from native chain ports.
+HyperShaderFX filters expose the live texture channels declared by the
+loaded shader, even when node settings are collapsed. A shelf of eligible
+external video sources appears beside the graph. Drag a source output to
+a texture input (or reverse the gesture) to select the existing native
+source binding by UUID and switch that input to OBS Source mode. The
+dashed wire represents the external capture, not a native filter reorder.
+Use × on a bound texture row to disconnect it. Existing image, spectrum
+and noise modes remain available through filter settings.
+
+For this adapter, only already-showing, enabled, unfiltered known leaf
+video providers (color, image, media and supported capture source types)
+are eligible, and the filtered source itself is excluded. Candidate lists
+come from HyperShaderFX's native source picker, bounded to 64 sources;
+settings and candidate eligibility are revalidated at drop time. Hidden,
+removed, filtered, scene/group and arbitrary plugin sources are not
+activated or rewired. Existing unsupported bindings are left intact and
+shown as unavailable to this adapter. Shader switches and source changes
+refresh the ports. This does not support arbitrary intermediate textures,
+scene branching, Sight outputs, HyperDSP sidechains or Timeline control
+ports yet.
 Drag an output port to an input port (or the reverse gesture) to place the
 output's filter immediately before the input's filter. The source output
 moves the connected filter to the start; the terminal output node's input

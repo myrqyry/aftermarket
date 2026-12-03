@@ -6,6 +6,7 @@
 #include <QHash>
 #include <QStringList>
 #include <QRectF>
+#include <QElapsedTimer>
 #include <functional>
 namespace augment {
 struct FilterGraphRow {
@@ -24,6 +25,7 @@ public:
  std::function<void(const QString&,const QString&,const QString&,const QVariant&,const QByteArray&)> edit;
  std::function<void(const QString&)> openNative;
  std::function<void(const QString&,const QString&,const QStringList&,int)> reorder;
+ std::function<void(const QString&,const QString&,int,const QString&,const QByteArray&)> bindAux;
  void setChain(const QString&owner,const QString&name,const QList<FilterGraphRow>&rows,const QString&selection,uint32_t sourceMedia);
  void refreshSettings();
  void reload(){queueRebuild();}
@@ -72,6 +74,11 @@ private:
  QHash<QString,QPointF> ports_;
  QHash<QString,QGraphicsEllipseItem*> portItems_;
  void updatePortHighlights();
+ QHash<QString,QList<FilterGraphAuxSlot>> auxiliary_;
+ QElapsedTimer auxRefresh_;
+ bool auxDestination(const QString&from,const QString&to,QString&filter,int&slot,QString&source)const;
+ bool compatibleWire(const QString&from,const QString&to)const;
+
 
  QString wireTag_,wireHover_;
  QPointF wireCursor_;

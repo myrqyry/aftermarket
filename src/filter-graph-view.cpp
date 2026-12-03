@@ -94,6 +94,12 @@ void FilterGraphView::refreshSettings(){
     if(qobject_cast<QLineEdit*>(w)||qobject_cast<QAbstractSpinBox*>(w)||qobject_cast<QComboBox*>(w))return;
   }
  }
+ if(!auxRefresh_.isValid()||auxRefresh_.elapsed()>=1500){
+  auxRefresh_.restart();
+  for(const auto&r:rows_)if(r.type=="hypershader_filter"){
+   if(readFilterGraphAux(owner_,r.id)!=auxiliary_.value(r.id)){queueRebuild();return;}
+  }
+ }
  for(auto it=revisions_.begin();it!=revisions_.end();++it){
   if(filterGraphRevision(owner_,it.key())!=it.value()){queueRebuild();return;}
  }
@@ -102,6 +108,16 @@ void FilterGraphView::rebuild(){
  const QScopedValueRollback<bool> building(rebuilding_,true);
  const auto oldScroll=verticalScrollBar()->value(),oldX=horizontalScrollBar()->value();
  cancelDrag();cards_.clear();revisions_.clear();bounds_.clear();anchors_.clear();ports_.clear();portItems_.clear();scene()->clear();
+ auxiliary_.clear();
+ QMap<QString,QString> external;
+ for(const auto&r:rows_)if(r.type=="hypershader_filter"){
+  auto available=readFilterGraphAux(owner_,r.id);
+  if(!available.isEmpty()){
+   auxiliary_.insert(r.id,available);
+   for(const auto&slot:available)for(const auto&src:slot.sources)if(external.size()<64||external.contains(src.id))external.insert(src.id,src.name);
+  }
+ }
+ const qreal chainTop=horizontal_&&!external.isEmpty()?margin+100:margin;
  qreal y=margin,x=margin,maxHeight=0,maxRight=0;
  auto colors=palette();
  const QColor wire=colors.color(QPalette::Highlight),outline=colors.color(QPalette::Mid);
@@ -109,7 +125,7 @@ void FilterGraphView::rebuild(){
  auto add=[&](QWidget*w,bool input,bool output,bool enabled,const QString&id=QString{},uint32_t media=0){
   w->setPalette(palette());w->ensurePolished();w->adjustSize();
   auto*proxy=scene()->addWidget(w);
-  const QPointF autoPos(horizontal_?x:margin,horizontal_?margin:y);
+  const QPointF autoPos(horizontal_?x:margin,horizontal_?chainTop:y);
   proxy->setPos(freeLayout_&&!id.isEmpty()?positions_.value(id,autoPos):autoPos);
   const auto r=proxy->sceneBoundingRect();
   if(!id.isEmpty()){
@@ -181,6 +197,22 @@ void FilterGraphView::rebuild(){
    connect(fold,&QToolButton::toggled,this,[this,id](bool checked){if(checked){collapsed_.remove(id);expanded_.insert(id);}else{collapsed_.insert(id);expanded_.remove(id);}queueRebuild();});
    l->addLayout(header);
    auto*type=plain(r.type+((r.media&OBS_SOURCE_VIDEO)?" · Video":"")+((r.media&OBS_SOURCE_AUDIO)?" · Audio":"")+(r.asynchronous?" · Async":"")+(r.enabled?QString{}:" · Bypassed"),w);type->setForegroundRole(QPalette::PlaceholderText);l->addWidget(type);
+   const auto available=auxiliary_.value(id);
+   if(!available.isEmpty()){
+    const auto rev=filterGraphRevision(owner,id);revisions_.insert(id,rev);
+    for(const auto&slot:available){
+     QString binding=slot.mode==0?"None":slot.mode==1?"Image":slot.mode==3?"Spectrum":slot.mode==4?"Noise":"Unavailable source";
+     if(slot.mode==2)for(const auto&src:slot.sources)if(src.id==slot.bound)binding=src.name;
+     auto*line=new QWidget(w);line->setObjectName(controlName(id,"aux-"+QString::number(slot.index)));
+     auto*row=new QHBoxLayout(line);row->setContentsMargins(4,0,0,0);row->setSpacing(3);
+     auto*desc=plain(slot.label+" · "+binding,line);row->addWidget(desc,1);
+     if(slot.mode==2){
+      auto*clear=new QPushButton("×",line);clear->setObjectName(controlName(id,"aux-clear-"+QString::number(slot.index)));clear->setToolTip("Disconnect texture source");clear->setFixedWidth(24);row->addWidget(clear);
+      connect(clear,&QPushButton::clicked,this,[this,owner,id,i=slot.index,rev]{if(owner_==owner&&bindAux)bindAux(owner,id,i,{},rev);queueRebuild();});
+     }
+     l->addWidget(line);
+    }
+   }
    if(show){
     auto model=readFilterGraphSettings(owner,id);revisions_.insert(id,model.revision);
     QString group;int displayed=0;const int maxRows=expanded_.contains(id)?128:12;
@@ -288,8 +320,45 @@ void FilterGraphView::rebuild(){
    auto*native=new QPushButton("Native Filters…",w);native->setToolTip("Open the authoritative OBS filter editor");l->addWidget(native);
    connect(native,&QPushButton::clicked,this,[this,owner]{if(owner_==owner&&openNative)openNative(owner);});
    add(w,true,true,r.enabled,id,r.media);
+   const auto rect=bounds_.value(id);
+   for(const auto&slot:available){
+    auto*line=w->findChild<QWidget*>(controlName(id,"aux-"+QString::number(slot.index)));
+    if(!line)continue;
+    const QPointF point(horizontal_?rect.left():rect.right(),rect.top()+line->mapTo(w,QPoint(0,line->height()/2)).y());
+    const QString tag="am-aux-in:"+id+":"+QString::number(slot.index);
+    ports_.insert(tag,point);
+    QColor color=colors.color(QPalette::Link);
+    auto*item=scene()->addEllipse(point.x()-5,point.y()-5,10,10,QPen(outline),QBrush(color));
+    portItems_.insert(tag,item);item->setData(0,tag);item->setData(1,OBS_SOURCE_VIDEO);item->setData(2,id);item->setData(3,color);item->setData(4,slot.index);
+    item->setZValue(3);item->setCursor(Qt::CrossCursor);item->setToolTip(slot.label+" · External texture input");
+   }
   }
   endpoint("Output","Native OBS processing order",true,false);
+  // External video sources are references, not nodes in the native filter order.
+  const qreal shelfX=std::max(maxRight+gap,cardWidth+2*margin+gap);
+  int i=0;
+  for(auto it=external.cbegin();it!=external.cend();++it,++i){
+   auto*w=card();w->setFixedWidth(200);w->setPalette(palette());
+   auto*l=new QVBoxLayout(w);l->setContentsMargins(8,6,8,6);l->setSpacing(2);
+   auto*title=plain(it.value(),w);l->addWidget(title);l->addWidget(plain("External video source",w));w->ensurePolished();w->adjustSize();
+   auto*p=scene()->addWidget(w);
+   p->setPos(horizontal_?margin+i*238:shelfX,horizontal_?margin:margin+i*100);
+   const auto rect=p->sceneBoundingRect();anchors_.append(rect);
+   maxRight=std::max(maxRight,rect.right());maxHeight=std::max(maxHeight,rect.bottom());
+   const QPointF point(horizontal_?rect.center().x():rect.left(),horizontal_?rect.bottom():rect.center().y());
+   const QString tag="am-aux-out:"+it.key();ports_.insert(tag,point);
+   QColor color=colors.color(QPalette::Link);
+   auto*item=scene()->addEllipse(point.x()-5,point.y()-5,10,10,QPen(outline),QBrush(color));
+   portItems_.insert(tag,item);item->setData(0,tag);item->setData(1,OBS_SOURCE_VIDEO);item->setData(2,it.key());item->setData(3,color);
+   item->setZValue(3);item->setCursor(Qt::CrossCursor);item->setToolTip("External texture source output");
+  }
+  for(auto it=auxiliary_.cbegin();it!=auxiliary_.cend();++it)for(const auto&slot:it.value()){
+   const auto from="am-aux-out:"+slot.bound,to="am-aux-in:"+it.key()+":"+QString::number(slot.index);
+   if(slot.mode!=2||!ports_.contains(from)||!ports_.contains(to))continue;
+   auto a=ports_.value(from),b=ports_.value(to);QPainterPath path(a);
+   qreal mid=(a.x()+b.x())/2;path.cubicTo(mid,a.y(),mid,b.y(),b.x(),b.y());
+   auto*edge=scene()->addPath(path,QPen(colors.color(QPalette::Link),2,Qt::DashLine));edge->setZValue(-1);
+  }
  }
  scene()->setSceneRect(0,0,std::max(maxRight+margin,cardWidth+2*margin),std::max(maxHeight+margin,qreal(100)));
  if(autoFit_)fitWidth();
@@ -297,7 +366,7 @@ void FilterGraphView::rebuild(){
 }
 void FilterGraphView::fitWidth(){
  autoFit_=true;resetTransform();
- const qreal width=(horizontal_||freeLayout_)?cardWidth+2*margin:scene()->sceneRect().width();if(width>0){const qreal ratio=std::clamp((viewport()->width()-6.0)/width,0.5,1.0);scale(ratio,ratio);}
+ const qreal width=(horizontal_||freeLayout_||!auxiliary_.isEmpty())?cardWidth+2*margin:scene()->sceneRect().width();if(width>0){const qreal ratio=std::clamp((viewport()->width()-6.0)/width,0.5,1.0);scale(ratio,ratio);}
 }
 void FilterGraphView::fitAll(){
  if(scene()->sceneRect().isEmpty())return;
@@ -444,10 +513,24 @@ bool FilterGraphView::wireDestination(const QString&from,const QString&to,QStrin
   if(rows_[i].asynchronous!=rows_[original].asynchronous)return false;
  return true;
 }
+bool FilterGraphView::auxDestination(const QString&from,const QString&to,QString&filter,int&slot,QString&source)const{
+ QString out=from,in=to;if(out.startsWith("am-aux-in:"))std::swap(out,in);
+ if(!out.startsWith("am-aux-out:")||!in.startsWith("am-aux-in:")||!portItems_.contains(out)||!portItems_.contains(in))return false;
+ source=portItems_.value(out)->data(2).toString();filter=portItems_.value(in)->data(2).toString();slot=portItems_.value(in)->data(4).toInt();
+ for(const auto&entry:auxiliary_.value(filter))if(entry.index==slot){
+  if(entry.mode==2&&entry.bound==source)return false;
+  for(const auto&src:entry.sources)if(src.id==source)return true;
+ }
+ return false;
+}
+bool FilterGraphView::compatibleWire(const QString&from,const QString&to)const{
+ QString id,source;int target=-1;
+ return wireDestination(from,to,id,target)||auxDestination(from,to,id,target,source);
+}
 void FilterGraphView::updatePortHighlights(){
  for(auto it=portItems_.begin();it!=portItems_.end();++it){
   auto*item=it.value();QString id;int destination=-1;
-  const bool active=wireTag_.isEmpty()||it.key()==wireTag_||wireDestination(wireTag_,it.key(),id,destination);
+  const bool active=wireTag_.isEmpty()||it.key()==wireTag_||compatibleWire(wireTag_,it.key());
   item->setOpacity(active?1.0:.32);
   item->setBrush(QBrush(active?item->data(3).value<QColor>():palette().color(QPalette::Mid)));
   item->setPen(QPen(active&&!wireTag_.isEmpty()?palette().color(QPalette::Highlight):palette().color(QPalette::Mid),active&&!wireTag_.isEmpty()?2:1));
@@ -531,8 +614,12 @@ void FilterGraphView::mouseReleaseEvent(QMouseEvent*e){
   QString id;int target=-1;
   const bool valid=e->button()==Qt::LeftButton&&viewport()->rect().contains(e->position().toPoint())&&
    wireDestination(wireTag_,portAt(e->position().toPoint()),id,target);
+  QString auxFilter,auxSource;int auxSlot=-1;
+  const bool auxValid=e->button()==Qt::LeftButton&&viewport()->rect().contains(e->position().toPoint())&&auxDestination(wireTag_,portAt(e->position().toPoint()),auxFilter,auxSlot,auxSource);
+  const auto auxRevision=revisions_.value(auxFilter);
   const auto owner=dragOwner_;const auto expected=dragOrder_;
   cancelDrag();if(valid&&reorder)reorder(owner,id,expected,target);
+  else if(auxValid&&bindAux){bindAux(owner,auxFilter,auxSlot,auxSource,auxRevision);queueRebuild();}
   e->accept();return;
  }
  if(dragId_.isEmpty()){QGraphicsView::mouseReleaseEvent(e);return;}
@@ -566,7 +653,7 @@ void FilterGraphView::drawForeground(QPainter*p,const QRectF&){
   const auto a=ports_.value(wireTag_);
   const auto b=ports_.value(wireHover_,wireCursor_);
   QString id;int target;
-  const bool valid=wireDestination(wireTag_,wireHover_,id,target);
+  const bool valid=compatibleWire(wireTag_,wireHover_);
   QPen pen(palette().color(valid?QPalette::Highlight:QPalette::Text),2,valid?Qt::SolidLine:Qt::DashLine);
   if(!wireHover_.isEmpty()&&!valid)pen.setColor(palette().color(QPalette::Mid));
   pen.setCosmetic(true);p->setPen(pen);

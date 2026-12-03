@@ -203,6 +203,11 @@ SourceInspectorDock::SourceInspectorDock(QMainWindow *main,QString presetFile,st
   label(feedback_,dragInspectorFilter(owner,id,expected,destination)?"Filter reordered. Undo from OBS Edit menu.":"Drop refused: filter category or chain changed.");
   schedule();
  };
+ filterGraph_->bindAux=[this](const QString&owner,const QString&id,int slot,const QString&source,const QByteArray&expected){
+  if(owner!=target_.source||!currentTargetStillValid())return;
+  label(feedback_,bindFilterGraphAux(owner,id,slot,source,expected)?"Texture binding changed. Undo from OBS Edit menu.":"Texture binding refused: source or shader changed.");
+  schedule();
+ };
  filterGraph_->openNative=[this](const QString&owner){
   if(owner!=target_.source||!currentTargetStillValid())return;
   OBSSourceAutoRelease source=obs_get_source_by_uuid(owner.toUtf8().constData());

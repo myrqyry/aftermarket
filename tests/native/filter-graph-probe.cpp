@@ -1,4 +1,8 @@
 #include <obs-module.h>
+#include <graphics/graphics.h>
+#include <graphics/vec4.h>
+#include <vector>
+#include <cstring>
 #include <obs-frontend-api.h>
 #include <QApplication>
 #include <QMainWindow>
@@ -121,7 +125,90 @@ static void restartProbe(bool seed){
  }
  finish();
 }
+static void auxiliaryProbe(){
+ auto*m=static_cast<QMainWindow*>(obs_frontend_get_main_window());
+ auto*d=m?m->findChild<QDockWidget*>("aftermarket-source-inspector-dock"):nullptr;
+ auto*scene=obs_frontend_get_current_scene();auto*sc=scene?obs_scene_from_source(scene):nullptr;
+ auto*color=obs_data_create();
+ obs_data_set_int(color,"width",160);obs_data_set_int(color,"height",96);obs_data_set_int(color,"color",0xff2050e0);
+ auto*parent=obs_source_create("color_source_v3","Aux parent",color,nullptr);
+ obs_data_set_int(color,"color",0xff40d020);
+ auto*texture=obs_source_create("color_source_v3","Aux texture",color,nullptr);obs_data_release(color);
+ auto*settings=obs_data_create();
+ obs_data_set_int(settings,"preset",1);obs_data_set_int(settings,"preset_schema",2);
+ obs_data_set_string(settings,"shader_file","shaders/root/filter.spatial_studio.effect");
+ obs_data_set_int(settings,"param_environment_mode",1);obs_data_set_double(settings,"param_panel_opacity",0);
+ auto*filter=obs_source_create_private("hypershader_filter","Spatial aux",settings);obs_data_release(settings);
+ auto finish=[&]{if(filter)obs_source_release(filter);if(parent)obs_source_release(parent);if(texture)obs_source_release(texture);if(scene)obs_source_release(scene);if(m)m->close();};
+ if(!d||!sc||!parent||!texture||!filter){check("aux_setup",false);finish();return;}
+ auto*item=obs_scene_add(sc,parent);auto*textureItem=obs_scene_add(sc,texture);
+ obs_sceneitem_select(textureItem,false);obs_sceneitem_select(item,true);obs_source_filter_add(parent,filter);
+ obs_source_inc_showing(texture);wait(2000);
+ d->show();d->setFloating(true);d->resize(1300,800);wait(950);
+ auto*t=d->findChild<QPushButton*>("aftermarket-inspect-filter-graph-toggle");
+ if(t&&!t->isChecked())t->click();wait(350);
+ auto*v=d->findChild<QGraphicsView*>("aftermarket-filter-graph");
+ auto uid=[](obs_source_t*f){return QString::fromUtf8(obs_source_get_uuid(f));};
+ auto port=[&](const QString&tag){if(v)for(auto*item:v->scene()->items())if(item->data(0).toString()==tag)return item;return static_cast<QGraphicsItem*>(nullptr);};
+ const auto input="am-aux-in:"+uid(filter)+":0",output="am-aux-out:"+uid(texture);
+ check("aux_dynamic_slots",port(input)&&port("am-aux-in:"+uid(filter)+":3")&&!port("am-aux-in:"+uid(filter)+":4"));
+ check("aux_safe_source",port(output)&&!port("am-aux-out:"+uid(parent)));
+ auto wire=[&](const QString&from,const QString&to,std::function<void()> concurrent={}){
+  auto*g=port(from),*h=port(to);if(!g||!h)return false;
+  v->centerOn((g->sceneBoundingRect().center()+h->sceneBoundingRect().center())/2);
+  auto start=v->mapFromScene(g->sceneBoundingRect().center()),end=v->mapFromScene(h->sceneBoundingRect().center());
+  if(!v->viewport()->rect().contains(start)||!v->viewport()->rect().contains(end))return false;
+  auto send=[&](QEvent::Type type,QPoint pos,Qt::MouseButton button,Qt::MouseButtons buttons){QMouseEvent e(type,QPointF(pos),QPointF(v->viewport()->mapToGlobal(pos)),button,buttons,Qt::NoModifier);QApplication::sendEvent(v->viewport(),&e);};
+  send(QEvent::MouseButtonPress,start,Qt::LeftButton,Qt::LeftButton);send(QEvent::MouseMove,end,Qt::NoButton,Qt::LeftButton);
+  if(concurrent)concurrent();
+  send(QEvent::MouseButtonRelease,end,Qt::LeftButton,Qt::NoButton);return true;
+ };
+ auto capture=[&]{
+  std::vector<uint8_t> frame;obs_enter_graphics();
+  auto*target=gs_texrender_create(GS_RGBA,GS_ZS_NONE);auto*stage=gs_stagesurface_create(160,96,GS_RGBA);
+  if(target&&stage&&gs_texrender_begin(target,160,96)){
+   gs_projection_push();gs_matrix_push();gs_matrix_identity();gs_ortho(0,160,0,96,-100,100);
+   vec4 clear{};gs_clear(GS_CLEAR_COLOR,&clear,0,0);obs_source_video_render(parent);
+   gs_matrix_pop();gs_projection_pop();gs_texrender_end(target);
+   if(auto*tex=gs_texrender_get_texture(target)){gs_stage_texture(stage,tex);uint8_t*p=nullptr;uint32_t pitch=0;
+    if(gs_stagesurface_map(stage,&p,&pitch)){frame.resize(160*96*4);for(int y=0;y<96;y++)std::memcpy(frame.data()+y*160*4,p+y*pitch,160*4);gs_stagesurface_unmap(stage);}}
+  }
+  if(stage)gs_stagesurface_destroy(stage);if(target)gs_texrender_destroy(target);obs_leave_graphics();return frame;
+ };
+ auto stableFrame=[&]{std::vector<uint8_t> f;for(int i=0;i<8;i++){f=capture();wait(35);}return f;};
+ auto dry=stableFrame();
+ bool lit=false;
+ bool wired=wire(output,input,[&]{auto*a=port(input),*b=port("am-in:"+uid(filter));lit=a&&b&&a->opacity()>.9&&b->opacity()<.6;});wait(500);
+ auto bound=[&]{auto*s=obs_source_get_settings(filter);bool ok=obs_data_get_int(s,"channel0_type")==2&&QString::fromUtf8(obs_data_get_string(s,"channel0_source"))=="hs-source:v1:"+uid(texture);obs_data_release(s);return ok;};
+ check("aux_highlights",wired&&lit);
+ check("aux_native_binding",wired&&bound()&&obs_source_filter_get_index(parent,filter)==0);
+ auto wet=stableFrame();
+ check("aux_render",wet.size()==160*96*4&&dry.size()==wet.size()&&dry!=wet&&wet[(48*160+80)*4+1]>150);
+ check("aux_undo",wired&&history(m,true)&&!bound());wait(950);
+ check("aux_render_undo",stableFrame()==dry);
+ check("aux_redo",wired&&history(m,false)&&bound());wait(950);
+ if(v)v->grab().save(QString::fromUtf8(qgetenv("PRESET_ROOT"))+"/auxiliary.png");
+ auto*clearButton=d->findChild<QPushButton*>("aftermarket-graph-"+uid(filter)+"-aux-clear-0");
+ if(!clearButton&&v)for(auto*item:v->scene()->items())if(auto*p=qgraphicsitem_cast<QGraphicsProxyWidget*>(item)){
+  if(auto*b=p->widget()->findChild<QPushButton*>("aftermarket-graph-"+uid(filter)+"-aux-clear-0")){clearButton=b;break;}
+ }
+ if(clearButton)clearButton->click();wait(500);
+ check("aux_disconnect",clearButton&&!bound()&&stableFrame()==dry);
+ // Guard the commit even if an eligible source becomes filtered after drag begins.
+ auto*blocker=obs_source_create_private("color_filter_v2","Aux dependency guard",nullptr);
+ bool attempted=wire(output,input,[&]{obs_source_filter_add(texture,blocker);});wait(2000);
+ check("aux_stale_source_refused",attempted&&!bound()&&!port(output));
+ obs_source_filter_remove(texture,blocker);obs_source_release(blocker);wait(2200);
+ check("aux_source_reappears",port(output)!=nullptr);
+ auto*newSettings=obs_source_get_settings(filter);
+ obs_data_set_string(newSettings,"shader_file","shaders/root/filter.hue_correct.effect");obs_source_update(filter,newSettings);obs_data_release(newSettings);
+ wait(2500);
+ check("aux_shader_switch",!port(input)&&!port(output));
+ obs_source_dec_showing(texture);finish();
+}
 static void run(){
+ if(qgetenv("PRESET_AUX")=="1"){auxiliaryProbe();return;}
+
  const auto restart=qgetenv("PRESET_RESTART");
  if(restart=="seed"||restart=="read"){restartProbe(restart=="seed");return;}
 

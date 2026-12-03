@@ -252,7 +252,9 @@ Fit the entire canvas, focus a selected node, or middle-drag to navigate.
 Tidy resolves overlaps while retaining non-conflicting positions, and
 multiline text properties open a native plain-text editor. File/directory
 paths and fonts have native pickers. Audio/video ports follow live OBS
-capabilities and incompatible targets dim during wire dragging. The full OBS Filters dialog remains available for complex properties.
+capabilities and incompatible targets dim during wire dragging. HyperShaderFX
+texture sockets follow the loaded shader and can bind eligible external
+video sources with native undo, without changing filter order. The full OBS Filters dialog remains available for complex properties.
 Transform loads and filter edits participate in OBS Edit → Undo/Redo.
 Attached filter results expose supported native actions and read-only property inspection.
 With the optional atkAudio plugin installed, Command Center also opens supported

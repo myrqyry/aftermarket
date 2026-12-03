@@ -2,6 +2,8 @@
 #include "inspector-edits.h"
 #include <obs.hpp>
 #include <QMetaType>
+#include <QSet>
+#include <cstring>
 #include <cmath>
 #include <algorithm>
 namespace augment {
@@ -107,6 +109,89 @@ bool valid(const FilterGraphProperty&r,const QVariant&v){
  }
  return r.kind==OBS_PROPERTY_BOOL;
 }
+}
+namespace {
+constexpr auto hsPrefix="hs-source:v1:";
+bool safeAuxSource(obs_source_t*src,obs_source_t*parent){
+ if(!src||src==parent||obs_source_removed(src)||obs_source_get_type(src)!=OBS_SOURCE_TYPE_INPUT||
+    !(obs_source_get_output_flags(src)&OBS_SOURCE_VIDEO)||!obs_source_enabled(src)||!obs_source_showing(src))return false;
+ // This first adapter deliberately admits only known leaf providers.
+ // Arbitrary plugin-owned rendering dependencies are not introspectable.
+ const auto type=utf(obs_source_get_unversioned_id(src));
+ if(type!="color_source"&&type!="image_source"&&type!="ffmpeg_source"&&type!="window_capture"&&type!="monitor_capture"&&
+    type!="xcomposite_input"&&type!="xshm_input"&&type!="v4l2_input"&&type!="dshow_input"&&type!="av_capture_input")return false;
+ bool dependent=false;
+ auto mark=[](obs_source_t*,obs_source_t*,void*p){*static_cast<bool*>(p)=true;};
+ obs_source_enum_filters(src,mark,&dependent);
+ obs_source_enum_full_tree(src,mark,&dependent);
+ return !dependent;
+}
+QList<FilterGraphAuxSlot> auxSlots(obs_source_t*parent,obs_source_t*f,obs_properties_t*p,obs_data_t*d){
+ QList<FilterGraphAuxSlot> result;
+ if(!f||!p||!d||utf(obs_source_get_unversioned_id(f))!="hypershader_filter")return result;
+ for(int i=0;i<4;++i){
+  QByteArray prefix="channel"+QByteArray::number(i);
+  auto*g=obs_properties_get(p,(prefix+"_group").constData());
+  if(!g||!obs_property_visible(g)||!obs_property_enabled(g)||obs_property_get_type(g)!=OBS_PROPERTY_GROUP)continue;
+  auto*group=obs_property_group_content(g);
+  auto*type=obs_properties_get(group,(prefix+"_type").constData());
+  auto*picker=obs_properties_get(group,(prefix+"_source").constData());
+  if(!type||!picker||!obs_property_enabled(type)||!obs_property_enabled(picker)||
+     obs_property_get_type(type)!=OBS_PROPERTY_LIST||obs_property_list_format(type)!=OBS_COMBO_FORMAT_INT||
+     obs_property_get_type(picker)!=OBS_PROPERTY_LIST||obs_property_list_format(picker)!=OBS_COMBO_FORMAT_STRING)continue;
+  bool supports=false;for(size_t j=0;j<obs_property_list_item_count(type);++j)if(obs_property_list_item_int(type,j)==2&&!obs_property_list_item_disabled(type,j))supports=true;
+  if(!supports)continue;
+  FilterGraphAuxSlot slot;slot.index=i;slot.label=utf(obs_property_description(g));slot.mode=int(obs_data_get_int(d,(prefix+"_type").constData()));
+  if(slot.mode==2){
+   auto saved=utf(obs_data_get_string(d,(prefix+"_source").constData()));
+   if(saved.startsWith(hsPrefix))slot.bound=saved.mid(int(strlen(hsPrefix)));
+   else if(!saved.isEmpty()){
+    OBSSourceAutoRelease legacy=obs_get_source_by_uuid(obs_data_get_string(d,(prefix+"_uuid").constData()));
+    if(!legacy)legacy=obs_get_source_by_name(saved.toUtf8().constData());
+    slot.bound=legacy?utf(obs_source_get_uuid(legacy)):saved;
+   }
+  }
+  QSet<QString> seen;
+  for(size_t j=0;j<obs_property_list_item_count(picker)&&slot.sources.size()<64;++j){
+   if(obs_property_list_item_disabled(picker,j))continue;
+   auto value=utf(obs_property_list_item_string(picker,j));if(!value.startsWith(hsPrefix))continue;
+   auto id=value.mid(int(strlen(hsPrefix)));if(seen.contains(id))continue;seen.insert(id);
+   OBSSourceAutoRelease src=obs_get_source_by_uuid(id.toUtf8().constData());
+   if(safeAuxSource(src,parent))slot.sources.append({id,utf(obs_source_get_name(src))});
+  }
+  result.append(slot);
+ }
+ return result;
+}
+}
+QList<FilterGraphAuxSlot> readFilterGraphAux(const QString&owner,const QString&filter){
+ OBSSourceAutoRelease parent=obs_get_source_by_uuid(owner.toUtf8().constData());
+ auto f=attached(parent,filter);if(!f||utf(obs_source_get_unversioned_id(f))!="hypershader_filter")return {};
+ OBSDataAutoRelease d=obs_source_get_settings(f);OBSProperties p(obs_source_properties(f));
+ return auxSlots(parent,f,p,d);
+}
+bool bindFilterGraphAux(const QString&owner,const QString&filter,int index,const QString&source,const QByteArray&expected){
+ OBSSourceAutoRelease parent=obs_get_source_by_uuid(owner.toUtf8().constData());
+ auto f=attached(parent,filter);if(!f||expected.isEmpty()||index<0||index>3)return false;
+ OBSDataAutoRelease d=obs_source_get_settings(f);if(revision(d)!=expected)return false;
+ OBSProperties p(obs_source_properties(f));
+ const auto available=auxSlots(parent,f,p,d);
+ auto it=std::find_if(available.begin(),available.end(),[&](const auto&s){return s.index==index;});
+ if(it==available.end()||revision(d)!=expected)return false;
+ if(source.isEmpty()){
+  if(it->mode!=2)return false;
+ }else{
+  if(it->mode==2&&it->bound==source)return false;
+  if(std::none_of(it->sources.begin(),it->sources.end(),[&](const auto&s){return s.id==source;}))return false;
+ }
+ const QByteArray prefix="channel"+QByteArray::number(index);
+ obs_data_set_int(d,(prefix+"_type").constData(),source.isEmpty()?0:2);
+ obs_data_set_string(d,(prefix+"_source").constData(),source.isEmpty()?"":(QString(hsPrefix)+source).toUtf8().constData());
+ obs_data_set_string(d,(prefix+"_uuid").constData(),source.toUtf8().constData());
+ auto after=revision(d);
+ if(after.isEmpty()||after==expected){OBSDataAutoRelease before=obs_data_create_from_json(expected.constData());obs_source_reset_settings(f,before);return false;}
+ obs_source_update(f,d);
+ return recordInspectorFilterSettings(owner,filter,expected,after);
 }
 QByteArray filterGraphRevision(const QString&source,const QString&filter){
  OBSSourceAutoRelease parent=obs_get_source_by_uuid(source.toUtf8().constData());
