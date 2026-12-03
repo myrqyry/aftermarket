@@ -29,6 +29,8 @@ public:
  void setSelected(const QString&id);
  void zoomBy(double ratio);
  void fitWidth();
+ void fitAll();
+ void focusSelected();
  void setHorizontal(bool);
  void setFreeLayout(bool);
  void resetLayout();
@@ -39,6 +41,7 @@ protected:
  void resizeEvent(QResizeEvent*)override;
  void changeEvent(QEvent*)override;
  void mousePressEvent(QMouseEvent*)override;
+ void mouseDoubleClickEvent(QMouseEvent*)override;
  void mouseMoveEvent(QMouseEvent*)override;
  void mouseReleaseEvent(QMouseEvent*)override;
  void keyPressEvent(QKeyEvent*)override;
@@ -59,6 +62,10 @@ private:
  void loadLayout();
  bool saveLayout();
  QHash<QString,QRectF> bounds_;
+ QList<QRectF> anchors_;
+ bool placementClear(const QString&id,const QPointF&pos)const;
+ bool middlePanning_=false;
+ QPoint panLast_;
  QHash<QString,QPointF> ports_;
  QString wireTag_,wireHover_;
  QPointF wireCursor_;

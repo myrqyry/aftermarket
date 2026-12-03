@@ -141,8 +141,13 @@ SourceInspectorDock::SourceInspectorDock(QMainWindow *main,QString presetFile,st
 
  filterList_=new QListWidget(this);filterList_->setObjectName("aftermarket-inspect-filter-list");root->addWidget(filterList_,1);
  filterGraph_=new FilterGraphView(this,QFileInfo(presetFile).dir().filePath("filter-graph-layouts.json"));root->addWidget(filterGraph_,1);filterGraph_->hide();
- graphToolbar_=new QWidget(this);auto *graphTools=new QHBoxLayout(graphToolbar_);graphTools->setContentsMargins(0,0,0,0);
+ graphToolbar_=new QWidget(this);auto *graphRows=new QVBoxLayout(graphToolbar_);graphRows->setContentsMargins(0,0,0,0);graphRows->setSpacing(3);
+ auto *graphTools=new QHBoxLayout;graphTools->setSpacing(3);graphRows->addLayout(graphTools);
+ auto *layoutTools=new QHBoxLayout;layoutTools->setSpacing(3);graphRows->addLayout(layoutTools);
  auto *zoomOut=new QPushButton("−",graphToolbar_),*fit=new QPushButton("Fit width",graphToolbar_),*zoomIn=new QPushButton("+",graphToolbar_);
+ fit->setObjectName("aftermarket-filter-graph-fit-node");
+ auto *fitAll=new QPushButton("All",graphToolbar_);fitAll->setObjectName("aftermarket-filter-graph-fit-all");fitAll->setToolTip("Fit entire graph in view");
+ auto *focusNode=new QPushButton("Focus",graphToolbar_);focusNode->setObjectName("aftermarket-filter-graph-focus");focusNode->setToolTip("Focus selected filter");
  auto *direction=new QPushButton("Horizontal",graphToolbar_);direction->setObjectName("aftermarket-filter-graph-direction");direction->setCheckable(true);
  direction->setToolTip("Switch between vertical and horizontal filter flow");
  zoomOut->setAccessibleName("Zoom graph out");zoomIn->setAccessibleName("Zoom graph in");
@@ -155,10 +160,13 @@ SourceInspectorDock::SourceInspectorDock(QMainWindow *main,QString presetFile,st
  connect(freeLayout,&QPushButton::toggled,this,[this](bool on){filterGraph_->setFreeLayout(on);});
  connect(resetLayout,&QPushButton::clicked,this,[this]{filterGraph_->resetLayout();});
  filterGraph_->layoutFeedback=[this](const QString&message){label(feedback_,message);};
- graphTools->addWidget(zoomOut);graphTools->addWidget(fit,1);graphTools->addWidget(zoomIn);graphTools->addWidget(direction);graphTools->addWidget(reload);graphTools->addWidget(freeLayout);graphTools->addWidget(resetLayout);root->addWidget(graphToolbar_);graphToolbar_->hide();
+ graphTools->addWidget(zoomOut);graphTools->addWidget(fit,1);graphTools->addWidget(zoomIn);graphTools->addWidget(fitAll);graphTools->addWidget(focusNode);
+ layoutTools->addWidget(direction,1);layoutTools->addWidget(freeLayout);layoutTools->addWidget(resetLayout);layoutTools->addWidget(reload);root->addWidget(graphToolbar_);graphToolbar_->hide();
  connect(zoomOut,&QPushButton::clicked,this,[this]{filterGraph_->zoomBy(1/1.2);});
  connect(zoomIn,&QPushButton::clicked,this,[this]{filterGraph_->zoomBy(1.2);});
  connect(fit,&QPushButton::clicked,this,[this]{filterGraph_->fitWidth();});
+ connect(fitAll,&QPushButton::clicked,this,[this]{filterGraph_->fitAll();});
+ connect(focusNode,&QPushButton::clicked,this,[this]{filterGraph_->focusSelected();});
  connect(direction,&QPushButton::toggled,this,[this,direction,fit](bool horizontal){filterGraph_->setHorizontal(horizontal);direction->setText(horizontal?"Vertical":"Horizontal");fit->setText(horizontal?"Fit nodes":"Fit width");});
  connect(graphToggle_,&QPushButton::toggled,this,[this,transformArea](bool graph){
   if(graph&&editor_->dirty()){

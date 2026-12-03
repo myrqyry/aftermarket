@@ -759,7 +759,11 @@ The native Qt canvas replaces the list and hides transform/usage controls
 to make room for the graph. It displays source input, native filter instances,
 and output in enumeration/processing order (audio and video still execute in
 their respective OBS callbacks). Use Horizontal/Vertical to switch layout,
-zoom buttons or Ctrl+wheel, and drag empty canvas space to pan. Nodes expose
+zoom buttons or Ctrl+wheel, and drag empty canvas space or middle-drag
+anywhere to pan. All fits the whole chain; Focus zooms to the selected
+filter. Below half-size zoom, the canvas is a read-only overview:
+double-click a node to return to its editable settings. Switching sources
+returns the viewport to the start of the graph. Nodes expose
 the filter's current visible boolean, integer, floating point, simple text,
 fixed-choice, and color/alpha settings, including supported nested groups; numeric/text
 changes commit on editing completion and checkbox/list changes commit directly.
@@ -793,7 +797,9 @@ the existing native chain.
 **Free layout:** Enable Free in the graph toolbar to position filter nodes
 independently of processing order. Drag the grip to a new canvas location;
 the outline previews the destination and the existing wires are redrawn
-on release. Port wiring still reorders the native chain. The source and
+on release. Drops that would overlap another card or endpoint are refused;
+this does not automatically rearrange existing positions after a property
+expansion or native reorder. Port wiring still reorders the native chain. The source and
 output endpoints remain automatic anchors. Positions are saved atomically
 in an owner-only local graph-layout configuration, scoped to the source UUID
 and horizontal/vertical direction, not in filter settings or scene data.

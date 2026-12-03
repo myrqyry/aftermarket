@@ -53,7 +53,7 @@ FilterGraphView::FilterGraphView(QWidget*parent,QString layoutFile):QGraphicsVie
  setDragMode(QGraphicsView::ScrollHandDrag);setTransformationAnchor(AnchorUnderMouse);
  setResizeAnchor(AnchorViewCenter);setAlignment(Qt::AlignHCenter|Qt::AlignTop);
  setMinimumSize(100,120);setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Expanding);
- setToolTip("Drag matching ports to insert filters in the native chain. Drag the background to pan; Ctrl+wheel to zoom.");
+ setToolTip("Drag matching ports to insert filters. Middle-drag anywhere to pan; Ctrl+wheel to zoom. Double-click a node in overview to focus it.");
 }
 FilterGraphView::~FilterGraphView(){
  rebuilding_=true;scene()->clear();
@@ -61,7 +61,11 @@ FilterGraphView::~FilterGraphView(){
 void FilterGraphView::setChain(const QString&owner,const QString&name,const QList<FilterGraphRow>&rows,const QString&selection){
  const bool changed=owner_!=owner;
  if(changed){collapsed_.clear();expanded_.clear();}
- if(changed||name_!=name||rows_!=rows){owner_=owner;name_=name;rows_=rows;selected_=selection;if(changed)loadLayout();rebuild();}
+ if(changed||name_!=name||rows_!=rows){
+  owner_=owner;name_=name;rows_=rows;selected_=selection;
+  if(changed)loadLayout();rebuild();
+  if(changed){horizontalScrollBar()->setValue(horizontalScrollBar()->minimum());verticalScrollBar()->setValue(verticalScrollBar()->minimum());}
+ }
  else setSelected(selection);
 }
 void FilterGraphView::setSelected(const QString&id){
@@ -92,7 +96,7 @@ void FilterGraphView::refreshSettings(){
 void FilterGraphView::rebuild(){
  const QScopedValueRollback<bool> building(rebuilding_,true);
  const auto oldScroll=verticalScrollBar()->value(),oldX=horizontalScrollBar()->value();
- cancelDrag();cards_.clear();revisions_.clear();bounds_.clear();ports_.clear();scene()->clear();
+ cancelDrag();cards_.clear();revisions_.clear();bounds_.clear();anchors_.clear();ports_.clear();scene()->clear();
  qreal y=margin,x=margin,maxHeight=0,maxRight=0;
  auto colors=palette();
  const QColor wire=colors.color(QPalette::Highlight),outline=colors.color(QPalette::Mid);
@@ -113,6 +117,7 @@ void FilterGraphView::rebuild(){
    grip->setToolTip(freeLayout_?"Drag to position this node (processing order unchanged)":"Drag to reorder this native filter");
    for(int j=-1;j<=1;j++){auto*line=scene()->addLine(handle.center().x()+j*7,handle.center().y()-2,handle.center().x()+j*7,handle.center().y()+2,QPen(wire,2));line->setZValue(5);line->setData(0,"am-drag:"+id);}
   }
+  if(id.isEmpty())anchors_.append(r);
   const QPointF top=horizontal_?QPointF(r.left(),r.top()+22):QPointF(r.center().x(),r.top()),
                 bottom=horizontal_?QPointF(r.right(),r.top()+22):QPointF(r.center().x(),r.bottom());
   if(input&&hasPrevious){
@@ -239,6 +244,30 @@ void FilterGraphView::fitWidth(){
  autoFit_=true;resetTransform();
  const qreal width=(horizontal_||freeLayout_)?cardWidth+2*margin:scene()->sceneRect().width();if(width>0){const qreal ratio=std::clamp((viewport()->width()-6.0)/width,0.5,1.0);scale(ratio,ratio);}
 }
+void FilterGraphView::fitAll(){
+ if(scene()->sceneRect().isEmpty())return;
+ cancelDrag();autoFit_=false;resetTransform();
+ const QRectF r=scene()->sceneRect();
+ const qreal ratio=std::clamp(std::min((viewport()->width()-12.0)/r.width(),(viewport()->height()-12.0)/r.height()),0.0001,1.0);
+ scale(ratio,ratio);centerOn(r.center());
+}
+void FilterGraphView::focusSelected(){
+ if(!bounds_.contains(selected_))return;
+ cancelDrag();autoFit_=false;resetTransform();
+ const auto r=bounds_.value(selected_);
+ const qreal ratio=std::clamp((viewport()->width()-20.0)/r.width(),0.5,1.0);
+ scale(ratio,ratio);centerOn(r.center());
+ // Prefer the node's header when its settings extend past the viewport.
+ if(r.height()*ratio>viewport()->height())centerOn(r.center().x(),r.top()+viewport()->height()/(2*ratio)-8);
+}
+bool FilterGraphView::placementClear(const QString&id,const QPointF&pos)const{
+ if(!bounds_.contains(id))return false;
+ const QRectF proposed=QRectF(pos,bounds_.value(id).size()).adjusted(-4,-10,4,4);
+ for(auto it=bounds_.cbegin();it!=bounds_.cend();++it)
+  if(it.key()!=id&&proposed.intersects(it.value().adjusted(-4,-10,4,4)))return false;
+ for(const auto&r:anchors_)if(proposed.intersects(r.adjusted(-4,-4,4,4)))return false;
+ return true;
+}
 void FilterGraphView::setHorizontal(bool horizontal){
  if(horizontal_==horizontal)return;horizontal_=horizontal;loadLayout();rebuild();fitWidth();
  horizontalScrollBar()->setValue(horizontalScrollBar()->minimum());verticalScrollBar()->setValue(verticalScrollBar()->minimum());
@@ -279,7 +308,7 @@ void FilterGraphView::resetLayout(){
  rebuild();fitWidth();if(layoutFeedback)layoutFeedback("Automatic node layout restored.");
 }
 void FilterGraphView::zoomBy(double ratio){
- const auto target=std::clamp(transform().m11()*ratio,0.5,2.0);autoFit_=false;
+ const auto target=std::clamp(transform().m11()*ratio,0.0001,2.0);autoFit_=false;
  if(transform().m11()>0)scale(target/transform().m11(),target/transform().m11());
 }
 void FilterGraphView::wheelEvent(QWheelEvent*e){
@@ -290,6 +319,7 @@ void FilterGraphView::resizeEvent(QResizeEvent*e){QGraphicsView::resizeEvent(e);
 void FilterGraphView::changeEvent(QEvent*e){QGraphicsView::changeEvent(e);if(e->type()==QEvent::PaletteChange||e->type()==QEvent::StyleChange)queueRebuild();}
 QString FilterGraphView::portAt(QPoint pos)const{
  // A fixed screen-space hit radius remains reachable even when zoomed out.
+ if(transform().m11()<.5)return {};
  QString hit;int best=13*13;
  for(auto it=ports_.cbegin();it!=ports_.cend();++it){
   QPoint d=mapFromScene(it.value())-pos;int dist=d.x()*d.x()+d.y()*d.y();
@@ -324,10 +354,18 @@ bool FilterGraphView::wireDestination(const QString&from,const QString&to,QStrin
 }
 void FilterGraphView::hideEvent(QHideEvent*e){cancelDrag();QGraphicsView::hideEvent(e);}
 void FilterGraphView::cancelDrag(){
- if(dragId_.isEmpty()&&wireTag_.isEmpty())return;
+ if(dragId_.isEmpty()&&wireTag_.isEmpty()&&!middlePanning_)return;
+ middlePanning_=false;
  placing_=false;wireTag_.clear();wireHover_.clear();dragId_.clear();dragOwner_.clear();dragOrder_.clear();dropIndex_=-1;viewport()->unsetCursor();viewport()->update();
 }
 void FilterGraphView::mousePressEvent(QMouseEvent*e){
+ if(e->button()==Qt::MiddleButton){
+  cancelDrag();middlePanning_=true;panLast_=e->position().toPoint();autoFit_=false;
+  viewport()->setCursor(Qt::ClosedHandCursor);e->accept();return;
+ }
+ if(e->button()==Qt::LeftButton&&transform().m11()<.5){
+  e->accept();return;
+ }
  if(e->button()==Qt::LeftButton){
   const auto port=portAt(e->position().toPoint());
   if(!port.isEmpty()){
@@ -350,7 +388,22 @@ void FilterGraphView::mousePressEvent(QMouseEvent*e){
  }
  QGraphicsView::mousePressEvent(e);
 }
+void FilterGraphView::mouseDoubleClickEvent(QMouseEvent*e){
+ if(e->button()==Qt::LeftButton&&transform().m11()<.5){
+  const auto p=mapToScene(e->position().toPoint());
+  for(const auto&r:rows_)if(bounds_.value(r.id).contains(p)){
+   if(select)select(owner_,r.id);setSelected(r.id);focusSelected();e->accept();return;
+  }
+ }
+ QGraphicsView::mouseDoubleClickEvent(e);
+}
 void FilterGraphView::mouseMoveEvent(QMouseEvent*e){
+ if(middlePanning_){
+  const QPoint p=e->position().toPoint(),delta=p-panLast_;panLast_=p;
+  horizontalScrollBar()->setValue(horizontalScrollBar()->value()-delta.x());
+  verticalScrollBar()->setValue(verticalScrollBar()->value()-delta.y());
+  e->accept();return;
+ }
  if(!wireTag_.isEmpty()){
   wireCursor_=mapToScene(e->position().toPoint());wireHover_=portAt(e->position().toPoint());
   viewport()->update();e->accept();return;
@@ -372,6 +425,7 @@ void FilterGraphView::mouseMoveEvent(QMouseEvent*e){
  dropIndex_=index;viewport()->update();e->accept();
 }
 void FilterGraphView::mouseReleaseEvent(QMouseEvent*e){
+ if(middlePanning_){if(e->button()==Qt::MiddleButton)cancelDrag();e->accept();return;}
  if(!wireTag_.isEmpty()){
   QString id;int target=-1;
   const bool valid=e->button()==Qt::LeftButton&&viewport()->rect().contains(e->position().toPoint())&&
@@ -386,6 +440,10 @@ void FilterGraphView::mouseReleaseEvent(QMouseEvent*e){
   const bool moved=(e->position().toPoint()-dragStart_).manhattanLength()>=QApplication::startDragDistance();
   const auto preview=placementPreview_;cancelDrag();
   if(e->button()==Qt::LeftButton&&moved&&owner_==owner&&viewport()->rect().contains(e->position().toPoint())){
+   if(!placementClear(id,preview)){
+    if(layoutFeedback)layoutFeedback("Node would overlap another node. Choose an empty position.");
+    e->accept();return;
+   }
    const auto old=positions_;positions_.insert(id,preview);
    if(!saveLayout()){positions_=old;if(layoutFeedback)layoutFeedback("Could not save graph layout.");}
    else {if(layoutFeedback)layoutFeedback("Node position saved; filter order unchanged.");queueRebuild();}
@@ -399,7 +457,7 @@ void FilterGraphView::mouseReleaseEvent(QMouseEvent*e){
  e->accept();
 }
 void FilterGraphView::keyPressEvent(QKeyEvent*e){
- if(e->key()==Qt::Key_Escape&&(!dragId_.isEmpty()||!wireTag_.isEmpty())){cancelDrag();e->accept();return;}
+ if(e->key()==Qt::Key_Escape&&(!dragId_.isEmpty()||!wireTag_.isEmpty()||middlePanning_)){cancelDrag();e->accept();return;}
  QGraphicsView::keyPressEvent(e);
 }
 void FilterGraphView::drawForeground(QPainter*p,const QRectF&){
@@ -419,8 +477,10 @@ void FilterGraphView::drawForeground(QPainter*p,const QRectF&){
  if(placing_&&!dragId_.isEmpty()){
   const auto original=bounds_.value(dragId_);
   QRectF ghost(placementPreview_,original.size());
-  QColor fill=palette().color(QPalette::Highlight);fill.setAlpha(40);
-  QPen pen(palette().color(QPalette::Highlight),2,Qt::DashLine);pen.setCosmetic(true);
+  const bool clear=placementClear(dragId_,placementPreview_);
+  QColor accent=palette().color(clear?QPalette::Highlight:QPalette::Mid);
+  QColor fill=accent;fill.setAlpha(40);
+  QPen pen(accent,2,clear?Qt::DashLine:Qt::DotLine);pen.setCosmetic(true);
   p->setPen(pen);p->setBrush(fill);p->drawRoundedRect(ghost,5,5);
   p->setBrush(Qt::NoBrush);return;
  }
@@ -434,7 +494,7 @@ void FilterGraphView::drawForeground(QPainter*p,const QRectF&){
 }
 void FilterGraphView::drawBackground(QPainter*p,const QRectF&r){
  p->fillRect(r,palette().brush(QPalette::Window));QColor dot=palette().color(QPalette::Mid);dot.setAlpha(100);p->setPen(dot);
- const qreal step=16;
+ const qreal step=16*std::pow(2.0,std::max(0.0,std::ceil(std::log2(0.5/std::max(transform().m11(),0.0001)))));
  for(qreal y=std::floor(r.top()/step)*step;y<=r.bottom();y+=step)
   for(qreal x=std::floor(r.left()/step)*step;x<=r.right();x+=step)p->drawPoint(QPointF(x,y));
 }

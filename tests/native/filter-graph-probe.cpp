@@ -248,6 +248,42 @@ static void run(){
  const auto stored=persisted().value(uid(first)).toArray();
  check("free_disk_saved",stored.size()==2&&std::abs(stored[0].toDouble()+139-placed.x())<9&&
        std::abs(stored[1].toDouble()-2-placed.y())<9&&!(QFileInfo(layoutPath).permissions()&(QFileDevice::ReadGroup|QFileDevice::WriteGroup|QFileDevice::ReadOther|QFileDevice::WriteOther)));
+ // A drop directly over a neighbouring node must not hide its controls.
+ if(v)v->horizontalScrollBar()->setValue(v->horizontalScrollBar()->minimum());
+ bool collision=relocate(first,position(last)-position(first));wait(300);
+ check("free_overlap_refused",collision&&QLineF(placed,position(first)).length()<2&&persisted().value(uid(first)).toArray()==stored);
+ // Fit the entire canvas, not just one node; jump back to a selected node.
+ auto*fitAll=d->findChild<QPushButton*>("aftermarket-filter-graph-fit-all");
+ auto*focusNode=d->findChild<QPushButton*>("aftermarket-filter-graph-focus");
+ if(fitAll)fitAll->click();wait(200);
+ bool fits=v&&fitAll&&v->viewport()->rect().adjusted(-2,-2,2,2).contains(v->mapFromScene(v->sceneRect()).boundingRect());
+ check("fit_all",fits);
+ auto*chosen=qobject_cast<QPushButton*>(findFor(first,"select"));
+ if(chosen)chosen->click();
+ if(focusNode)focusNode->click();wait(200);
+ check("focus_selected",focusNode&&chosen&&v->transform().m11()>=.75&&v->viewport()->rect().contains(v->mapFromScene(position(first))));
+ // Middle-button pan works even over a property widget and never edits it.
+ auto*controlPan=qobject_cast<QDoubleSpinBox*>(findFor(first,"property-gamma"));
+ bool middle=false;
+ if(v&&controlPan){
+  const int oldX=v->horizontalScrollBar()->value(),oldY=v->verticalScrollBar()->value();
+  auto start=v->mapFromScene(position(first)+QPointF(0,80));
+  auto end=start+QPoint(-100,-80);
+  if(v->viewport()->rect().contains(start)&&v->viewport()->rect().contains(end)){
+   auto send=[&](QEvent::Type type,QPoint pos,Qt::MouseButton button,Qt::MouseButtons buttons){
+    QMouseEvent e(type,QPointF(pos),QPointF(v->viewport()->mapToGlobal(pos)),button,buttons,Qt::NoModifier);
+    QApplication::sendEvent(v->viewport(),&e);
+   };
+   const double before=gamma(first);
+   send(QEvent::MouseButtonPress,start,Qt::MiddleButton,Qt::MiddleButton);
+   send(QEvent::MouseMove,end,Qt::NoButton,Qt::MiddleButton);
+   send(QEvent::MouseButtonRelease,end,Qt::MiddleButton,Qt::NoButton);
+   middle=(v->horizontalScrollBar()->value()!=oldX||v->verticalScrollBar()->value()!=oldY)&&gamma(first)==before;
+  }
+ }
+ check("middle_pan",middle);
+ if(v)v->horizontalScrollBar()->setValue(v->horizontalScrollBar()->minimum());
+ if(auto*fit=d->findChild<QPushButton*>("aftermarket-filter-graph-fit-node"))fit->click();wait(150);
  // The free arrangement belongs to the source; it is not inherited by a
  // different source, and a return reloads it from the persisted store.
  auto *other=obs_source_create("color_source_v3","Other graph layout",nullptr,nullptr);
@@ -258,6 +294,7 @@ static void run(){
  obs_sceneitem_select(otherItem,false);obs_sceneitem_select(i,true);obs_sceneitem_remove(otherItem);
  obs_source_remove(other);obs_source_release(otherFilter);obs_source_release(other);wait(950);
  check("free_source_restore",QLineF(placed,position(first)).length()<2);
+ check("source_view_reset",v&&v->horizontalScrollBar()->value()==v->horizontalScrollBar()->minimum()&&v->verticalScrollBar()->value()==v->verticalScrollBar()->minimum());
  // Rewiring still changes order even in Free mode; a positioned node
  // remains pinned to the same location through order changes and undo.
  if(v)v->horizontalScrollBar()->setValue(v->horizontalScrollBar()->minimum());
@@ -273,6 +310,41 @@ static void run(){
  check("free_reset",moved&&reset&&QLineF(original,position(first)).length()<2&&obs_source_filter_get_index(s,first)==nativeBefore);
  check("free_reset_persisted",persisted().isEmpty());
  if(free&&free->isChecked())free->click();wait(200);
+ // At overview scale the canvas is read-only: double-click to focus a
+ // real node instead of accidentally changing a tiny embedded control.
+ d->resize(620,620);wait(250);if(fitAll)fitAll->click();wait(250);
+ bool overview=v&&fitAll&&v->transform().m11()<.5&&v->viewport()->rect().adjusted(-2,-2,2,2).contains(v->mapFromScene(v->sceneRect()).boundingRect());
+ check("overview_narrow",overview);
+ bool overviewFocus=false,overviewSafe=false;
+ if(overview){
+  auto*g=grip(first);
+  auto*toggle=qobject_cast<QCheckBox*>(findFor(first,"enabled"));
+  QGraphicsProxyWidget*proxy=nullptr;
+  if(toggle)for(auto*item:v->scene()->items())if(auto*p=qgraphicsitem_cast<QGraphicsProxyWidget*>(item);p&&p->widget()->isAncestorOf(toggle)){proxy=p;break;}
+  auto send=[&](QEvent::Type type,QPoint pos,Qt::MouseButton button,Qt::MouseButtons buttons){
+   QMouseEvent e(type,QPointF(pos),QPointF(v->viewport()->mapToGlobal(pos)),button,buttons,Qt::NoModifier);
+   QApplication::sendEvent(v->viewport(),&e);
+  };
+  if(proxy&&toggle){
+   auto pos=v->mapFromScene(proxy->mapToScene(proxy->subWidgetRect(toggle).center()));
+   bool enabled=obs_source_enabled(first);
+   send(QEvent::MouseButtonPress,pos,Qt::LeftButton,Qt::LeftButton);
+   send(QEvent::MouseButtonRelease,pos,Qt::LeftButton,Qt::NoButton);wait(150);
+   overviewSafe=obs_source_enabled(first)==enabled;
+  }
+  if(g){
+   auto pos=v->mapFromScene(g->sceneBoundingRect().center()+QPointF(0,35));
+   send(QEvent::MouseButtonDblClick,pos,Qt::LeftButton,Qt::LeftButton);
+   send(QEvent::MouseButtonRelease,pos,Qt::LeftButton,Qt::NoButton);
+   wait(250);
+   overviewFocus=v->transform().m11()>=.75&&v->viewport()->rect().contains(v->mapFromScene(position(first)));
+  }
+ }
+ check("overview_read_only",overviewSafe);
+ check("overview_doubleclick_focus",overviewFocus);
+ d->resize(1100,700);wait(250);
+ if(auto*fit=d->findChild<QPushButton*>("aftermarket-filter-graph-fit-node"))fit->click();wait(150);
+
  if(v){v->horizontalScrollBar()->setValue(v->horizontalScrollBar()->maximum()/2);v->grab().save(QString::fromUtf8(qgetenv("PRESET_ROOT"))+"/graph-horizontal.png");}
  // Use an actual async-capable input with sync and async filters.
  obs_source_info inputInfo{};inputInfo.id="am_graph_async_input";inputInfo.type=OBS_SOURCE_TYPE_INPUT;inputInfo.output_flags=OBS_SOURCE_ASYNC_VIDEO;
