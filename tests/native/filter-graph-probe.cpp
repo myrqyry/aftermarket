@@ -8,6 +8,12 @@
 #include <QGraphicsProxyWidget>
 #include <QGraphicsPathItem>
 #include <QMouseEvent>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonArray>
+#include <QKeyEvent>
 #include <QColorDialog>
 #include <QComboBox>
 #include <QSpinBox>
@@ -203,6 +209,70 @@ static void run(){
  if(cancel){cancel->setCurrentColor(QColor(255,0,0,0));cancel->reject();}wait(250);
  data=obs_source_get_settings(dynamic);check("color_cancel",cancel&&obs_data_get_int(data,"tint")==0x80402010);obs_data_release(data);
 
+ // Free placement changes geometry, never OBS processing order.
+ auto*free=d->findChild<QPushButton*>("aftermarket-filter-graph-free");
+ auto*reset=d->findChild<QPushButton*>("aftermarket-filter-graph-reset");
+ check("free_controls",free&&reset);
+ if(v)v->horizontalScrollBar()->setValue(v->horizontalScrollBar()->minimum());
+ auto position=[&](obs_source_t*f){auto*g=grip(f);return g?g->sceneBoundingRect().center():QPointF(-1,-1);};
+ auto relocate=[&](obs_source_t*f,QPointF delta){
+  auto*g=grip(f);if(!g)return false;
+  QPoint start=v->mapFromScene(g->sceneBoundingRect().center()),end=v->mapFromScene(g->sceneBoundingRect().center()+delta);
+  if(!v->viewport()->rect().contains(start)||!v->viewport()->rect().contains(end))return false;
+  auto send=[&](QEvent::Type type,QPoint pos,Qt::MouseButton button,Qt::MouseButtons buttons){
+   QMouseEvent e(type,QPointF(pos),QPointF(v->viewport()->mapToGlobal(pos)),button,buttons,Qt::NoModifier);
+   QApplication::sendEvent(v->viewport(),&e);
+  };
+  send(QEvent::MouseButtonPress,start,Qt::LeftButton,Qt::LeftButton);
+  send(QEvent::MouseMove,end,Qt::NoButton,Qt::LeftButton);
+  send(QEvent::MouseButtonRelease,end,Qt::LeftButton,Qt::NoButton);return true;
+ };
+ if(free)free->click();wait(200);
+ QPointF original=position(first);int nativeBefore=obs_source_filter_get_index(s,first);
+ bool moved=free&&relocate(first,QPointF(30,85));wait(350);
+ QPointF placed=position(first);
+ check("free_move",moved&&QLineF(original,placed).length()>60);
+ check("free_native_unchanged",moved&&obs_source_filter_get_index(s,first)==nativeBefore);
+ if(t)t->click();wait(150);if(t)t->click();wait(350);
+ check("free_reopen",moved&&QLineF(placed,position(first)).length()<2);
+ if(direction)direction->click();wait(250);if(direction)direction->click();wait(250);
+ check("free_orientation_restore",moved&&QLineF(placed,position(first)).length()<2);
+ // Read the actual persisted configuration, not just the view's cache.
+ const QString layoutPath=QString::fromUtf8(qgetenv("PRESET_ROOT"))+"/home/.config/obs-studio/plugin_config/aftermarket/filter-graph-layouts.json";
+ auto persisted=[&](){
+  QFile f(layoutPath);if(!f.open(QIODevice::ReadOnly))return QJsonObject{};
+  auto outer=QJsonDocument::fromJson(f.readAll()).object();
+  auto payload=outer.value("types").toObject().value("filter-graph:v1:horizontal").toObject().value(uid(s)).toString();
+  return QJsonDocument::fromJson(payload.toUtf8()).object().value("positions").toObject();
+ };
+ const auto stored=persisted().value(uid(first)).toArray();
+ check("free_disk_saved",stored.size()==2&&std::abs(stored[0].toDouble()+139-placed.x())<9&&
+       std::abs(stored[1].toDouble()-2-placed.y())<9&&!(QFileInfo(layoutPath).permissions()&(QFileDevice::ReadGroup|QFileDevice::WriteGroup|QFileDevice::ReadOther|QFileDevice::WriteOther)));
+ // The free arrangement belongs to the source; it is not inherited by a
+ // different source, and a return reloads it from the persisted store.
+ auto *other=obs_source_create("color_source_v3","Other graph layout",nullptr,nullptr);
+ auto *otherFilter=obs_source_create_private("color_filter_v2","Other filter",nullptr);
+ auto *otherScene=obs_frontend_get_current_scene();auto *otherItem=obs_scene_add(obs_scene_from_source(otherScene),other);obs_source_release(otherScene);
+ obs_source_filter_add(other,otherFilter);obs_sceneitem_select(i,false);obs_sceneitem_select(otherItem,true);wait(950);
+ check("free_source_isolated",position(first)==QPointF(-1,-1)&&position(otherFilter)!=QPointF(-1,-1));
+ obs_sceneitem_select(otherItem,false);obs_sceneitem_select(i,true);obs_sceneitem_remove(otherItem);
+ obs_source_remove(other);obs_source_release(otherFilter);obs_source_release(other);wait(950);
+ check("free_source_restore",QLineF(placed,position(first)).length()<2);
+ // Rewiring still changes order even in Free mode; a positioned node
+ // remains pinned to the same location through order changes and undo.
+ if(v)v->horizontalScrollBar()->setValue(v->horizontalScrollBar()->minimum());
+ bool freeWire=wire("am-out:"+uid(last),"am-in:"+uid(first));wait(350);
+ check("free_wire_reorders",freeWire&&obs_source_filter_get_index(s,last)==prior&&QLineF(placed,position(first)).length()<2);
+ check("free_wire_undo",freeWire&&history(m,true)&&obs_source_filter_get_index(s,last)==beforeWire);wait(950);
+ if(v)v->horizontalScrollBar()->setValue(v->horizontalScrollBar()->minimum());
+ // Capture the actual non-linear layout before resetting it.
+ if(v)v->grab().save(QString::fromUtf8(qgetenv("PRESET_ROOT"))+"/graph-free.png");
+
+ // Reset returns geometry to the native order without editing it.
+ if(reset)reset->click();wait(300);
+ check("free_reset",moved&&reset&&QLineF(original,position(first)).length()<2&&obs_source_filter_get_index(s,first)==nativeBefore);
+ check("free_reset_persisted",persisted().isEmpty());
+ if(free&&free->isChecked())free->click();wait(200);
  if(v){v->horizontalScrollBar()->setValue(v->horizontalScrollBar()->maximum()/2);v->grab().save(QString::fromUtf8(qgetenv("PRESET_ROOT"))+"/graph-horizontal.png");}
  // Use an actual async-capable input with sync and async filters.
  obs_source_info inputInfo{};inputInfo.id="am_graph_async_input";inputInfo.type=OBS_SOURCE_TYPE_INPUT;inputInfo.output_flags=OBS_SOURCE_ASYNC_VIDEO;

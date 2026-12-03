@@ -787,8 +787,21 @@ Settings edits record undo/redo with exact pre/post user-settings snapshots and
 refuse stale edits/history rather than overwriting external changes.
 List returns to the existing inspector. A pending transform draft must be
 applied or discarded before entering graph mode. The graph does not create
-parallel processing, custom texture routing, or freely positioned nodes;
-ports and connections edit the existing native chain.
+parallel processing or custom texture routing; ports and connections edit
+the existing native chain.
+
+**Free layout:** Enable Free in the graph toolbar to position filter nodes
+independently of processing order. Drag the grip to a new canvas location;
+the outline previews the destination and the existing wires are redrawn
+on release. Port wiring still reorders the native chain. The source and
+output endpoints remain automatic anchors. Positions are saved atomically
+in an owner-only local graph-layout configuration, scoped to the source UUID
+and horizontal/vertical direction, not in filter settings or scene data.
+Toggle Free off to view the automatic chain without discarding positions;
+turn it back on to restore them. Reset layout clears saved positions for
+the current source and direction without changing filter order. New nodes
+start in their automatic slots; overlapping custom placements may need
+manual adjustment. Free mode must be enabled to view saved positions.
 
 **Inline filters:** Search names, check/uncheck the enabled state, or select
 a filter and use the arrow buttons to move it within its native filter

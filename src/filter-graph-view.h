@@ -1,5 +1,6 @@
 #pragma once
 #include "filter-graph-properties.h"
+#include "property-presets.h"
 #include <QGraphicsView>
 #include <QSet>
 #include <QHash>
@@ -15,7 +16,7 @@ struct FilterGraphRow {
 };
 class FilterGraphView final:public QGraphicsView {
 public:
- explicit FilterGraphView(QWidget *parent);
+ explicit FilterGraphView(QWidget *parent,QString layoutFile);
  ~FilterGraphView() override;
  std::function<void(const QString&,const QString&)> select;
  std::function<void(const QString&,const QString&,bool)> bypass;
@@ -29,6 +30,9 @@ public:
  void zoomBy(double ratio);
  void fitWidth();
  void setHorizontal(bool);
+ void setFreeLayout(bool);
+ void resetLayout();
+ std::function<void(const QString&)> layoutFeedback;
 protected:
  void drawBackground(QPainter*,const QRectF&)override;
  void wheelEvent(QWheelEvent*)override;
@@ -47,6 +51,13 @@ private:
  QHash<QString,QByteArray> revisions_;
  QHash<QString,QWidget*> cards_;
  bool autoFit_=true,queued_=false,horizontal_=false,rebuilding_=false;
+ PropertyPresets layouts_;
+ QHash<QString,QPointF> positions_;
+ bool freeLayout_=false,placing_=false;
+ QPointF placementOrigin_,placementPreview_,placementStart_;
+ QString layoutType()const;
+ void loadLayout();
+ bool saveLayout();
  QHash<QString,QRectF> bounds_;
  QHash<QString,QPointF> ports_;
  QString wireTag_,wireHover_;

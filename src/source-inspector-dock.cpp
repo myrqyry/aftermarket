@@ -2,6 +2,8 @@
 #include "shared-inspector/transform-editor.hpp"
 #include "obs-note-targets.h"
 #include <QToolButton>
+#include <QFileInfo>
+#include <QDir>
 #include <QMenu>
 #include "plugin-theme-icons.h"
 #include <obs.hpp>
@@ -49,7 +51,7 @@ void selected(obs_scene_t *scene,Selection &s){
  s.ancestors.remove(scene);
 }
 }
-SourceInspectorDock::SourceInspectorDock(QMainWindow *main,QString presetFile,std::shared_ptr<ContextNotes> notes):QWidget(main),presets_(std::move(presetFile)),notes_(std::move(notes)){
+SourceInspectorDock::SourceInspectorDock(QMainWindow *main,QString presetFile,std::shared_ptr<ContextNotes> notes):QWidget(main),presets_(presetFile),notes_(std::move(notes)){
  setObjectName("aftermarket-source-inspector");
  auto *root=new QVBoxLayout(this);root->setContentsMargins(6,6,6,6);
  auto *header=new QHBoxLayout;heading_=new QLabel("Select one source",this);
@@ -138,7 +140,7 @@ SourceInspectorDock::SourceInspectorDock(QMainWindow *main,QString presetFile,st
  graphToggle_=new QPushButton("Graph",this);graphToggle_->setObjectName("aftermarket-inspect-filter-graph-toggle");graphToggle_->setCheckable(true);graphToggle_->setToolTip("Switch native filter list / graph");viewRow->addWidget(graphToggle_);root->addLayout(viewRow);
 
  filterList_=new QListWidget(this);filterList_->setObjectName("aftermarket-inspect-filter-list");root->addWidget(filterList_,1);
- filterGraph_=new FilterGraphView(this);root->addWidget(filterGraph_,1);filterGraph_->hide();
+ filterGraph_=new FilterGraphView(this,QFileInfo(presetFile).dir().filePath("filter-graph-layouts.json"));root->addWidget(filterGraph_,1);filterGraph_->hide();
  graphToolbar_=new QWidget(this);auto *graphTools=new QHBoxLayout(graphToolbar_);graphTools->setContentsMargins(0,0,0,0);
  auto *zoomOut=new QPushButton("−",graphToolbar_),*fit=new QPushButton("Fit width",graphToolbar_),*zoomIn=new QPushButton("+",graphToolbar_);
  auto *direction=new QPushButton("Horizontal",graphToolbar_);direction->setObjectName("aftermarket-filter-graph-direction");direction->setCheckable(true);
@@ -146,7 +148,14 @@ SourceInspectorDock::SourceInspectorDock(QMainWindow *main,QString presetFile,st
  zoomOut->setAccessibleName("Zoom graph out");zoomIn->setAccessibleName("Zoom graph in");
  auto *reload=new QPushButton(graphToolbar_);reload->setIcon(style()->standardIcon(QStyle::SP_BrowserReload));reload->setAccessibleName("Reload graph settings");reload->setToolTip("Reload node settings and property metadata");
  connect(reload,&QPushButton::clicked,this,[this]{filterGraph_->reload();});
- graphTools->addWidget(zoomOut);graphTools->addWidget(fit,1);graphTools->addWidget(zoomIn);graphTools->addWidget(direction);graphTools->addWidget(reload);root->addWidget(graphToolbar_);graphToolbar_->hide();
+ auto *freeLayout=new QPushButton("Free",graphToolbar_);freeLayout->setObjectName("aftermarket-filter-graph-free");freeLayout->setCheckable(true);
+ freeLayout->setToolTip("Free node placement; drag grips without changing processing order");
+ auto *resetLayout=new QPushButton(graphToolbar_);resetLayout->setObjectName("aftermarket-filter-graph-reset");
+ resetLayout->setIcon(style()->standardIcon(QStyle::SP_DialogResetButton));resetLayout->setAccessibleName("Reset graph layout");resetLayout->setToolTip("Reset positions for this source and direction");
+ connect(freeLayout,&QPushButton::toggled,this,[this](bool on){filterGraph_->setFreeLayout(on);});
+ connect(resetLayout,&QPushButton::clicked,this,[this]{filterGraph_->resetLayout();});
+ filterGraph_->layoutFeedback=[this](const QString&message){label(feedback_,message);};
+ graphTools->addWidget(zoomOut);graphTools->addWidget(fit,1);graphTools->addWidget(zoomIn);graphTools->addWidget(direction);graphTools->addWidget(reload);graphTools->addWidget(freeLayout);graphTools->addWidget(resetLayout);root->addWidget(graphToolbar_);graphToolbar_->hide();
  connect(zoomOut,&QPushButton::clicked,this,[this]{filterGraph_->zoomBy(1/1.2);});
  connect(zoomIn,&QPushButton::clicked,this,[this]{filterGraph_->zoomBy(1.2);});
  connect(fit,&QPushButton::clicked,this,[this]{filterGraph_->fitWidth();});
