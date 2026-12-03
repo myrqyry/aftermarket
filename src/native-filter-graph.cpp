@@ -58,9 +58,10 @@ public:
   header->addStretch();toggle=new QPushButton("Graph",this);toggle->setObjectName("aftermarket-native-filter-graph-toggle");
   toggle->setCheckable(true);toggle->setAutoDefault(false);toggle->setToolTip("Switch between native Filters list and graph");header->addWidget(toggle);root->addLayout(header);
   body=new QWidget(this);auto*bodyLayout=new QVBoxLayout(body);bodyLayout->setContentsMargins(0,0,0,0);bodyLayout->setSpacing(4);
-  auto*tools=new QHBoxLayout;
+  nav=new QWidget(this);nav->setObjectName("aftermarket-native-filter-graph-navigation");
+  auto*tools=new QHBoxLayout(nav);tools->setContentsMargins(0,0,0,0);tools->setSpacing(4);header->insertWidget(0,nav);nav->hide();
   auto button=[&](QString label,QString key,auto callback){
-   auto*b=new QPushButton(label,body);b->setObjectName("aftermarket-native-filter-graph-"+key);b->setAutoDefault(false);
+   auto*b=new QPushButton(label,tools->parentWidget()?tools->parentWidget():body);b->setObjectName("aftermarket-native-filter-graph-"+key);b->setAutoDefault(false);
    connect(b,&QPushButton::clicked,this,callback);tools->addWidget(b);return b;
   };
   button("−","zoom-out",[this]{graph->zoomBy(1/1.2);});
@@ -70,15 +71,15 @@ public:
   button("Focus","focus",[this]{graph->focusSelected();});
   auto*direction=button("Horizontal","direction",[this](bool on){graph->setHorizontal(on);});direction->setCheckable(true);
   connect(direction,&QPushButton::toggled,this,[direction](bool on){direction->setText(on?"Vertical":"Horizontal");});
-  auto*layoutTools=new QHBoxLayout;tools->addStretch();bodyLayout->addLayout(tools);tools=layoutTools;
+  auto*layoutTools=new QHBoxLayout;layoutTools->setSpacing(4);tools=layoutTools;
   auto*free=button("Free","free",[this](bool on){graph->setFreeLayout(on);});free->setCheckable(true);
   button("Reset","reset",[this]{graph->resetLayout();});
   auto*tidy=button("Tidy","tidy",[this]{graph->tidyLayout();});tidy->setEnabled(false);
   connect(free,&QPushButton::toggled,tidy,&QPushButton::setEnabled);
   button("Reload","reload",[this]{graph->reload();});
-  tools->addStretch();bodyLayout->addLayout(tools);
-  auto*actions=new QHBoxLayout;auto*add=new QPushButton("Add filter…",body),*remove=new QPushButton("Remove selected…",body);
-  add->setAutoDefault(false);remove->setAutoDefault(false);actions->addWidget(add);actions->addWidget(remove);actions->addStretch();bodyLayout->addLayout(actions);
+  tools->addStretch();
+  auto*add=new QPushButton("Add filter…",body),*remove=new QPushButton("Remove selected…",body);
+  add->setAutoDefault(false);remove->setAutoDefault(false);tools->addWidget(add);tools->addWidget(remove);bodyLayout->addLayout(tools);
   add->setObjectName("aftermarket-native-filter-graph-add");remove->setObjectName("aftermarket-native-filter-graph-remove");
   graph=new FilterGraphView(body,path);bodyLayout->addWidget(graph,1);direction->click();
   feedback=new QLabel(body);feedback->setTextFormat(Qt::PlainText);feedback->setWordWrap(true);bodyLayout->addWidget(feedback);
@@ -112,7 +113,7 @@ public:
  void restore(){if(toggle->isChecked())toggle->setChecked(false);}
 private:
  QString id,sceneCollection,selected;
- QPushButton*toggle=nullptr;QWidget*body=nullptr;FilterGraphView*graph=nullptr;QLabel*feedback=nullptr;
+ QPushButton*toggle=nullptr;QWidget*body=nullptr,*nav=nullptr;FilterGraphView*graph=nullptr;QLabel*feedback=nullptr;
  QTimer timer;QList<QPair<QPointer<QWidget>,bool>> nativeVisibility;
  QList<QPointer<QAction>> removedActions;
  QPointer<QBoxLayout> columns;int leftStretch=0,rightStretch=0;
@@ -161,10 +162,10 @@ private:
    for(auto name:{"actionRemoveFilter","actionMoveUp","actionMoveDown","actionRenameFilter"})if(auto*a=dialog->findChild<QAction*>(name))if(dialog->actions().contains(a)){removedActions.append(a);dialog->removeAction(a);}
    dialog->setProperty("aftermarketNativeGraphActive",true);
    if(auto*w=dialog->findChild<QWidget*>("aftermarket-property-presets"))w->hide();
-   active=true;toggle->setText("List");setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Expanding);body->show();
+   active=true;nav->show();toggle->setText("List");setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Expanding);body->show();
    refresh();graph->fitWidth();
   }else{
-   active=false;body->hide();toggle->setText("Graph");setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Maximum);
+   active=false;nav->hide();body->hide();toggle->setText("Graph");setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Maximum);
    for(auto&v:nativeVisibility)if(v.first)v.first->setVisible(v.second);
    nativeVisibility.clear();if(columns){columns->setStretch(0,leftStretch);columns->setStretch(1,rightStretch);columns.clear();}
    for(auto&a:removedActions)if(a)dialog->addAction(a);removedActions.clear();

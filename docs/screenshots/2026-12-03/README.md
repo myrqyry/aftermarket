@@ -9,3 +9,15 @@ Actual native OBS Filters window, captured during the passing staged
 two Color Correction filters and source names are test fixtures. The graph
 is horizontally scrolled and the second filter is bypassed. This is not a
 mockup or a capture of the user's production scene collection.
+
+
+## ComfyUI-inspired visual refresh
+
+![Polished native graph in the default dark theme](native-filter-graph-polished-dark.png)
+
+![Polished native graph in Colorway Neumorphic Rosé Pine Dawn Love](native-filter-graph-polished-colorway-light.png)
+
+Actual isolated native OBS renders, not mockups. Rounded cards, tinted
+headers, typed sockets and compact controls retain the same native graph
+and undo semantics. The Colorway image is from a separate session using
+the installed theme, not a simulated recolor.

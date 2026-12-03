@@ -764,7 +764,14 @@ are excluded until their parent-layout side effects are qualified.
    editor, preset footer and Restore Defaults. The selected node is
    selected in the native list when returning.
 
-![Native Filters dialog with the alternate Graph view](screenshots/2026-12-03/native-filter-graph.png)
+![Native Filters dialog with the alternate Graph view](screenshots/2026-12-03/native-filter-graph-polished-dark.png)
+
+Rounded node surfaces and their title bars follow the active Qt palette;
+selection uses an outline, bypass is labeled and its incoming wire is
+dashed. Horizontal flow labels native sockets explicitly. Cyan denotes
+video and amber denotes audio; auxiliary wires use the matching media
+color with a dashed stroke. The canvas and inline controls adapt to
+light and dark themes. [Colorway light-theme example](screenshots/2026-12-03/native-filter-graph-polished-colorway-light.png).
 
 This is a native Qt canvas in the original OBS dialog. It is bound to
 the exact source opened by OBS, not the current scene selection. Unknown
@@ -940,7 +947,7 @@ windows still need dedicated runtime qualification.
 
 #### Graph verification
 
-The native-window checkpoint `ec6b4d5` passed 15/15 native window
+The visual refresh passed 21/21 native-window checks in default dark and Colorway Neumorphic Rosé Pine Dawn, including palette changes, rendered header/body surfaces and selection/bypass state. The staged build passed 82/82 existing graph checks, 12/12 texture and 10/10 standalone sidechain checks, and 55/55 CTests. The earlier native-window checkpoint `ec6b4d5` passed 15/15 native window
 interaction checks, 81/81 existing graph checks, 41/41 native preset
 checks and 55/55 CTests on Linux OBS 32.2.0. The earlier graph adapters
 passed 12/12 texture, 10/10 standalone sidechain and 11/11 Builder checks.

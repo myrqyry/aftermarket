@@ -16,6 +16,7 @@ Q_DECLARE_METATYPE(OBSSource);
 #include <QGraphicsScene>
 #include <QGraphicsProxyWidget>
 #include <QGraphicsPathItem>
+#include <QGraphicsEllipseItem>
 #include <QMouseEvent>
 #include <QFile>
 #include <QFileInfo>
@@ -381,11 +382,29 @@ static void nativeWindowProbe(){
   }return nullptr;
  };
  check("window_owner",control(first,"select")&&control(last,"select"));
+ auto node=[&](obs_source_t*f)->QWidget*{
+  if(v)for(auto*i:v->scene()->items())if(auto*p=qgraphicsitem_cast<QGraphicsProxyWidget*>(i))
+   if(p->widget()->findChild<QWidget*>("aftermarket-graph-"+uid(f)+"-select"))return p->widget();
+  return nullptr;
+ };
+ auto*firstCard=node(first);
+ auto*header=firstCard?firstCard->findChild<QWidget*>("aftermarket-graph-node-header"):nullptr;
+ check("window_style_header",header&&header->height()>=24&&header->width()>=firstCard->width()-4);
+ auto*title=qobject_cast<QPushButton*>(control(first,"select"));
+ check("window_style_title",title&&title->styleSheet().contains("text-align: left")&&title->styleSheet().contains("background: transparent"));
+ auto pixel=[&](QWidget*c,int y){return c?c->grab().toImage().pixelColor(7,y):QColor();};
+ auto top=pixel(firstCard,12),lower=pixel(firstCard,firstCard?firstCard->height()-16:0);
+ check("window_style_surfaces",top.isValid()&&lower.isValid()&&top!=lower);
+ auto*lastTitle=qobject_cast<QPushButton*>(control(last,"select"));if(lastTitle)lastTitle->click();wait(120);
+ check("window_style_selection",node(last)&&node(last)->property("amGraphSelected").toBool()&&node(first)&&!node(first)->property("amGraphSelected").toBool());
+ if(title)title->click();wait(100);
+
  auto*spin=qobject_cast<QDoubleSpinBox*>(control(first,"property-gamma"));
  if(spin){spin->setValue(.35);QMetaObject::invokeMethod(spin,"editingFinished");}wait(350);
  check("window_edit",spin&&std::abs(gamma(first)-.35)<.01);
  auto*on=qobject_cast<QCheckBox*>(control(last,"enabled"));if(on)on->click();wait(350);
  check("window_bypass",on&&!obs_source_enabled(last));
+ check("window_style_bypass",node(last)&&node(last)->property("amGraphBypassed").toBool());
  auto*select=qobject_cast<QPushButton*>(control(first,"select"));if(select)select->click();wait(200);
  QPushButton*native=nullptr;if(v)for(auto*i:v->scene()->items())if(auto*p=qgraphicsitem_cast<QGraphicsProxyWidget*>(i)){
   if(p->widget()->findChild<QWidget*>("aftermarket-graph-"+uid(first)+"-select"))for(auto*b:p->widget()->findChildren<QPushButton*>())if(b->text()=="Native Filters…")native=b;
@@ -419,7 +438,31 @@ static void nativeWindowProbe(){
  check("window_add_undo",pick&&history(m,true));wait(450);
  count=0;obs_source_enum_filters(source,[](obs_source_t*,obs_source_t*,void*p){++*static_cast<int*>(p);},&count);
  check("window_add_undo_count",count==2);
- if(v)dlg->grab().save(QString::fromUtf8(qgetenv("PRESET_ROOT"))+"/native-graph.png");
+ if(v){
+  dlg->resize(1450,900);wait(150);
+  auto*all=dlg->findChild<QPushButton*>("aftermarket-native-filter-graph-all");if(all)all->click();wait(200);
+  dlg->grab().save(QString::fromUtf8(qgetenv("PRESET_ROOT"))+"/native-graph.png");
+  const auto originalPixel=pixel(node(first),12);const auto old=v->palette();auto light=old;
+  const bool wasLight=old.color(QPalette::Window).lightness()>140;
+  light.setColor(QPalette::Window,QColor("#e6e8ec"));light.setColor(QPalette::Base,QColor("#ffffff"));
+  light.setColor(QPalette::Button,QColor("#d6dae1"));light.setColor(QPalette::Text,QColor("#23252a"));
+  light.setColor(QPalette::WindowText,QColor("#23252a"));light.setColor(QPalette::ButtonText,QColor("#23252a"));
+  light.setColor(QPalette::Highlight,QColor("#3768a2"));light.setColor(QPalette::Mid,QColor("#9da4ad"));
+  if(wasLight){
+   light.setColor(QPalette::Window,QColor("#20232a"));light.setColor(QPalette::Base,QColor("#252934"));
+   light.setColor(QPalette::Button,QColor("#353b48"));light.setColor(QPalette::Text,QColor("#e5e8ed"));
+   light.setColor(QPalette::WindowText,QColor("#e5e8ed"));light.setColor(QPalette::ButtonText,QColor("#e5e8ed"));
+   light.setColor(QPalette::Mid,QColor("#555e6c"));
+  }
+  v->setPalette(light);wait(450);auto changedPixel=pixel(node(first),12);
+  const auto image=node(first)?node(first)->grab().toImage():QImage();
+  int darkText=0;
+  if(!image.isNull())for(int y=40;y<std::min(170,image.height());++y)for(int x=12;x<std::min(90,image.width());++x)
+   if(wasLight?image.pixelColor(x,y).lightness()>185:image.pixelColor(x,y).lightness()<100)++darkText;
+  check("window_style_palette",changedPixel.isValid()&&originalPixel.isValid()&&(wasLight?originalPixel.lightness()>changedPixel.lightness()+45:changedPixel.lightness()>originalPixel.lightness()+45)&&darkText>35);
+  dlg->grab().save(QString::fromUtf8(qgetenv("PRESET_ROOT"))+"/native-graph-light.png");
+  v->setPalette(old);wait(250);
+ }
  obs_source_filter_remove(source,last);wait(950);check("window_external_remove",!control(last,"select")&&control(first,"select"));
  t->click();wait(400);check("window_list_restored",list->isVisible()&&split->isVisible()&&list->count()==1);
  dlg->close();wait(350);obs_frontend_open_source_filters(other);wait(650);
@@ -828,6 +871,10 @@ static void run(){
  auto*audio=obs_source_create_private(audioInfo.id,"Audio only",nullptr);obs_source_filter_add(mixed,audio);wait(950);
  auto*audioPort=port("am-out:"+uid(audio)),*sourceAudio=port("am-out:@source:audio");
  check("dynamic_audio_ports",audioPort&&audioPort->data(1).toUInt()==OBS_SOURCE_AUDIO&&sourceAudio&&sourceAudio->data(1).toUInt()==OBS_SOURCE_AUDIO&&port("am-in:@output:audio"));
+ auto*audioSocket=qgraphicsitem_cast<QGraphicsEllipseItem*>(port("am-out:"+uid(audio)));
+ auto*videoSocket=qgraphicsitem_cast<QGraphicsEllipseItem*>(port("am-out:"+uid(sync)));
+ check("typed_socket_color",audioSocket&&videoSocket&&audioSocket->brush().color()!=videoSocket->brush().color()&&audioSocket->rect().width()>=12&&videoSocket->rect().width()>=12);
+
  // Different media types must not be connectable even when the category matches.
  int audioBefore=obs_source_filter_get_index(mixed,audio),videoBefore=obs_source_filter_get_index(mixed,sync);
  if(v){

@@ -264,10 +264,13 @@ the native dialog, not a new dock or a replacement for OBS's filter engine.
 **List** restores the original editor, preview, presets and Defaults.
 The optional Source Inspector also offers the same graph canvas.
 
-![Native OBS Filters dialog in Graph mode, with editable Color Correction nodes](docs/screenshots/2026-12-03/native-filter-graph.png)
+![Native OBS Filters dialog in Graph mode, with editable Color Correction nodes](docs/screenshots/2026-12-03/native-filter-graph-polished-dark.png)
 
-*Actual isolated OBS 32.2.0 session, using two built-in Color Correction
-filters. One is bypassed; the canvas is horizontally scrolled.*
+*Actual isolated OBS 32.2.0 session with built-in Color Correction filters,
+one bypassed. The ComfyUI-inspired presentation uses theme-aware rounded
+cards, a compact header and labeled, colored audio/video sockets.*
+
+[Colorway light-theme example](docs/screenshots/2026-12-03/native-filter-graph-polished-colorway-light.png).
 
 - Edit visible scalar, fixed-choice, color/alpha, multiline text, file,
   directory and font properties directly on the node. Unsupported or
