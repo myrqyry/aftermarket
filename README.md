@@ -242,6 +242,10 @@ to see its declared OBS setting IDs, types and scalar values without editing it.
 Open **Docks → Source Inspector** to follow source selection, edit the scene-item
 transform with Apply/Discard, save/load named transform presets, add/search/toggle/reorder/remove
 filters and check scene references, or open native Properties and Filters.
+Use **Graph** in Source Inspector for a native node view of the same filter
+chain, with inline scalar settings, bypass, zoom/pan and horizontal/vertical
+layout. Select a node to reorder or remove it using the existing native
+actions. The full OBS Filters dialog remains available for complex properties.
 Transform loads and filter edits participate in OBS Edit → Undo/Redo.
 Attached filter results expose supported native actions and read-only property inspection.
 With the optional atkAudio plugin installed, Command Center also opens supported

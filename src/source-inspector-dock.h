@@ -5,6 +5,7 @@
 #include <QTimer>
 #include "quick-find.h"
 #include "inspector-edits.h"
+#include "filter-graph-view.h"
 #include "property-presets.h"
 #include "context-notes.h"
 namespace loam_inspector {class TransformEditor;}
@@ -42,8 +43,12 @@ private:
  QPushButton *pin_,*properties_,*filters_,*usageButton_;
  QLineEdit *search_;
  QListWidget *filterList_;
- struct FilterRow{QString id,name,type;bool enabled;bool operator==(const FilterRow &o)const{return id==o.id&&name==o.name&&type==o.type&&enabled==o.enabled;}};
+ using FilterRow=FilterGraphRow;
  QList<FilterRow> filterRows_;
+ FilterGraphView *filterGraph_;
+ QPushButton *graphToggle_;
+ QWidget *graphToolbar_;
+ void updateFilterGraph();
  QComboBox *transformPresets_;
  QPushButton *saveTransform_,*loadTransform_,*deleteTransform_,*up_,*down_,*addFilter_,*removeFilter_;
  QLabel *feedback_;

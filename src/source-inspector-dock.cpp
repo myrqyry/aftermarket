@@ -66,22 +66,23 @@ SourceInspectorDock::SourceInspectorDock(QMainWindow *main,QString presetFile,st
  auto *buttons=new QHBoxLayout;properties_=new QPushButton("Properties…",this);properties_->setObjectName("aftermarket-inspect-properties");
  filters_=new QPushButton("Filters…",this);filters_->setObjectName("aftermarket-inspect-filters");
  buttons->addWidget(properties_);buttons->addWidget(filters_);root->addLayout(buttons);
- transform_=new QLabel(this);transform_->setTextFormat(Qt::PlainText);transform_->setWordWrap(true);transform_->setObjectName("aftermarket-inspect-transform");auto *transformRow=new QHBoxLayout;transformRow->addWidget(transform_,1);
- itemNote_=new QToolButton(this);itemNote_->setObjectName("aftermarket-item-note");itemNote_->setAutoRaise(true);itemNote_->setText("ⓘ");itemNote_->setAccessibleName("Edit scene item note");itemNote_->hide();transformRow->addWidget(itemNote_,0,Qt::AlignTop);root->addLayout(transformRow);
+ auto *transformArea=new QWidget(this);auto *transformLayout=new QVBoxLayout(transformArea);transformLayout->setContentsMargins(0,0,0,0);root->addWidget(transformArea);
+ transform_=new QLabel(transformArea);transform_->setTextFormat(Qt::PlainText);transform_->setWordWrap(true);transform_->setObjectName("aftermarket-inspect-transform");auto *transformRow=new QHBoxLayout;transformRow->addWidget(transform_,1);
+ itemNote_=new QToolButton(this);itemNote_->setObjectName("aftermarket-item-note");itemNote_->setAutoRaise(true);itemNote_->setText("ⓘ");itemNote_->setAccessibleName("Edit scene item note");itemNote_->hide();transformRow->addWidget(itemNote_,0,Qt::AlignTop);transformLayout->addLayout(transformRow);
  connect(itemNote_,&QToolButton::clicked,this,[this]{editSourceNote(true);});
  transform_->setContextMenuPolicy(Qt::CustomContextMenu);
  connect(transform_,&QWidget::customContextMenuRequested,this,[this](const QPoint &p){
   if(target_.item<0)return;const auto target=target_;QMenu menu(this);menu.addAction(itemNote_->isHidden()?"Add item note…":"Edit item note…",this,[this,target]{if(target_.source==target.source&&target_.scene==target.scene&&target_.item==target.item)editSourceNote(true);});menu.exec(transform_->mapToGlobal(p));
  });
  editorToggle_=new QPushButton("Edit transform",this);
- editorToggle_->setObjectName("aftermarket-transform-editor-toggle");editorToggle_->setCheckable(true);root->addWidget(editorToggle_);
+ editorToggle_->setObjectName("aftermarket-transform-editor-toggle");editorToggle_->setCheckable(true);transformLayout->addWidget(editorToggle_);
  editorPanel_=new QWidget(this);auto *editorLayout=new QVBoxLayout(editorPanel_);editorLayout->setContentsMargins(0,0,0,0);
  editor_=new loam_inspector::TransformEditor(editorPanel_);editorLayout->addWidget(editor_,1);
  auto *editorButtons=new QHBoxLayout;
  editorDiscard_=new QPushButton("Discard",editorPanel_);editorDiscard_->setObjectName("aftermarket-transform-discard");
  editorApply_=new QPushButton("Apply",editorPanel_);editorApply_->setObjectName("aftermarket-transform-apply");
  editorButtons->addStretch();editorButtons->addWidget(editorDiscard_);editorButtons->addWidget(editorApply_);editorLayout->addLayout(editorButtons);
- root->addWidget(editorPanel_,1);editorPanel_->hide();
+ transformLayout->addWidget(editorPanel_,1);editorPanel_->hide();
  connect(editorToggle_,&QPushButton::toggled,this,[this](bool shown){editorPanel_->setVisible(shown);if(shown)refresh();});
  connect(editorDiscard_,&QPushButton::clicked,this,[this]{resetEditor();refresh();label(feedback_,"Transform draft discarded.");});
  connect(editorApply_,&QPushButton::clicked,this,[this]{
@@ -103,7 +104,7 @@ SourceInspectorDock::SourceInspectorDock(QMainWindow *main,QString presetFile,st
  loadTransform_=new QPushButton(this);loadTransform_->setObjectName("aftermarket-inspect-transform-load");loadTransform_->setIcon(style()->standardIcon(QStyle::SP_DialogOpenButton));loadTransform_->setToolTip("Load named transform preset");loadTransform_->setAccessibleName("Load transform preset");
  deleteTransform_=new QPushButton(this);deleteTransform_->setIcon(style()->standardIcon(QStyle::SP_TrashIcon));deleteTransform_->setToolTip("Delete named transform preset");deleteTransform_->setAccessibleName("Delete transform preset");
  for(auto *button:{saveTransform_,loadTransform_,deleteTransform_})button->setFixedWidth(qMax(button->sizeHint().height(),style()->pixelMetric(QStyle::PM_SmallIconSize)+14));
- presetRow->addWidget(saveTransform_);presetRow->addWidget(loadTransform_);presetRow->addWidget(deleteTransform_);root->addLayout(presetRow);
+ presetRow->addWidget(saveTransform_);presetRow->addWidget(loadTransform_);presetRow->addWidget(deleteTransform_);transformLayout->addLayout(presetRow);
  feedback_=new QLabel(this);feedback_->setTextFormat(Qt::PlainText);feedback_->setWordWrap(true);feedback_->setObjectName("aftermarket-inspect-feedback");root->addWidget(feedback_);
  editor_->onChanged=[this]{updateEditorActions();};
  refreshPresetNames();
@@ -132,8 +133,56 @@ SourceInspectorDock::SourceInspectorDock(QMainWindow *main,QString presetFile,st
    if(presets_.remove("transform:v1",name)){refreshPresetNames();label(feedback_,"Preset deleted.");}
   });prompt->open();
  });
- search_=new QLineEdit(this);search_->setPlaceholderText("Search filters…");search_->setClearButtonEnabled(true);root->addWidget(search_);
+ search_=new QLineEdit(this);search_->setPlaceholderText("Search filters…");search_->setClearButtonEnabled(true);
+ auto *viewRow=new QHBoxLayout;viewRow->addWidget(search_,1);
+ graphToggle_=new QPushButton("Graph",this);graphToggle_->setObjectName("aftermarket-inspect-filter-graph-toggle");graphToggle_->setCheckable(true);graphToggle_->setToolTip("Switch native filter list / graph");viewRow->addWidget(graphToggle_);root->addLayout(viewRow);
+
  filterList_=new QListWidget(this);filterList_->setObjectName("aftermarket-inspect-filter-list");root->addWidget(filterList_,1);
+ filterGraph_=new FilterGraphView(this);root->addWidget(filterGraph_,1);filterGraph_->hide();
+ graphToolbar_=new QWidget(this);auto *graphTools=new QHBoxLayout(graphToolbar_);graphTools->setContentsMargins(0,0,0,0);
+ auto *zoomOut=new QPushButton("−",graphToolbar_),*fit=new QPushButton("Fit width",graphToolbar_),*zoomIn=new QPushButton("+",graphToolbar_);
+ auto *direction=new QPushButton("Horizontal",graphToolbar_);direction->setObjectName("aftermarket-filter-graph-direction");direction->setCheckable(true);
+ direction->setToolTip("Switch between vertical and horizontal filter flow");
+ zoomOut->setAccessibleName("Zoom graph out");zoomIn->setAccessibleName("Zoom graph in");
+ auto *reload=new QPushButton(graphToolbar_);reload->setIcon(style()->standardIcon(QStyle::SP_BrowserReload));reload->setAccessibleName("Reload graph settings");reload->setToolTip("Reload node settings and property metadata");
+ connect(reload,&QPushButton::clicked,this,[this]{filterGraph_->reload();});
+ graphTools->addWidget(zoomOut);graphTools->addWidget(fit,1);graphTools->addWidget(zoomIn);graphTools->addWidget(direction);graphTools->addWidget(reload);root->addWidget(graphToolbar_);graphToolbar_->hide();
+ connect(zoomOut,&QPushButton::clicked,this,[this]{filterGraph_->zoomBy(1/1.2);});
+ connect(zoomIn,&QPushButton::clicked,this,[this]{filterGraph_->zoomBy(1.2);});
+ connect(fit,&QPushButton::clicked,this,[this]{filterGraph_->fitWidth();});
+ connect(direction,&QPushButton::toggled,this,[this,direction,fit](bool horizontal){filterGraph_->setHorizontal(horizontal);direction->setText(horizontal?"Vertical":"Horizontal");fit->setText(horizontal?"Fit nodes":"Fit width");});
+ connect(graphToggle_,&QPushButton::toggled,this,[this,transformArea](bool graph){
+  if(graph&&editor_->dirty()){
+   QSignalBlocker blocker(graphToggle_);graphToggle_->setChecked(false);
+   label(feedback_,"Apply or discard the transform draft before switching to graph.");return;
+  }
+  if(graph)search_->clear();
+  transformArea->setVisible(!graph);detail_->setVisible(!graph);usageButton_->setVisible(!graph);usage_->setVisible(!graph);
+
+  search_->setVisible(!graph);filterList_->setVisible(!graph);filterGraph_->setVisible(graph);graphToolbar_->setVisible(graph);
+  graphToggle_->setText(graph?"List":"Graph");
+  if(graph){updateFilterGraph();filterGraph_->fitWidth();}
+ });
+ filterGraph_->select=[this](const QString&owner,const QString&id){
+  if(owner!=target_.source||!currentTargetStillValid())return;
+  for(int i=0;i<filterList_->count();++i)if(filterList_->item(i)->data(Qt::UserRole).toString()==id){filterList_->setCurrentRow(i);break;}
+ };
+ filterGraph_->bypass=[this](const QString&owner,const QString&id,bool on){
+  if(owner==target_.source&&currentTargetStillValid()){
+   if(!setInspectorFilterEnabled(owner,id,on))label(feedback_,"Filter no longer available.");
+   schedule();
+  }
+ };
+ filterGraph_->edit=[this](const QString&owner,const QString&id,const QString&key,const QVariant&value,const QByteArray&expected){
+  if(owner!=target_.source||!currentTargetStillValid())return;
+  label(feedback_,applyFilterGraphProperty(owner,id,key,value,expected)?"Filter setting changed. Undo from OBS Edit menu.":"Setting changed externally or unavailable. Reloaded node.");
+  schedule();
+ };
+ filterGraph_->openNative=[this](const QString&owner){
+  if(owner!=target_.source||!currentTargetStillValid())return;
+  OBSSourceAutoRelease source=obs_get_source_by_uuid(owner.toUtf8().constData());
+  if(source&&!obs_source_removed(source))obs_frontend_open_source_filters(source);
+ };
  attachNoteRows(filterList_,[this](QListWidgetItem *row){editFilterNote(row);});
  filterList_->setContextMenuPolicy(Qt::CustomContextMenu);
  connect(filterList_,&QListWidget::customContextMenuRequested,this,[this](const QPoint &p){
@@ -162,7 +211,7 @@ SourceInspectorDock::SourceInspectorDock(QMainWindow *main,QString presetFile,st
   if(!setInspectorFilterEnabled(target_.source,id,item->checkState()==Qt::Checked))label(feedback_,"Filter no longer available.");
   schedule();
  });
- connect(filterList_,&QListWidget::currentItemChanged,this,[this]{const bool selected=filterList_->currentItem()!=nullptr;up_->setEnabled(selected);down_->setEnabled(selected);removeFilter_->setEnabled(selected);});
+ connect(filterList_,&QListWidget::currentItemChanged,this,[this]{const bool selected=filterList_->currentItem()!=nullptr;up_->setEnabled(selected);down_->setEnabled(selected);removeFilter_->setEnabled(selected);if(filterGraph_)filterGraph_->setSelected(selected?filterList_->currentItem()->data(Qt::UserRole).toString():QString{});});
  usageButton_=new QPushButton("Find scene usage",this);root->addWidget(usageButton_);
  usage_=new QLabel(this);usage_->setWordWrap(true);usage_->setTextFormat(Qt::PlainText);usage_->setObjectName("aftermarket-inspect-usage");root->addWidget(usage_);
  connect(pin_,&QPushButton::toggled,this,[this](bool on){setPinned(on);schedule();});
@@ -187,7 +236,7 @@ void SourceInspectorDock::setPinned(bool pinned){
 }
 void SourceInspectorDock::clearSelection(){
  resetEditor();target_={};sourceNote_->hide();itemNote_->hide();setPinned(false);label(heading_,"Select one source");label(detail_,{});label(transform_,{});label(usage_,{});
- if(!filterRows_.isEmpty()||filterList_->count()){filterRows_.clear();updateFilterList();}setTransformAvailable(false);addFilter_->setEnabled(false);removeFilter_->setEnabled(false);up_->setEnabled(false);down_->setEnabled(false);pin_->setEnabled(false);properties_->setEnabled(false);filters_->setEnabled(false);usageButton_->setEnabled(false);
+ if(!filterRows_.isEmpty()||filterList_->count()){filterRows_.clear();updateFilterList();}updateFilterGraph();setTransformAvailable(false);addFilter_->setEnabled(false);removeFilter_->setEnabled(false);up_->setEnabled(false);down_->setEnabled(false);pin_->setEnabled(false);properties_->setEnabled(false);filters_->setEnabled(false);usageButton_->setEnabled(false);
 }
 void SourceInspectorDock::schedule(){if(isVisible()&&!coalesce_.isActive())coalesce_.start();}
 void SourceInspectorDock::showEvent(QShowEvent *e){QWidget::showEvent(e);schedule();refreshTimer_.start();}
@@ -240,6 +289,7 @@ void SourceInspectorDock::refresh(){
  addFilter_->setEnabled(rows.size()<256);
  if(rows.size()>256)rows.clear();
  if(rows!=filterRows_){filterRows_=rows;updateFilterList();}
+ updateFilterGraph();if(filterGraph_->isVisible())filterGraph_->refreshSettings();
  refreshNotes();
 }
 bool SourceInspectorDock::currentTargetStillValid()const{
@@ -349,6 +399,11 @@ void SourceInspectorDock::updateFilterList(){
   if(!current.isEmpty()&&current==row.id)filterList_->setCurrentItem(item);
  }
  const bool selected=filterList_->currentItem()!=nullptr;up_->setEnabled(selected);down_->setEnabled(selected);removeFilter_->setEnabled(selected);
+}
+void SourceInspectorDock::updateFilterGraph(){
+ if(!filterGraph_->isVisible())return;
+ const auto*row=filterList_->currentItem();
+ filterGraph_->setChain(target_.source,heading_->text(),filterRows_,row?row->data(Qt::UserRole).toString():QString{});
 }
 void SourceInspectorDock::refreshNotes(){
  if(!notes_)return;

@@ -15,5 +15,6 @@ struct InspectorFilterType {QString id,name;};
 QList<InspectorFilterType> inspectorFilterTypes(const QString &source);
 bool addInspectorFilter(const QString &source,const QString &type);
 bool removeInspectorFilter(const QString &source,const QString &filter);
+bool recordInspectorFilterSettings(const QString &source,const QString &filter,const QByteArray &before,const QByteArray &after);
 bool moveInspectorFilter(const QString &source,const QString &filter,bool up);
 }

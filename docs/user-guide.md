@@ -754,6 +754,30 @@ visibility and identity are unchanged. A pinned shared source without an
 item context cannot load a transform. Group children and group transforms
 are excluded until their parent-layout side effects are qualified.
 
+**Filter graph:** Click Graph next to Search filters in Source Inspector.
+The native Qt canvas replaces the list and hides transform/usage controls
+to make room for the graph. It displays source input, native filter instances,
+and output in enumeration/processing order (audio and video still execute in
+their respective OBS callbacks). Use Horizontal/Vertical to switch layout,
+zoom buttons or Ctrl+wheel, and drag empty canvas space to pan. Nodes expose
+the filter's current visible boolean, integer, floating point, simple text,
+and fixed-choice settings, including supported nested groups; numeric/text
+changes commit on editing completion and checkbox/list changes commit directly.
+Property metadata drives ranges, steps, disabled choices and visibility.
+Nodes initially display up to twelve controls; Show all expands up to 128.
+Long chains initially collapse their nodes; click the node chevron to expand.
+The reload button refreshes metadata after asynchronous plugin changes.
+Complex types (colors, files, custom buttons, fonts, editable lists, and other
+specialized widgets) remain in the authoritative native Filters dialog.
+Selecting a node uses the same add/remove/reorder controls as the list,
+including OBS category boundaries; bypass uses the actual filter enabled state.
+Settings edits record undo/redo with exact pre/post user-settings snapshots and
+refuse stale edits/history rather than overwriting external changes.
+List returns to the existing inspector. A pending transform draft must be
+applied or discarded before entering graph mode. The graph does not create
+parallel processing, custom texture routing, or independent node positions;
+ports and connections show the native chain.
+
 **Inline filters:** Search names, check/uncheck the enabled state, or select
 a filter and use the arrow buttons to move it within its native filter
 category. Existing filter objects remain attached during toggles and reorder.

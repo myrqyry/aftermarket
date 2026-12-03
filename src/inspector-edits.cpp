@@ -145,6 +145,15 @@ void replay(const char *data){
   return;
  }
  auto *filter=findFilter(list,id);if(!filter)return;
+ if(kind=="settings"){
+  OBSDataAutoRelease live=obs_source_get_settings(filter);
+  if(!live||QByteArray(obs_data_get_json(live))!=o.value("settingsExpected").toString().toUtf8())return;
+  const auto bytes=o.value("settingsDesired").toString().toUtf8();
+  if(bytes.isEmpty()||bytes.size()>snapshotLimit)return;
+  OBSDataAutoRelease desired=obs_data_create_from_json(bytes.constData());
+  if(desired){obs_source_reset_settings(filter,desired);obs_frontend_save();}
+  return;
+ }
  const auto desired=o.value("desired").toArray();
  if(desired.size()!=list.size())return;
  if(kind=="enabled"){
@@ -259,6 +268,16 @@ bool removeInspectorFilter(const QString &source,const QString &id){
  const auto before=chain(list);obs_source_filter_remove(parent,filter);
  const auto after=chain(filters(parent));if(after.size()!=before.size()-1)return false;
  membershipHistory("Aftermarket: Remove filter",source,id,bytes,after,before,false);return true;
+}
+bool recordInspectorFilterSettings(const QString &source,const QString &id,const QByteArray &before,const QByteArray &after){
+ OBSSourceAutoRelease parent=obs_get_source_by_uuid(source.toUtf8().constData());
+ const auto list=filters(parent);auto*f=findFilter(list,id);
+ if(!f||before.isEmpty()||after.isEmpty()||before==after||before.size()>snapshotLimit||after.size()>snapshotLimit)return false;
+ const auto state=chain(list);
+ auto u=payload("settings",source,id,state,state),r=u;
+ u["settingsExpected"]=QString::fromUtf8(after);u["settingsDesired"]=QString::fromUtf8(before);
+ r["settingsExpected"]=QString::fromUtf8(before);r["settingsDesired"]=QString::fromUtf8(after);
+ history("Aftermarket: Edit filter setting",u,r);return true;
 }
 bool moveInspectorFilter(const QString &source,const QString &id,bool up){
  OBSSourceAutoRelease parent=obs_get_source_by_uuid(source.toUtf8().constData());

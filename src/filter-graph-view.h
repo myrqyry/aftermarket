@@ -1,0 +1,43 @@
+#pragma once
+#include "filter-graph-properties.h"
+#include <QGraphicsView>
+#include <QSet>
+#include <QHash>
+#include <functional>
+namespace augment {
+struct FilterGraphRow {
+ QString id,name,type;
+ bool enabled;
+ bool operator==(const FilterGraphRow&o)const{return id==o.id&&name==o.name&&type==o.type&&enabled==o.enabled;}
+};
+class FilterGraphView final:public QGraphicsView {
+public:
+ explicit FilterGraphView(QWidget *parent);
+ ~FilterGraphView() override;
+ std::function<void(const QString&,const QString&)> select;
+ std::function<void(const QString&,const QString&,bool)> bypass;
+ std::function<void(const QString&,const QString&,const QString&,const QVariant&,const QByteArray&)> edit;
+ std::function<void(const QString&)> openNative;
+ void setChain(const QString&owner,const QString&name,const QList<FilterGraphRow>&rows,const QString&selection);
+ void refreshSettings();
+ void reload(){queueRebuild();}
+ void setSelected(const QString&id);
+ void zoomBy(double ratio);
+ void fitWidth();
+ void setHorizontal(bool);
+protected:
+ void drawBackground(QPainter*,const QRectF&)override;
+ void wheelEvent(QWheelEvent*)override;
+ void resizeEvent(QResizeEvent*)override;
+ void changeEvent(QEvent*)override;
+private:
+ QString owner_,name_,selected_;
+ QList<FilterGraphRow> rows_;
+ QSet<QString> collapsed_,expanded_;
+ QHash<QString,QByteArray> revisions_;
+ QHash<QString,QWidget*> cards_;
+ bool autoFit_=true,queued_=false,horizontal_=false,rebuilding_=false;
+ void rebuild();
+ void queueRebuild();
+};
+}
