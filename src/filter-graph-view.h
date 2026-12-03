@@ -12,7 +12,8 @@ struct FilterGraphRow {
  QString id,name,type;
  bool enabled;
  bool asynchronous=false;
- bool operator==(const FilterGraphRow&o)const{return id==o.id&&name==o.name&&type==o.type&&enabled==o.enabled&&asynchronous==o.asynchronous;}
+ uint32_t media=0;
+ bool operator==(const FilterGraphRow&o)const{return id==o.id&&name==o.name&&type==o.type&&enabled==o.enabled&&asynchronous==o.asynchronous&&media==o.media;}
 };
 class FilterGraphView final:public QGraphicsView {
 public:
@@ -23,7 +24,7 @@ public:
  std::function<void(const QString&,const QString&,const QString&,const QVariant&,const QByteArray&)> edit;
  std::function<void(const QString&)> openNative;
  std::function<void(const QString&,const QString&,const QStringList&,int)> reorder;
- void setChain(const QString&owner,const QString&name,const QList<FilterGraphRow>&rows,const QString&selection);
+ void setChain(const QString&owner,const QString&name,const QList<FilterGraphRow>&rows,const QString&selection,uint32_t sourceMedia);
  void refreshSettings();
  void reload(){queueRebuild();}
  void setSelected(const QString&id);
@@ -67,7 +68,11 @@ private:
  bool placementClear(const QString&id,const QPointF&pos)const;
  bool middlePanning_=false;
  QPoint panLast_;
+ uint32_t sourceMedia_=0;
  QHash<QString,QPointF> ports_;
+ QHash<QString,QGraphicsEllipseItem*> portItems_;
+ void updatePortHighlights();
+
  QString wireTag_,wireHover_;
  QPointF wireCursor_;
  QString portAt(QPoint)const;

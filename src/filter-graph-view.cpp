@@ -13,6 +13,10 @@
 #include <QGraphicsRectItem>
 #include <QColorDialog>
 #include <QInputDialog>
+#include <QFileDialog>
+#include <QFontDialog>
+#include <QFileInfo>
+#include <QDir>
 #include <QPointer>
 #include <QScrollBar>
 #include <QVBoxLayout>
@@ -59,11 +63,11 @@ FilterGraphView::FilterGraphView(QWidget*parent,QString layoutFile):QGraphicsVie
 FilterGraphView::~FilterGraphView(){
  rebuilding_=true;scene()->clear();
 }
-void FilterGraphView::setChain(const QString&owner,const QString&name,const QList<FilterGraphRow>&rows,const QString&selection){
+void FilterGraphView::setChain(const QString&owner,const QString&name,const QList<FilterGraphRow>&rows,const QString&selection,uint32_t sourceMedia){
  const bool changed=owner_!=owner;
  if(changed){collapsed_.clear();expanded_.clear();}
- if(changed||name_!=name||rows_!=rows){
-  owner_=owner;name_=name;rows_=rows;selected_=selection;
+ if(changed||name_!=name||rows_!=rows||sourceMedia_!=sourceMedia){
+  owner_=owner;name_=name;rows_=rows;selected_=selection;sourceMedia_=sourceMedia;
   if(changed)loadLayout();rebuild();
   if(changed){horizontalScrollBar()->setValue(horizontalScrollBar()->minimum());verticalScrollBar()->setValue(verticalScrollBar()->minimum());}
  }
@@ -97,12 +101,12 @@ void FilterGraphView::refreshSettings(){
 void FilterGraphView::rebuild(){
  const QScopedValueRollback<bool> building(rebuilding_,true);
  const auto oldScroll=verticalScrollBar()->value(),oldX=horizontalScrollBar()->value();
- cancelDrag();cards_.clear();revisions_.clear();bounds_.clear();anchors_.clear();ports_.clear();scene()->clear();
+ cancelDrag();cards_.clear();revisions_.clear();bounds_.clear();anchors_.clear();ports_.clear();portItems_.clear();scene()->clear();
  qreal y=margin,x=margin,maxHeight=0,maxRight=0;
  auto colors=palette();
  const QColor wire=colors.color(QPalette::Highlight),outline=colors.color(QPalette::Mid);
- QPointF previous;bool hasPrevious=false;
- auto add=[&](QWidget*w,bool input,bool output,bool enabled,const QString&id=QString{}){
+ QHash<uint32_t,QPointF> previous;
+ auto add=[&](QWidget*w,bool input,bool output,bool enabled,const QString&id=QString{},uint32_t media=0){
   w->setPalette(palette());w->ensurePolished();w->adjustSize();
   auto*proxy=scene()->addWidget(w);
   const QPointF autoPos(horizontal_?x:margin,horizontal_?margin:y);
@@ -119,24 +123,34 @@ void FilterGraphView::rebuild(){
    for(int j=-1;j<=1;j++){auto*line=scene()->addLine(handle.center().x()+j*7,handle.center().y()-2,handle.center().x()+j*7,handle.center().y()+2,QPen(wire,2));line->setZValue(5);line->setData(0,"am-drag:"+id);}
   }
   if(id.isEmpty())anchors_.append(r);
-  const QPointF top=horizontal_?QPointF(r.left(),r.top()+22):QPointF(r.center().x(),r.top()),
-                bottom=horizontal_?QPointF(r.right(),r.top()+22):QPointF(r.center().x(),r.bottom());
-  if(input&&hasPrevious){
-   QPainterPath path(previous);const qreal mid=(previous.y()+top.y())/2;
-   if(horizontal_){const qreal middle=(previous.x()+top.x())/2;path.cubicTo(middle,previous.y(),middle,top.y(),top.x(),top.y());}
-   else path.cubicTo(previous.x(),mid,top.x(),mid,top.x(),top.y());
-   QPen pen(wire,2);if(!enabled)pen.setStyle(Qt::DashLine);
-   auto*item=scene()->addPath(path,pen);item->setZValue(-1);
+  const bool video=(media&OBS_SOURCE_VIDEO)!=0,audio=(media&OBS_SOURCE_AUDIO)!=0;
+  QList<uint32_t> lanes;if(video)lanes.append(OBS_SOURCE_VIDEO);if(audio)lanes.append(OBS_SOURCE_AUDIO);
+  if(lanes.isEmpty()&&(input||output))lanes.append(0);
+  for(uint32_t lane:lanes){
+   const bool extra=video&&audio&&lane==OBS_SOURCE_AUDIO;
+   const qreal shift=extra?30:0;
+   const QPointF top=horizontal_?QPointF(r.left(),r.top()+22+shift):QPointF(r.center().x()+shift,r.top()),
+                 bottom=horizontal_?QPointF(r.right(),r.top()+22+shift):QPointF(r.center().x()+shift,r.bottom());
+   const QColor color=lane==OBS_SOURCE_AUDIO?colors.color(QPalette::Link):wire;
+   const QString kind=lane==OBS_SOURCE_AUDIO?"Audio":lane==OBS_SOURCE_VIDEO?"Video":"Native chain";
+   if(input&&previous.contains(lane)){
+    const auto from=previous.value(lane);QPainterPath path(from);
+    if(horizontal_){const qreal mid=(from.x()+top.x())/2;path.cubicTo(mid,from.y(),mid,top.y(),top.x(),top.y());}
+    else{const qreal mid=(from.y()+top.y())/2;path.cubicTo(from.x(),mid,top.x(),mid,top.x(),top.y());}
+    QPen pen(color,2);if(!enabled)pen.setStyle(Qt::DashLine);
+    auto*item=scene()->addPath(path,pen);item->setZValue(-1);
+   }
+   auto port=[&](QPointF p,bool incoming){
+    const QString tag=(incoming?"am-in:":"am-out:")+(id.isEmpty()?(incoming?"@output":"@source"):id)+(extra?":audio":"");
+    ports_.insert(tag,p);
+    auto*item=scene()->addEllipse(p.x()-5,p.y()-5,10,10,QPen(outline),QBrush(color));
+    portItems_.insert(tag,item);item->setData(0,tag);item->setData(1,lane);
+    item->setData(2,id.isEmpty()?(incoming?"@output":"@source"):id);
+    item->setData(3,color);item->setZValue(3);item->setCursor(Qt::CrossCursor);
+    item->setToolTip(kind+(incoming?" input: drag to a compatible output":" output: drag to a compatible input"));
+   };
+   if(input)port(top,true);if(output){port(bottom,false);previous.insert(lane,bottom);}
   }
-  auto port=[&](QPointF p,bool incoming){
-   const QString tag=(incoming?"am-in:":"am-out:")+(id.isEmpty()?(incoming?"@output":"@source"):id);
-   ports_.insert(tag,p);
-   auto*item=scene()->addEllipse(p.x()-5,p.y()-5,10,10,QPen(outline),QBrush(wire));
-   item->setData(0,tag);item->setZValue(3);item->setCursor(Qt::CrossCursor);
-   item->setToolTip(incoming?"Input: drag to an output port":"Output: drag to an input port");
-  };
-  if(input)port(top,true);if(output)port(bottom,false);
-  previous=bottom;hasPrevious=output;
   // Automatic slots do not drift as custom nodes are placed.
   y=autoPos.y()+r.height()+gap;x=autoPos.x()+r.width()+gap;
   maxHeight=std::max(maxHeight,r.bottom());maxRight=std::max(maxRight,r.right());
@@ -145,7 +159,7 @@ void FilterGraphView::rebuild(){
   auto*w=card();auto*l=new QVBoxLayout(w);l->setContentsMargins(10,7,10,7);
   auto*heading=plain(title,w);auto font=heading->font();font.setBold(true);heading->setFont(font);l->addWidget(heading);
   if(!detail.isEmpty())l->addWidget(plain(detail,w));
-  add(w,input,output,true);
+  add(w,input,output,true,{},sourceMedia_);
  };
  if(owner_.isEmpty()){
   endpoint("Select one source",{},false,false);
@@ -166,7 +180,7 @@ void FilterGraphView::rebuild(){
    fold->setChecked(show);fold->setArrowType(show?Qt::DownArrow:Qt::RightArrow);fold->setAccessibleName("Show filter settings");header->addWidget(fold);
    connect(fold,&QToolButton::toggled,this,[this,id](bool checked){if(checked){collapsed_.remove(id);expanded_.insert(id);}else{collapsed_.insert(id);expanded_.remove(id);}queueRebuild();});
    l->addLayout(header);
-   auto*type=plain(r.type+(r.asynchronous?" · Async":"")+(r.enabled?QString{}:" · Bypassed"),w);type->setForegroundRole(QPalette::PlaceholderText);l->addWidget(type);
+   auto*type=plain(r.type+((r.media&OBS_SOURCE_VIDEO)?" · Video":"")+((r.media&OBS_SOURCE_AUDIO)?" · Audio":"")+(r.asynchronous?" · Async":"")+(r.enabled?QString{}:" · Bypassed"),w);type->setForegroundRole(QPalette::PlaceholderText);l->addWidget(type);
    if(show){
     auto model=readFilterGraphSettings(owner,id);revisions_.insert(id,model.revision);
     QString group;int displayed=0;const int maxRows=expanded_.contains(id)?128:12;
@@ -211,6 +225,34 @@ void FilterGraphView::rebuild(){
        });
        dialog->open();
       });
+     }else if(p.kind==OBS_PROPERTY_PATH){
+      const auto current=p.value.toString();
+      auto*c=new QPushButton(current.isEmpty()?"Browse…":QFileInfo(current).fileName(),w);c->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);field=c;
+      connect(c,&QPushButton::clicked,this,[this,commit,k=p.key,label=p.label,current,type=p.pathType,filter=p.pathFilter,start=p.pathDefault]{
+       auto*dialog=new QFileDialog(this,label);dialog->setAttribute(Qt::WA_DeleteOnClose);dialog->setOption(QFileDialog::DontUseNativeDialog);
+       if(type==OBS_PATH_DIRECTORY){dialog->setFileMode(QFileDialog::Directory);dialog->setOption(QFileDialog::ShowDirsOnly);}
+       else if(type==OBS_PATH_FILE_SAVE){dialog->setAcceptMode(QFileDialog::AcceptSave);dialog->setFileMode(QFileDialog::AnyFile);}
+       else dialog->setFileMode(QFileDialog::ExistingFile);
+       if(!filter.isEmpty())dialog->setNameFilter(filter);
+       const auto initial=current.isEmpty()?start:current;
+       if(!initial.isEmpty()){QFileInfo f(initial);if(f.isDir())dialog->setDirectory(initial);else{dialog->setDirectory(f.absolutePath());dialog->selectFile(f.fileName());}}
+       connect(dialog,&QFileDialog::fileSelected,this,[commit,k,current](const QString&v){if(!v.isEmpty()&&v!=current)commit(k,v);});
+       dialog->open();
+      });
+     }else if(p.kind==OBS_PROPERTY_FONT){
+      auto m=p.value.toMap();QFont font;
+      if(!m.value("face").toString().isEmpty())font.setFamily(m.value("face").toString());
+      font.setStyleName(m.value("style").toString());if(m.value("size").toInt()>0)font.setPointSize(m.value("size").toInt());
+      const int flags=m.value("flags").toInt();
+      font.setBold(flags&OBS_FONT_BOLD);font.setItalic(flags&OBS_FONT_ITALIC);font.setUnderline(flags&OBS_FONT_UNDERLINE);font.setStrikeOut(flags&OBS_FONT_STRIKEOUT);
+      auto*c=new QPushButton(m.isEmpty()?"Choose font…":QString("%1 %2").arg(font.family()).arg(font.pointSize()),w);c->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);field=c;
+      connect(c,&QPushButton::clicked,this,[this,commit,k=p.key,font]{
+       auto*dialog=new QFontDialog(font,this);dialog->setAttribute(Qt::WA_DeleteOnClose);dialog->setOption(QFontDialog::DontUseNativeDialog);
+       connect(dialog,&QFontDialog::fontSelected,this,[commit,k](const QFont&f){
+        int flags=(f.bold()?OBS_FONT_BOLD:0)|(f.italic()?OBS_FONT_ITALIC:0)|(f.underline()?OBS_FONT_UNDERLINE:0)|(f.strikeOut()?OBS_FONT_STRIKEOUT:0);
+        commit(k,QVariantMap{{"face",f.family()},{"style",f.styleName()},{"size",f.pointSize()},{"flags",flags}});
+       });dialog->open();
+      });
      }else if(p.kind==OBS_PROPERTY_TEXT&&p.multiline){
       const auto current=p.value.toString();
       auto preview=current.simplified().left(28);if(current.simplified().size()>28)preview+="…";
@@ -245,7 +287,7 @@ void FilterGraphView::rebuild(){
    }
    auto*native=new QPushButton("Native Filters…",w);native->setToolTip("Open the authoritative OBS filter editor");l->addWidget(native);
    connect(native,&QPushButton::clicked,this,[this,owner]{if(owner_==owner&&openNative)openNative(owner);});
-   add(w,true,true,r.enabled,id);
+   add(w,true,true,r.enabled,id,r.media);
   }
   endpoint("Output","Native OBS processing order",true,false);
  }
@@ -379,7 +421,9 @@ bool FilterGraphView::wireDestination(const QString&from,const QString&to,QStrin
  QString out=from,in=to;
  if(out.startsWith("am-in:"))std::swap(out,in);
  if(!out.startsWith("am-out:")||!in.startsWith("am-in:")||!ports_.contains(out)||!ports_.contains(in))return false;
- out=out.mid(7);in=in.mid(6);
+ if(!portItems_.contains(out)||!portItems_.contains(in))return false;
+ if(portItems_.value(out)->data(1).toUInt()!=portItems_.value(in)->data(1).toUInt())return false;
+ out=portItems_.value(out)->data(2).toString();in=portItems_.value(in)->data(2).toString();
  if(out==in)return false;
  const int n=dragOrder_.size();
  if(n==0)return false;
@@ -400,11 +444,20 @@ bool FilterGraphView::wireDestination(const QString&from,const QString&to,QStrin
   if(rows_[i].asynchronous!=rows_[original].asynchronous)return false;
  return true;
 }
+void FilterGraphView::updatePortHighlights(){
+ for(auto it=portItems_.begin();it!=portItems_.end();++it){
+  auto*item=it.value();QString id;int destination=-1;
+  const bool active=wireTag_.isEmpty()||it.key()==wireTag_||wireDestination(wireTag_,it.key(),id,destination);
+  item->setOpacity(active?1.0:.32);
+  item->setBrush(QBrush(active?item->data(3).value<QColor>():palette().color(QPalette::Mid)));
+  item->setPen(QPen(active&&!wireTag_.isEmpty()?palette().color(QPalette::Highlight):palette().color(QPalette::Mid),active&&!wireTag_.isEmpty()?2:1));
+ }
+}
 void FilterGraphView::hideEvent(QHideEvent*e){cancelDrag();QGraphicsView::hideEvent(e);}
 void FilterGraphView::cancelDrag(){
  if(dragId_.isEmpty()&&wireTag_.isEmpty()&&!middlePanning_)return;
  middlePanning_=false;
- placing_=false;wireTag_.clear();wireHover_.clear();dragId_.clear();dragOwner_.clear();dragOrder_.clear();dropIndex_=-1;viewport()->unsetCursor();viewport()->update();
+ placing_=false;wireTag_.clear();wireHover_.clear();dragId_.clear();dragOwner_.clear();dragOrder_.clear();dropIndex_=-1;updatePortHighlights();viewport()->unsetCursor();viewport()->update();
 }
 void FilterGraphView::mousePressEvent(QMouseEvent*e){
  if(e->button()==Qt::MiddleButton){
@@ -420,7 +473,7 @@ void FilterGraphView::mousePressEvent(QMouseEvent*e){
    wireTag_=port;wireHover_.clear();wireCursor_=ports_.value(port);
    dragOwner_=owner_;dragStart_=e->position().toPoint();dragOrder_.clear();
    for(const auto&r:rows_)dragOrder_.append(r.id);
-   setFocus(Qt::MouseFocusReason);viewport()->setCursor(Qt::CrossCursor);viewport()->update();e->accept();return;
+   updatePortHighlights();setFocus(Qt::MouseFocusReason);viewport()->setCursor(Qt::CrossCursor);viewport()->update();e->accept();return;
   }
   for(auto*item:items(e->position().toPoint())){
    auto tag=item->data(0).toString();

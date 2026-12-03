@@ -46,6 +46,16 @@ void collect(obs_properties_t*props,obs_data_t*settings,FilterGraphSettings &out
    case OBS_PROPERTY_BOOL:row.value=obs_data_get_bool(settings,key);break;
    case OBS_PROPERTY_INT:row.value=int(obs_data_get_int(settings,key));row.min=obs_property_int_min(p);row.max=obs_property_int_max(p);row.step=std::max(1,obs_property_int_step(p));row.suffix=utf(obs_property_int_suffix(p));break;
    case OBS_PROPERTY_FLOAT:row.value=obs_data_get_double(settings,key);row.min=obs_property_float_min(p);row.max=obs_property_float_max(p);row.step=obs_property_float_step(p);row.suffix=utf(obs_property_float_suffix(p));if(!std::isfinite(row.min)||!std::isfinite(row.max)||!std::isfinite(row.step)||row.step<=0||row.min>row.max){out.more=true;continue;}break;
+   case OBS_PROPERTY_PATH:
+    row.pathType=obs_property_path_type(p);row.pathFilter=utf(obs_property_path_filter(p));row.pathDefault=utf(obs_property_path_default_path(p));
+    row.value=utf(obs_data_get_string(settings,key));break;
+   case OBS_PROPERTY_FONT:{
+    OBSDataAutoRelease font=obs_data_get_obj(settings,key);
+    QVariantMap map;
+    if(font){map["face"]=utf(obs_data_get_string(font,"face"));map["style"]=utf(obs_data_get_string(font,"style"));
+     map["size"]=obs_data_get_int(font,"size");map["flags"]=obs_data_get_int(font,"flags");}
+    row.value=map;break;
+   }
    case OBS_PROPERTY_TEXT:
     if(obs_property_text_type(p)!=OBS_TEXT_DEFAULT&&obs_property_text_type(p)!=OBS_TEXT_MULTILINE){out.more=true;continue;}
     row.multiline=obs_property_text_type(p)==OBS_TEXT_MULTILINE;
@@ -89,7 +99,12 @@ bool valid(const FilterGraphProperty&r,const QVariant&v){
  if(r.kind==OBS_PROPERTY_INT||r.kind==OBS_PROPERTY_FLOAT){double x=v.toDouble();return std::isfinite(x)&&x>=r.min&&x<=r.max;}
  if(r.kind==OBS_PROPERTY_COLOR||r.kind==OBS_PROPERTY_COLOR_ALPHA)return v.toLongLong()>=0&&v.toLongLong()<=0xffffffffLL;
  if(r.kind==OBS_PROPERTY_LIST){for(auto&c:r.choices)if(c.enabled&&c.value==v)return true;return false;}
- if(r.kind==OBS_PROPERTY_TEXT)return v.toString().size()<=65536;
+ if(r.kind==OBS_PROPERTY_TEXT||r.kind==OBS_PROPERTY_PATH)return v.toString().size()<=65536;
+ if(r.kind==OBS_PROPERTY_FONT){
+  auto m=v.toMap();return m.size()==4&&m.contains("face")&&m.contains("style")&&m.contains("size")&&m.contains("flags")&&
+   !m.value("face").toString().isEmpty()&&m.value("face").toString().size()<=512&&m.value("style").toString().size()<=512&&
+   m.value("size").toInt()>0&&m.value("size").toInt()<=4096&&m.value("flags").toInt()>=0&&m.value("flags").toInt()<=15;
+ }
  return r.kind==OBS_PROPERTY_BOOL;
 }
 }
@@ -124,6 +139,14 @@ bool applyFilterGraphProperty(const QString&source,const QString&filter,const QS
   case QMetaType::Int:case QMetaType::LongLong:obs_data_set_int(d,name.constData(),value.toLongLong());break;
   case QMetaType::Double:obs_data_set_double(d,name.constData(),value.toDouble());break;
   case QMetaType::QString:obs_data_set_string(d,name.constData(),value.toString().toUtf8().constData());break;
+  case QMetaType::QVariantMap:{
+   if(it->kind!=OBS_PROPERTY_FONT)return false;
+   const auto m=value.toMap();OBSDataAutoRelease font=obs_data_create();
+   obs_data_set_string(font,"face",m.value("face").toString().toUtf8().constData());
+   obs_data_set_string(font,"style",m.value("style").toString().toUtf8().constData());
+   obs_data_set_int(font,"size",m.value("size").toInt());obs_data_set_int(font,"flags",m.value("flags").toInt());
+   obs_data_set_obj(d,name.constData(),font);break;
+  }
   default:return false;
  }
  obs_property_modified(prop,d);

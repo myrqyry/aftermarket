@@ -10,12 +10,22 @@ cp "$module" "$cfg/plugins/aftermarket/bin/64bit/aftermarket.so"
 printf '[General]\nFirstRun=true\n' >"$cfg/user.ini"
 printf '{"enabled":true,"motion":false,"rules":[]}\n' >"$cfg/plugin_config/aftermarket/rules.json"
 g++ -std=c++17 -fPIC -shared "$repo/tests/native/filter-graph-probe.cpp" -o "$cfg/plugins/filter-graph-probe/bin/64bit/filter-graph-probe.so" $(pkg-config --cflags --libs Qt6Widgets) -I/usr/include/obs -lobs -lobs-frontend-api
+if [[ "${2:-}" == "--restart" ]]; then
+  for phase in seed read; do
+    timeout 45s nice -n 10 xvfb-run -a -s '-screen 0 1600x1000x24' env HOME="$root/home" XDG_CONFIG_HOME="$root/home/.config" XDG_CACHE_HOME="$root/home/.cache" XDG_DATA_HOME="$root/home/.local/share" LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=2 PRESET_ROOT="$root" PRESET_RESTART="$phase" obs --multi --disable-shutdown-check --no-updater >"$root/obs-$phase.log" 2>&1
+    grep -E "GRAPHCHECK" "$root/obs-$phase.log"
+    ! grep -q 'GRAPHCHECK .*=[0]$' "$root/obs-$phase.log"
+  done
+  [[ $(grep -c 'GRAPHCHECK restart_seed_moved=1$' "$root/obs-seed.log") == 1 ]]
+  [[ $(grep -c 'GRAPHCHECK restart_saved_.*=1$' "$root/obs-read.log") == 2 ]]
+  exit 0
+fi
 set +e
-timeout 80s nice -n 10 xvfb-run -a -s '-screen 0 1600x1000x24' env HOME="$root/home" XDG_CONFIG_HOME="$root/home/.config" XDG_CACHE_HOME="$root/home/.cache" XDG_DATA_HOME="$root/home/.local/share" LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=2 PRESET_ROOT="$root" obs --multi --disable-shutdown-check --no-updater >"$root/obs.log" 2>&1
+timeout 100s nice -n 10 xvfb-run -a -s '-screen 0 1600x1000x24' env HOME="$root/home" XDG_CONFIG_HOME="$root/home/.config" XDG_CACHE_HOME="$root/home/.cache" XDG_DATA_HOME="$root/home/.local/share" LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=2 PRESET_ROOT="$root" obs --multi --disable-shutdown-check --no-updater >"$root/obs.log" 2>&1
 rc=$?
 set -e
 echo "OBS_EXIT=$rc"
 grep -E "GRAPHCHECK" "$root/obs.log" || true
 [[ "$rc" == 0 ]]
-[[ $(grep -c 'GRAPHCHECK .*=[1]$' "$root/obs.log") == 65 ]]
+[[ $(grep -c 'GRAPHCHECK .*=[1]$' "$root/obs.log") == 81 ]]
 ! grep -q 'GRAPHCHECK .*=[0]$' "$root/obs.log"

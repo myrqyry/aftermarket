@@ -765,7 +765,7 @@ filter. Below half-size zoom, the canvas is a read-only overview:
 double-click a node to return to its editable settings. Switching sources
 returns the viewport to the start of the graph. Nodes expose
 the filter's current visible boolean, integer, floating point, simple text,
-fixed-choice, color/alpha, and multiline text settings, including supported nested groups; numeric/text
+fixed-choice, color/alpha, file/directory paths, fonts, and multiline text settings, including supported nested groups; numeric/text
 changes commit on editing completion and checkbox/list changes commit directly.
 Property metadata drives ranges, steps, disabled choices and visibility.
 Nodes initially display up to twelve controls; Show all expands up to 128.
@@ -774,13 +774,26 @@ The reload button refreshes metadata after asynchronous plugin changes.
 Multiline text opens a native Qt plain-text editor from the node face, with
 accept/cancel and the same guarded undo history as scalar edits. Password
 fields remain in the native Filters dialog.
-Complex types (files, custom buttons, fonts, editable lists, and other
+File and directory pickers respect the declared path mode and filter; font
+selection writes OBS’s face/style/size/flags object. Complex types (custom
+buttons, editable lists, and other
 specialized widgets) remain in the authoritative native Filters dialog.
 Selecting a node uses the same add/remove/reorder controls as the list,
 including OBS category boundaries; bypass uses the actual filter enabled state.
 Drag the small grip on a node to an insertion position; the highlighted line
 shows the intended position. Dropping commits one native reorder with undo;
 a changed chain or crossing an asynchronous/synchronous category is refused.
+Ports are generated from the live source and filter audio/video flags.
+Audio-only and video-only filters have one matching input/output pair;
+combined filters have separate audio and video pairs. Wires show the native
+order within each media lane, skipping filters that do not process that
+lane. Hover a socket for its media type. During a drag, compatible targets
+are highlighted and incompatible targets are dimmed; direction, media type,
+existing adjacency, self-connections and native category boundaries are
+checked before accepting a connection. Connecting a dual-media filter still
+moves the whole native filter, not just one lane. Plugin-specific auxiliary
+textures, sidechains, masks and depth signals need explicit adapters and
+are not presented as generic native chain ports.
 Drag an output port to an input port (or the reverse gesture) to place the
 output's filter immediately before the input's filter. The source output
 moves the connected filter to the start; the terminal output node's input

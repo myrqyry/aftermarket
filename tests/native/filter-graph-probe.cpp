@@ -16,6 +16,9 @@
 #include <QKeyEvent>
 #include <QColorDialog>
 #include <QInputDialog>
+#include <QFileDialog>
+#include <QFontDialog>
+#include <QDir>
 #include <QPlainTextEdit>
 #include <QComboBox>
 #include <QSpinBox>
@@ -52,10 +55,76 @@ static obs_properties_t*fixtureProps(void*){
  obs_properties_add_int(g,"amount","Amount",0,10,1);
  auto*mode=obs_properties_add_list(g,"mode","Mode",OBS_COMBO_TYPE_LIST,OBS_COMBO_FORMAT_STRING);
  obs_property_list_add_string(mode,"A","a");obs_property_list_add_string(mode,"B","b");obs_property_list_add_string(mode,"Disabled","c");obs_property_list_item_disable(mode,2,true);
- obs_properties_add_color_alpha(g,"tint","Tint");obs_properties_add_text(g,"caption","Caption",OBS_TEXT_MULTILINE);obs_properties_add_text(g,"password","Password",OBS_TEXT_PASSWORD);obs_properties_add_group(p,"group","Advanced",OBS_GROUP_NORMAL,g);
+ obs_properties_add_color_alpha(g,"tint","Tint");obs_properties_add_text(g,"caption","Caption",OBS_TEXT_MULTILINE);obs_properties_add_text(g,"password","Password",OBS_TEXT_PASSWORD);obs_properties_add_path(g,"file","File",OBS_PATH_FILE,"Text (*.txt)",qgetenv("PRESET_ROOT").constData());
+ obs_properties_add_path(g,"directory","Directory",OBS_PATH_DIRECTORY,nullptr,qgetenv("PRESET_ROOT").constData());
+ obs_properties_add_font(g,"font","Font");
+ obs_properties_add_group(p,"group","Advanced",OBS_GROUP_NORMAL,g);
  return p;
 }
+// Separate two-process persistence check using a real saved OBS scene.
+static void restartProbe(bool seed){
+ auto*m=static_cast<QMainWindow*>(obs_frontend_get_main_window());
+ auto*d=m?m->findChild<QDockWidget*>("aftermarket-source-inspector-dock"):nullptr;
+ const QString root=QString::fromUtf8(qgetenv("PRESET_ROOT"));
+ QFile evidence(root+"/restart-position.json");
+ obs_source_t *source=nullptr,*filter=nullptr;
+ auto*scene=obs_frontend_get_current_scene();
+ auto*sc=scene?obs_scene_from_source(scene):nullptr;
+ obs_sceneitem_t*item=nullptr;
+ if(seed&&sc){
+  source=obs_source_create("color_source_v3","Restart layout fixture",nullptr,nullptr);
+  filter=obs_source_create_private("color_filter_v2","Restart layout filter",nullptr);
+  if(source&&filter){obs_source_filter_add(source,filter);item=obs_scene_add(sc,source);}
+ }else if(sc){
+  item=obs_scene_find_source(sc,"Restart layout fixture");
+  if(item){source=obs_source_get_ref(obs_sceneitem_get_source(item));
+   if(source)obs_source_enum_filters(source,[](obs_source_t*,obs_source_t*f,void*p){
+    auto**out=static_cast<obs_source_t**>(p);
+    if(!*out&&QString::fromUtf8(obs_source_get_name(f))=="Restart layout filter")*out=obs_source_get_ref(f);
+   },&filter);
+  }
+ }
+ auto finish=[&]{if(filter)obs_source_release(filter);if(source)obs_source_release(source);if(scene)obs_source_release(scene);if(m)m->close();};
+ if(!d||!item||!filter||!source){check(seed?"restart_seed_setup":"restart_loaded_scene",false);finish();return;}
+ obs_sceneitem_select(item,true);d->show();d->setFloating(true);d->resize(1100,700);wait(1100);
+ auto*t=d->findChild<QPushButton*>("aftermarket-inspect-filter-graph-toggle");
+ auto*free=d->findChild<QPushButton*>("aftermarket-filter-graph-free");
+ auto*direction=d->findChild<QPushButton*>("aftermarket-filter-graph-direction");
+ if(t&&!t->isChecked())t->click();wait(250);
+ if(direction&&!direction->isChecked())direction->click();wait(250);
+ if(free&&!free->isChecked())free->click();wait(250);
+ auto*v=d->findChild<QGraphicsView*>("aftermarket-filter-graph");
+ auto uid=[](obs_source_t*f){return QString::fromUtf8(obs_source_get_uuid(f));};
+ auto grip=[&](){if(v)for(auto*item:v->scene()->items())if(item->data(0).toString()=="am-drag:"+uid(filter))return item;return static_cast<QGraphicsItem*>(nullptr);};
+ if(!v||!free||!grip()){check(seed?"restart_seed_canvas":"restart_loaded_canvas",false);finish();return;}
+ if(seed){
+  QPointF before=grip()->sceneBoundingRect().center();
+  auto start=v->mapFromScene(before),end=v->mapFromScene(before+QPointF(15,100));
+  auto send=[&](QEvent::Type type,QPoint pos,Qt::MouseButton button,Qt::MouseButtons buttons){
+   QMouseEvent e(type,QPointF(pos),QPointF(v->viewport()->mapToGlobal(pos)),button,buttons,Qt::NoModifier);
+   QApplication::sendEvent(v->viewport(),&e);
+  };
+  const bool inView=v->viewport()->rect().contains(start)&&v->viewport()->rect().contains(end);
+  if(inView){send(QEvent::MouseButtonPress,start,Qt::LeftButton,Qt::LeftButton);send(QEvent::MouseMove,end,Qt::NoButton,Qt::LeftButton);send(QEvent::MouseButtonRelease,end,Qt::LeftButton,Qt::NoButton);}
+  wait(350);
+  const QPointF after=grip()->sceneBoundingRect().center();
+  QJsonObject obj{{"source",uid(source)},{"filter",uid(filter)},{"x",after.x()},{"y",after.y()}};
+  bool saved=evidence.open(QIODevice::WriteOnly)&&evidence.write(QJsonDocument(obj).toJson())>0;evidence.close();
+  check("restart_seed_moved",inView&&saved&&QLineF(before,after).length()>50);
+  obs_frontend_save();wait(500);
+ }else{
+  bool read=evidence.open(QIODevice::ReadOnly);
+  auto obj=QJsonDocument::fromJson(evidence.readAll()).object();
+  check("restart_saved_ids",read&&obj.value("source").toString()==uid(source)&&obj.value("filter").toString()==uid(filter));
+  auto actual=grip()->sceneBoundingRect().center();
+  check("restart_saved_position",read&&QLineF(actual,QPointF(obj.value("x").toDouble(),obj.value("y").toDouble())).length()<2);
+ }
+ finish();
+}
 static void run(){
+ const auto restart=qgetenv("PRESET_RESTART");
+ if(restart=="seed"||restart=="read"){restartProbe(restart=="seed");return;}
+
  auto*m=static_cast<QMainWindow*>(obs_frontend_get_main_window());
  auto*d=m->findChild<QDockWidget*>("aftermarket-source-inspector-dock");
  auto*scene=obs_frontend_get_current_scene();auto*s=obs_source_create("color_source_v3","Graph fixture",nullptr,nullptr);
@@ -171,7 +240,18 @@ static void run(){
  };
  if(v)v->horizontalScrollBar()->setValue(v->horizontalScrollBar()->minimum());
  int beforeWire=obs_source_filter_get_index(s,last);
- bool wired=wire("am-out:"+uid(last),"am-in:"+uid(first));wait(350);
+ bool lit=false,dimmed=false,typed=false;
+ bool wired=wire("am-out:"+uid(last),"am-in:"+uid(first),[&]{
+  auto*valid=port("am-in:"+uid(first)),*bad=port("am-out:"+uid(first)),*self=port("am-in:"+uid(last));
+  lit=valid&&valid->opacity()>.9;
+  dimmed=bad&&self&&bad->opacity()<.6&&self->opacity()<.6;
+  typed=valid&&valid->data(1).toUInt()==OBS_SOURCE_VIDEO&&!port("am-out:@source:audio");
+ });wait(350);
+ check("wire_compatible_highlight",wired&&lit);
+ check("wire_incompatible_dim",wired&&dimmed);
+ check("wire_video_type",typed);
+ bool restored=true;for(auto*item:v->scene()->items())if(item->data(0).toString().startsWith("am-in:")||item->data(0).toString().startsWith("am-out:"))restored&=item->opacity()>.9;
+ check("wire_highlight_reset",restored);
  check("wire_reorder",wired&&obs_source_filter_get_index(s,last)==prior);
  check("wire_undo",wired&&history(m,true)&&obs_source_filter_get_index(s,last)==beforeWire);
  wait(950);
@@ -219,6 +299,46 @@ static void run(){
  data=obs_source_get_settings(dynamic);check("multiline_native",QString::fromUtf8(obs_data_get_string(data,"caption"))=="First line\nSecond line");obs_data_release(data);
  bool textUndo=textDialog&&history(m,true);data=obs_source_get_settings(dynamic);
  check("multiline_undo",textUndo&&QString::fromUtf8(obs_data_get_string(data,"caption"))=="Initial");obs_data_release(data);wait(950);
+ const QString root=QString::fromUtf8(qgetenv("PRESET_ROOT"));
+ const QString dirPath=root+"/fixture-directory";QDir().mkpath(dirPath);
+ const QString filePath=root+"/fixture.txt";{QFile f(filePath);if(f.open(QIODevice::WriteOnly))f.write("fixture");}
+ auto openPath=[&](const char*key){
+  if(auto*b=qobject_cast<QPushButton*>(findFor(dynamic,key)))b->click();
+  wait(150);for(auto*w:QApplication::topLevelWidgets())if(auto*c=qobject_cast<QFileDialog*>(w);c&&c->isVisible())return c;
+  return static_cast<QFileDialog*>(nullptr);
+ };
+ auto readString=[&](const char*key){auto*d=obs_source_get_settings(dynamic);QString v=QString::fromUtf8(obs_data_get_string(d,key));obs_data_release(d);return v;};
+ auto*fileDialog=openPath("property-file");
+ check("file_picker",fileDialog&&fileDialog->fileMode()==QFileDialog::ExistingFile&&fileDialog->nameFilters().contains("Text (*.txt)"));
+ if(fileDialog){
+  QPointer<QFileDialog> guard(fileDialog);
+  fileDialog->setDirectory(root);wait(350);fileDialog->selectFile("fixture.txt");
+  if(auto*edit=fileDialog->findChild<QLineEdit*>("fileNameEdit"))edit->setText(filePath);
+  wait(100);QMetaObject::invokeMethod(fileDialog,"accept");wait(250);
+  if(guard&&guard->isVisible())guard->reject();
+ }wait(350);
+ check("file_setting",readString("file")==filePath);
+ check("file_undo",fileDialog&&history(m,true)&&readString("file").isEmpty());wait(950);
+ auto*dirDialog=openPath("property-directory");
+ check("directory_picker",dirDialog&&dirDialog->fileMode()==QFileDialog::Directory);
+ if(dirDialog){
+  QPointer<QFileDialog> guard(dirDialog);
+  if(auto*edit=dirDialog->findChild<QLineEdit*>("fileNameEdit"))edit->setText("fixture-directory");
+  wait(100);QMetaObject::invokeMethod(dirDialog,"accept");wait(250);
+  if(guard&&guard->isVisible())guard->reject();
+ }wait(350);
+ check("directory_setting",readString("directory")==dirPath);wait(950);
+ dirDialog=openPath("property-directory");if(dirDialog)dirDialog->reject();wait(200);
+ check("directory_cancel",dirDialog&&readString("directory")==dirPath);
+ if(auto*b=qobject_cast<QPushButton*>(findFor(dynamic,"property-font")))b->click();wait(150);
+ QFontDialog*fontDialog=nullptr;for(auto*w:QApplication::topLevelWidgets())if(auto*c=qobject_cast<QFontDialog*>(w);c&&c->isVisible())fontDialog=c;
+ check("font_picker",fontDialog!=nullptr);
+ if(fontDialog){QFont chosen("DejaVu Sans",18);chosen.setBold(true);fontDialog->setCurrentFont(chosen);fontDialog->accept();}wait(350);
+ data=obs_source_get_settings(dynamic);auto*font=obs_data_get_obj(data,"font");
+ check("font_native",font&&obs_data_get_int(font,"size")==18&&(obs_data_get_int(font,"flags")&OBS_FONT_BOLD)&&QString::fromUtf8(obs_data_get_string(font,"face")).contains("DejaVu"));
+ obs_data_release(font);obs_data_release(data);
+ bool fontUndo=fontDialog&&history(m,true);data=obs_source_get_settings(dynamic);
+ check("font_undo",fontUndo&&!obs_data_has_user_value(data,"font"));obs_data_release(data);wait(950);
  // Free placement changes geometry, never OBS processing order.
  auto*free=d->findChild<QPushButton*>("aftermarket-filter-graph-free");
  auto*reset=d->findChild<QPushButton*>("aftermarket-filter-graph-reset");
@@ -373,7 +493,7 @@ static void run(){
 
  if(v){v->horizontalScrollBar()->setValue(v->horizontalScrollBar()->maximum()/2);v->grab().save(QString::fromUtf8(qgetenv("PRESET_ROOT"))+"/graph-horizontal.png");}
  // Use an actual async-capable input with sync and async filters.
- obs_source_info inputInfo{};inputInfo.id="am_graph_async_input";inputInfo.type=OBS_SOURCE_TYPE_INPUT;inputInfo.output_flags=OBS_SOURCE_ASYNC_VIDEO;
+ obs_source_info inputInfo{};inputInfo.id="am_graph_async_input";inputInfo.type=OBS_SOURCE_TYPE_INPUT;inputInfo.output_flags=OBS_SOURCE_ASYNC_VIDEO|OBS_SOURCE_AUDIO;
  inputInfo.get_name=fixtureName;inputInfo.create=fixtureCreate;inputInfo.destroy=fixtureDestroy;obs_register_source(&inputInfo);
  obs_source_info asyncInfo=info;asyncInfo.id="am_graph_async_filter";asyncInfo.output_flags=OBS_SOURCE_ASYNC_VIDEO;asyncInfo.filter_video=[](void*,obs_source_frame*f){return f;};obs_register_source(&asyncInfo);
  auto*mixed=obs_source_create(inputInfo.id,"Mixed graph fixture",nullptr,nullptr);
@@ -386,6 +506,24 @@ static void run(){
  int syncBefore=obs_source_filter_get_index(mixed,sync),asyncBefore=obs_source_filter_get_index(mixed,async);
  bool mixedWired=wire("am-out:"+uid(async),"am-in:"+uid(sync));wait(350);
  check("wire_category_refused",mixedWired&&syncBefore==1&&asyncBefore==0&&obs_source_filter_get_index(mixed,sync)==syncBefore&&obs_source_filter_get_index(mixed,async)==asyncBefore);
+ obs_source_info audioInfo=info;audioInfo.id="am_graph_audio_filter";audioInfo.output_flags=OBS_SOURCE_AUDIO;
+ audioInfo.filter_audio=[](void*,obs_audio_data*d){return d;};obs_register_source(&audioInfo);
+ auto*audio=obs_source_create_private(audioInfo.id,"Audio only",nullptr);obs_source_filter_add(mixed,audio);wait(950);
+ auto*audioPort=port("am-out:"+uid(audio)),*sourceAudio=port("am-out:@source:audio");
+ check("dynamic_audio_ports",audioPort&&audioPort->data(1).toUInt()==OBS_SOURCE_AUDIO&&sourceAudio&&sourceAudio->data(1).toUInt()==OBS_SOURCE_AUDIO&&port("am-in:@output:audio"));
+ // Different media types must not be connectable even when the category matches.
+ int audioBefore=obs_source_filter_get_index(mixed,audio),videoBefore=obs_source_filter_get_index(mixed,sync);
+ if(v){
+  auto*a=port("am-out:"+uid(audio)),*b=port("am-in:"+uid(sync));
+  if(a&&b)v->centerOn((a->sceneBoundingRect().center()+b->sceneBoundingRect().center())/2);
+ }
+ bool mediaDim=false;
+ bool mediaWire=wire("am-out:"+uid(audio),"am-in:"+uid(sync),[&]{auto*p=port("am-in:"+uid(sync));mediaDim=p&&p->opacity()<.6;});
+ wait(350);
+ check("wire_media_refused",mediaWire&&mediaDim&&obs_source_filter_get_index(mixed,audio)==audioBefore&&obs_source_filter_get_index(mixed,sync)==videoBefore);
+ auto removedId=uid(audio);obs_source_filter_remove(mixed,audio);obs_source_release(audio);wait(950);
+ check("dynamic_audio_removed",!port("am-out:"+removedId)); // source-owned port remains, removed node must disappear
+
  obs_sceneitem_select(item2,false);obs_sceneitem_select(i,true);
  obs_sceneitem_remove(item2);obs_source_remove(mixed);obs_source_release(sync);obs_source_release(async);obs_source_release(mixed);wait(950);
  if(direction)direction->click();wait(250);

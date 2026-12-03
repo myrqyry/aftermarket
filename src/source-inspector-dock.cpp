@@ -309,7 +309,7 @@ void SourceInspectorDock::refresh(){
  QList<FilterRow> rows;
  obs_source_enum_filters(source,[](obs_source_t*,obs_source_t *filter,void *p){
   auto *list=static_cast<QList<FilterRow>*>(p);
-  if(list->size()<257)list->append({uuid(filter),utf(obs_source_get_name(filter)),utf(obs_source_get_unversioned_id(filter)),obs_source_enabled(filter),(obs_source_get_output_flags(filter)&OBS_SOURCE_ASYNC)!=0});
+  if(list->size()<257)list->append({uuid(filter),utf(obs_source_get_name(filter)),utf(obs_source_get_unversioned_id(filter)),obs_source_enabled(filter),(obs_source_get_output_flags(filter)&OBS_SOURCE_ASYNC)!=0,obs_source_get_output_flags(filter)&(OBS_SOURCE_AUDIO|OBS_SOURCE_VIDEO)});
  },&rows);
  addFilter_->setEnabled(rows.size()<256);
  if(rows.size()>256)rows.clear();
@@ -428,7 +428,8 @@ void SourceInspectorDock::updateFilterList(){
 void SourceInspectorDock::updateFilterGraph(){
  if(!filterGraph_->isVisible())return;
  const auto*row=filterList_->currentItem();
- filterGraph_->setChain(target_.source,heading_->text(),filterRows_,row?row->data(Qt::UserRole).toString():QString{});
+ OBSSourceAutoRelease source=obs_get_source_by_uuid(target_.source.toUtf8().constData());
+ filterGraph_->setChain(target_.source,heading_->text(),filterRows_,row?row->data(Qt::UserRole).toString():QString{},source?obs_source_get_output_flags(source)&(OBS_SOURCE_AUDIO|OBS_SOURCE_VIDEO):0);
 }
 void SourceInspectorDock::refreshNotes(){
  if(!notes_)return;
