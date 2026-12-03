@@ -40,6 +40,7 @@ Q_DECLARE_METATYPE(OBSSource);
 #include <QCheckBox>
 #include <QAction>
 #include <QMenu>
+#include <QMessageBox>
 #include <QContextMenuEvent>
 #include <QTimer>
 #include <QEventLoop>
@@ -452,6 +453,84 @@ static void nativeWindowProbe(){
  bool dragged=obs_source_filter_get_index(source,first)==originalLast;
  check("window_title_drag",dragged);
  check("window_title_drag_undo",dragged&&history(m,true)&&obs_source_filter_get_index(source,first)==originalFirst);wait(300);
+ // Free title drag must change geometry without changing native order.
+ auto*free=dlg->findChild<QPushButton*>("aftermarket-native-filter-graph-free");
+ auto*reset=dlg->findChild<QPushButton*>("aftermarket-native-filter-graph-reset");
+ if(free&&!free->isChecked())free->click();wait(180);
+ auto startTitle=titlePoint(first);v->centerOn(startTitle+QPointF(0,50));
+ auto start=v->mapFromScene(startTitle),end=start+QPoint(0,76);
+ if(v->viewport()->rect().contains(start)&&v->viewport()->rect().contains(end)){
+  send(QEvent::MouseButtonPress,start,Qt::LeftButton,Qt::LeftButton);
+  send(QEvent::MouseMove,end,Qt::NoButton,Qt::LeftButton);
+  send(QEvent::MouseButtonRelease,end,Qt::LeftButton,Qt::NoButton);
+ }
+ wait(400);
+ check("window_free_title",free&&std::abs(titlePoint(first).y()-startTitle.y())>45&&obs_source_filter_get_index(source,first)==originalFirst);
+ if(reset)reset->click();if(free&&free->isChecked())free->click();wait(250);
+ // The map should operate only on viewport navigation.
+ auto*mapButton=dlg->findChild<QPushButton*>("aftermarket-native-filter-graph-map");
+ if(mapButton)mapButton->click();wait(150);
+ auto*map=v->findChild<QWidget*>("aftermarket-graph-minimap");
+ check("window_map_visible",map&&map->isVisible()&&mapButton->isChecked()&&v->viewport()->rect().contains(map->geometry()));
+ v->horizontalScrollBar()->setValue(v->horizontalScrollBar()->minimum());wait(80);
+ auto beforeMap=v->mapToScene(v->viewport()->rect()).boundingRect();
+ if(map){
+  QPoint point(map->width()-12,map->height()/2);
+  QMouseEvent press(QEvent::MouseButtonPress,QPointF(point),QPointF(map->mapToGlobal(point)),Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
+  QApplication::sendEvent(map,&press);
+  QMouseEvent release(QEvent::MouseButtonRelease,QPointF(point),QPointF(map->mapToGlobal(point)),Qt::LeftButton,Qt::NoButton,Qt::NoModifier);
+  QApplication::sendEvent(map,&release);
+ }
+ wait(100);
+ check("window_map_pan",map&&v->mapToScene(v->viewport()->rect()).boundingRect().center().x()>beforeMap.center().x()+40&&obs_source_filter_get_index(source,first)==originalFirst);
+ if(map)dlg->grab().save(QString::fromUtf8(qgetenv("PRESET_ROOT"))+"/native-graph-minimap.png");
+ if(mapButton)mapButton->click();wait(100);
+ check("window_map_toggle",map&&!map->isVisible()&&!mapButton->isChecked());
+ // Node title context removal must ask before altering membership.
+ v->centerOn(titlePoint(first));
+ QPoint titlePos=v->mapFromScene(titlePoint(first));
+ QContextMenuEvent nodeContext(QContextMenuEvent::Mouse,titlePos,v->viewport()->mapToGlobal(titlePos));
+ QApplication::sendEvent(v->viewport(),&nodeContext);wait(100);
+ auto*nodeMenu=qobject_cast<QMenu*>(QApplication::activePopupWidget());
+ QAction*removeAction=nullptr;if(nodeMenu)for(auto*action:nodeMenu->actions())if(action->objectName()=="aftermarket-graph-menu-remove")removeAction=action;
+ if(removeAction){removeAction->trigger();nodeMenu->close();}else if(nodeMenu)nodeMenu->close();wait(140);
+ QPointer<QMessageBox> confirm;for(auto*w:QApplication::topLevelWidgets())if(auto*box=qobject_cast<QMessageBox*>(w);box&&box->isVisible())confirm=box;
+ bool asked=confirm&&confirm->button(QMessageBox::No);
+ if(asked)confirm->button(QMessageBox::No)->click();wait(200);
+ blog(LOG_INFO,"REMOVE_CANCEL action=%d asked=%d closed=%d parent=%d",removeAction!=nullptr,asked,!confirm||!confirm->isVisible(),obs_filter_get_parent(first)==source);
+ check("window_remove_cancel",removeAction&&asked&&(!confirm||!confirm->isVisible())&&obs_filter_get_parent(first)==source);
+ auto titleAction=[&](obs_source_t*f,const QString&key){
+  v->centerOn(titlePoint(f));const auto p=v->mapFromScene(titlePoint(f));
+  QContextMenuEvent context(QContextMenuEvent::Mouse,p,v->viewport()->mapToGlobal(p));QApplication::sendEvent(v->viewport(),&context);wait(100);
+  QPointer<QMenu> popup=qobject_cast<QMenu*>(QApplication::activePopupWidget());
+  if(!popup)return false;
+  for(auto*action:popup->actions())if(action->objectName()=="aftermarket-graph-menu-"+key){
+   action->trigger();if(popup)popup->close();return true;
+  }
+  popup->close();return false;
+ };
+ const auto settingsBefore=obs_source_get_settings(first);const QByteArray beforeColor=obs_data_get_json(settingsBefore);obs_data_release(settingsBefore);
+ const QColor custom("#af6fd1");
+ bool colorAction=titleAction(first,"color");wait(150);
+ QPointer<QColorDialog> colorDialog;for(auto*w:QApplication::topLevelWidgets())if(auto*c=qobject_cast<QColorDialog*>(w);c&&c->isVisible())colorDialog=c;
+ if(colorDialog){colorDialog->setCurrentColor(custom);colorDialog->accept();}wait(350);
+ auto colorOf=[&]{auto*c=node(first);return c?c->property("amGraphColor").value<QColor>():QColor();};
+ auto*settingsAfter=obs_source_get_settings(first);const QByteArray afterColor=obs_data_get_json(settingsAfter);obs_data_release(settingsAfter);
+ check("window_color_set",colorAction&&colorOf()==custom&&beforeColor==afterColor);
+ if(dir)dir->click();wait(250);
+ check("window_color_orientation",colorOf()==custom);
+ if(dir)dir->click();wait(250);
+ t->click();wait(180);t->click();wait(300);
+ check("window_color_reopen",colorOf()==custom);
+ QFile store(QString::fromUtf8(qgetenv("PRESET_ROOT"))+"/home/.config/obs-studio/plugin_config/aftermarket/filter-graph-layouts.json");
+ QByteArray colorBytes;if(store.open(QIODevice::ReadOnly)){colorBytes=store.readAll();store.close();}
+ check("window_color_persisted",colorBytes.contains("filter-graph:v1:colors")&&colorBytes.contains(custom.name().toUtf8()));
+ if(mapButton)mapButton->click();wait(150);
+ dlg->grab().save(QString::fromUtf8(qgetenv("PRESET_ROOT"))+"/native-graph-accent.png");
+ if(mapButton)mapButton->click();wait(100);
+ bool resetColor=titleAction(first,"color-reset");wait(300);
+ check("window_color_reset",resetColor&&!colorOf().isValid());
+
  // Blank canvas context menu must open the same compatible-filter search.
  QPoint emptyPoint(v->viewport()->width()/2,v->viewport()->height()-10);
  QContextMenuEvent ctx(QContextMenuEvent::Mouse,emptyPoint,v->viewport()->mapToGlobal(emptyPoint));
@@ -509,6 +588,21 @@ static void nativeWindowProbe(){
   v->setPalette(old);wait(250);
  }
  obs_source_filter_remove(source,last);wait(950);check("window_external_remove",!control(last,"select")&&control(first,"select"));
+ auto*temporary=obs_source_create_private("color_filter_v2","Removal test",nullptr);
+ obs_source_filter_add(source,temporary);const QString temporaryId=uid(temporary);wait(800);
+ bool removal=titleAction(temporary,"remove");wait(150);
+ QPointer<QMessageBox> removePrompt;for(auto*w:QApplication::topLevelWidgets())if(auto*box=qobject_cast<QMessageBox*>(w);box&&box->isVisible())removePrompt=box;
+ if(removePrompt)if(auto*yes=removePrompt->button(QMessageBox::Yes))yes->click();wait(550);
+ bool removed=removal&&obs_filter_get_parent(temporary)==nullptr&&!control(temporary,"select");
+ check("window_remove_confirm",removed);
+ if(obs_filter_get_parent(temporary)==source)obs_source_filter_remove(source,temporary);
+ obs_source_release(temporary);temporary=nullptr;wait(100);
+ bool undone=removed&&history(m,true);wait(550);
+ OBSSourceAutoRelease restored=obs_get_source_by_uuid(temporaryId.toUtf8().constData());
+ check("window_remove_undo",undone&&restored&&obs_filter_get_parent(restored)==source&&control(restored,"select"));
+ if(restored&&obs_filter_get_parent(restored)==source)obs_source_filter_remove(source,restored);
+ wait(350);
+
  t->click();wait(400);check("window_list_restored",list->isVisible()&&split->isVisible()&&list->count()==1);
  dlg->close();wait(350);obs_frontend_open_source_filters(other);wait(650);
  QDialog*next=nullptr;for(auto*w:QApplication::topLevelWidgets())if(w->inherits("OBSBasicFilters")&&w->isVisible())next=qobject_cast<QDialog*>(w);

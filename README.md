@@ -270,7 +270,7 @@ The optional Source Inspector also offers the same graph canvas.
 one bypassed. The ComfyUI-inspired presentation uses theme-aware rounded
 cards, a compact header and labeled, colored audio/video sockets.*
 
-[Colorway light-theme example](docs/screenshots/2026-12-03/native-filter-graph-polished-colorway-light.png).
+[Colorway light-theme example](docs/screenshots/2026-12-03/native-filter-graph-polished-colorway-light.png) · [Minimap and custom accent example](docs/screenshots/2026-12-03/native-filter-graph-minimap-accent.png).
 
 - Edit visible scalar, fixed-choice, color/alpha, multiline text, file,
   directory and font properties directly on the node. Unsupported or
@@ -284,6 +284,9 @@ cards, a compact header and labeled, colored audio/video sockets.*
 - Right-click empty canvas for a searchable compatible-filter picker or
   Fit entire graph. Right-click a node title for focus, native properties
   and confirmed removal. The native Add filter button uses the same picker.
+- Toggle **Map** for a clickable, draggable overview. Assign a local node
+  accent from the title context menu; colors persist across orientations
+  without changing native filter settings or socket types.
 - Horizontal flow is the default in the Filters dialog; switch to
   Vertical, zoom, middle-drag to pan, fit the whole canvas, or focus
   a selected node. Free mode saves positions independently of native

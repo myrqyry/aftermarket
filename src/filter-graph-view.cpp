@@ -71,6 +71,7 @@ public:
   setAttribute(Qt::WA_TranslucentBackground);setAttribute(Qt::WA_NoSystemBackground);
   setFixedWidth(int(cardWidth));
  }
+ void setAccent(const QColor&color){setProperty("amGraphColor",color);update();}
  void select(bool value){
   if(property("amGraphSelected").toBool()==value)return;
   setProperty("amGraphSelected",value);update();
@@ -81,8 +82,9 @@ protected:
   const auto pal=palette();const auto base=mix(pal.color(QPalette::Base),pal.color(QPalette::Window),.24);
   const auto edge=mix(base,pal.color(QPalette::Text),.18);
   const bool selected=property("amGraphSelected").toBool(),bypassed=property("amGraphBypassed").toBool();
-  const QColor accent=socketColor(pal,media_&OBS_SOURCE_VIDEO?OBS_SOURCE_VIDEO:media_&OBS_SOURCE_AUDIO?OBS_SOURCE_AUDIO:0);
-  const QColor header=mix(mix(base,pal.color(QPalette::Button),.56),accent,bypassed?.025:.12);
+  const auto custom=property("amGraphColor").value<QColor>();
+  const QColor accent=custom.isValid()?custom:socketColor(pal,media_&OBS_SOURCE_VIDEO?OBS_SOURCE_VIDEO:media_&OBS_SOURCE_AUDIO?OBS_SOURCE_AUDIO:0);
+  const QColor header=mix(mix(base,pal.color(QPalette::Button),.56),accent,custom.isValid()?(bypassed?.12:.30):(bypassed?.025:.12));
   QRectF bounds=QRectF(rect()).adjusted(.8,.8,-.8,-.8);
   QPainterPath shape;shape.addRoundedRect(bounds,9,9);
   p.fillPath(shape,base);p.save();p.setClipPath(shape);
@@ -136,16 +138,96 @@ QPainterPath linkCurve(QPointF a,QPointF b,QPointF out,QPointF in){
  QPainterPath path(a);path.cubicTo(a+out*extent,b+in*extent,b);return path;
 }
 }
+// Draw only bounded graph geometry; never render proxy widgets or OBS frames.
+class FilterGraphView::MiniMap final:public QWidget {
+public:
+ explicit MiniMap(FilterGraphView*view):QWidget(view->viewport()),view_(view){
+  setObjectName("aftermarket-graph-minimap");setAccessibleName("Graph minimap");
+  setToolTip("Click or drag to navigate the graph");setCursor(Qt::OpenHandCursor);
+  setFocusPolicy(Qt::NoFocus);setFixedSize(166,112);hide();
+ }
+protected:
+ void paintEvent(QPaintEvent*)override{
+  QPainter p(this);p.setRenderHint(QPainter::Antialiasing);
+  const auto pal=view_->palette();const auto bg=mix(pal.color(QPalette::Window),pal.color(QPalette::Base),.2);
+  const auto fg=pal.color(QPalette::WindowText),accent=pal.color(QPalette::Highlight);
+  p.setPen(QPen(mix(bg,fg,.24),1));p.setBrush(bg);p.drawRoundedRect(QRectF(rect()).adjusted(.5,.5,-.5,-.5),8,8);
+  p.setPen(fg);p.drawText(QRectF(8,3,width()-16,18),Qt::AlignVCenter|Qt::AlignLeft,
+   QString("Overview · %1%").arg(qRound(view_->transform().m11()*100)));
+  const auto scene=view_->sceneRect(),area=mapArea();
+  if(scene.isEmpty()||area.isEmpty())return;
+  p.save();p.setClipRect(area);
+  p.fillRect(area,mix(bg,pal.color(QPalette::Base),.6));
+  auto draw=[&](const QRectF&r,QColor color){
+   auto miniature=project(r,scene,area);
+   if(miniature.width()<1)miniature.setWidth(1);
+   if(miniature.height()<1)miniature.setHeight(1);
+   p.setPen(Qt::NoPen);p.setBrush(color);p.drawRoundedRect(miniature,1,1);
+  };
+  for(const auto&r:view_->anchors_)draw(r,mix(bg,fg,.35));
+  for(const auto&r:view_->rows_)if(view_->bounds_.contains(r.id)){
+   auto c=r.id==view_->selected_?accent:socketColor(pal,r.media&OBS_SOURCE_VIDEO?OBS_SOURCE_VIDEO:r.media&OBS_SOURCE_AUDIO?OBS_SOURCE_AUDIO:0);
+   if(r.id!=view_->selected_&&view_->nodeColors_.contains(r.id))c=view_->nodeColors_.value(r.id);
+   if(!r.enabled)c=mix(bg,c,.45);
+   draw(view_->bounds_.value(r.id),c);
+  }
+  const auto visible=view_->mapToScene(view_->viewport()->rect()).boundingRect().intersected(scene);
+  if(!visible.isEmpty()){
+   auto outline=project(visible,scene,area);auto tint=accent;tint.setAlpha(36);
+   p.setPen(QPen(accent,1.5));p.setBrush(tint);p.drawRect(outline.adjusted(.5,.5,-.5,-.5));
+  }
+  p.restore();
+ }
+ void mousePressEvent(QMouseEvent*e)override{
+  if(e->button()!=Qt::LeftButton){e->ignore();return;}
+  if(!mapArea().contains(e->position())){e->accept();return;}
+  dragging_=true;setCursor(Qt::ClosedHandCursor);navigate(e->position());e->accept();
+ }
+ void mouseMoveEvent(QMouseEvent*e)override{if(dragging_){navigate(e->position());e->accept();}else e->ignore();}
+ void mouseReleaseEvent(QMouseEvent*e)override{if(e->button()==Qt::LeftButton&&dragging_){navigate(e->position());dragging_=false;setCursor(Qt::OpenHandCursor);e->accept();}else e->ignore();}
+ void hideEvent(QHideEvent*e)override{dragging_=false;setCursor(Qt::OpenHandCursor);QWidget::hideEvent(e);}
+private:
+ FilterGraphView*view_;bool dragging_=false;
+ QRectF mapArea()const{
+  const auto s=view_->sceneRect();
+  const QRectF available(8,24,width()-16,height()-32);
+  if(s.isEmpty()||available.isEmpty())return {};
+  const auto scale=std::min(available.width()/s.width(),available.height()/s.height());
+  const QSizeF size(s.width()*scale,s.height()*scale);
+  return QRectF(available.center()-QPointF(size.width()/2,size.height()/2),size);
+ }
+ static QRectF project(const QRectF&r,const QRectF&scene,const QRectF&area){
+  const auto scale=area.width()/scene.width();
+  return QRectF(area.topLeft()+(r.topLeft()-scene.topLeft())*scale,r.size()*scale);
+ }
+ void navigate(QPointF p){
+  const auto s=view_->sceneRect(),a=mapArea();if(a.isEmpty()||s.isEmpty())return;
+  const qreal x=std::clamp((p.x()-a.left())/a.width(),0.0,1.0);
+  const qreal y=std::clamp((p.y()-a.top())/a.height(),0.0,1.0);
+  view_->cancelDrag();view_->autoFit_=false;
+  view_->centerOn(s.left()+x*s.width(),s.top()+y*s.height());update();
+ }
+};
+void FilterGraphView::toggleMinimap(){minimapEnabled_=!minimapEnabled_;updateMinimap();if(minimapChanged)minimapChanged(minimapEnabled_);}
+void FilterGraphView::updateMinimap(){
+ if(!minimap_)return;
+ const bool show=minimapEnabled_&&!owner_.isEmpty()&&viewport()->width()>=460&&viewport()->height()>=250;
+ minimap_->move(std::max(0,viewport()->width()-minimap_->width()-10),std::max(0,viewport()->height()-minimap_->height()-10));
+ minimap_->setVisible(show);if(show){minimap_->raise();minimap_->update();}
+}
 FilterGraphView::FilterGraphView(QWidget*parent,QString layoutFile):QGraphicsView(parent),layouts_(std::move(layoutFile)){
  setObjectName("aftermarket-filter-graph");setAccessibleName("Native OBS filter graph");
  setScene(new QGraphicsScene(this));setRenderHint(QPainter::Antialiasing);
  setDragMode(QGraphicsView::ScrollHandDrag);setTransformationAnchor(AnchorUnderMouse);
  setResizeAnchor(AnchorViewCenter);setAlignment(Qt::AlignHCenter|Qt::AlignTop);
  setMinimumSize(100,120);setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Expanding);
+ minimap_=new MiniMap(this);
+ connect(horizontalScrollBar(),&QScrollBar::valueChanged,this,[this]{updateMinimap();});
+ connect(verticalScrollBar(),&QScrollBar::valueChanged,this,[this]{updateMinimap();});
  setToolTip("Drag matching ports to insert filters. Middle-drag anywhere to pan; Ctrl+wheel to zoom. Double-click a node in overview to focus it.");
 }
 FilterGraphView::~FilterGraphView(){
- rebuilding_=true;scene()->clear();
+ rebuilding_=true;delete minimap_;minimap_=nullptr;scene()->clear();
 }
 void FilterGraphView::setChain(const QString&owner,const QString&name,const QList<FilterGraphRow>&rows,const QString&selection,uint32_t sourceMedia){
  const bool changed=owner_!=owner;
@@ -164,6 +246,7 @@ void FilterGraphView::setSelected(const QString&id){
   if(p&&p->isChecked()!=(it.key()==id))p->setChecked(it.key()==id);
   static_cast<NodeCard*>(it.value())->select(it.key()==id);
  }
+ if(minimap_&&minimap_->isVisible())minimap_->update();
 }
 void FilterGraphView::queueRebuild(){
  if(queued_)return;queued_=true;
@@ -181,6 +264,7 @@ void FilterGraphView::refreshSettings(){
  }
  if(!auxRefresh_.isValid()||auxRefresh_.elapsed()>=1500){
   auxRefresh_.restart();
+  const auto colors=readNodeColors();if(colors!=nodeColors_){nodeColors_=colors;for(auto it=cards_.begin();it!=cards_.end();++it)static_cast<NodeCard*>(it.value())->setAccent(colors.value(it.key()));updateMinimap();}
   for(const auto&r:rows_)if(filterGraphAuxSupported(r.type)){
    if(readFilterGraphAux(owner_,r.id)!=auxiliary_.value(r.id)){queueRebuild();return;}
   }
@@ -193,7 +277,7 @@ void FilterGraphView::rebuild(){
  const QScopedValueRollback<bool> building(rebuilding_,true);
  const auto oldScroll=verticalScrollBar()->value(),oldX=horizontalScrollBar()->value();
  cancelDrag();cards_.clear();revisions_.clear();bounds_.clear();anchors_.clear();ports_.clear();portItems_.clear();scene()->clear();
- auxiliary_.clear();
+ auxiliary_.clear();nodeColors_=readNodeColors();
  QMap<QString,FilterGraphAuxSource> external;
  for(const auto&r:rows_)if(filterGraphAuxSupported(r.type)){
   auto available=readFilterGraphAux(owner_,r.id);
@@ -274,7 +358,7 @@ void FilterGraphView::rebuild(){
   endpoint(name_,"Source input",false,true);
   for(const auto&r:rows_){
    const auto owner=owner_,id=r.id;
-   auto*w=card(r.media,r.enabled);cards_.insert(id,w);w->select(selected_==id);
+   auto*w=card(r.media,r.enabled);cards_.insert(id,w);w->select(selected_==id);w->setAccent(nodeColors_.value(id));
    auto*root=new QVBoxLayout(w);root->setContentsMargins(1,1,1,1);root->setSpacing(0);
    auto*bar=nodeHeader(w,root);auto*header=new QHBoxLayout(bar);header->setContentsMargins(7,3,7,3);header->setSpacing(3);
    auto*body=new QWidget(w);auto*l=new QVBoxLayout(body);l->setContentsMargins(9,6,9,8);l->setSpacing(4);root->addWidget(body,1);
@@ -463,18 +547,19 @@ void FilterGraphView::rebuild(){
  }
  scene()->setSceneRect(0,0,std::max(maxRight+margin,cardWidth+2*margin),std::max(maxHeight+margin,qreal(100)));
  if(autoFit_)fitWidth();
- verticalScrollBar()->setValue(oldScroll);horizontalScrollBar()->setValue(oldX);
+ verticalScrollBar()->setValue(oldScroll);horizontalScrollBar()->setValue(oldX);updateMinimap();
 }
 void FilterGraphView::fitWidth(){
  autoFit_=true;resetTransform();
  const qreal width=(horizontal_||freeLayout_||!auxiliary_.isEmpty())?cardWidth+2*margin:scene()->sceneRect().width();if(width>0){const qreal ratio=std::clamp((viewport()->width()-6.0)/width,0.5,1.0);scale(ratio,ratio);}
+ updateMinimap();
 }
 void FilterGraphView::fitAll(){
  if(scene()->sceneRect().isEmpty())return;
  cancelDrag();autoFit_=false;resetTransform();
  const QRectF r=scene()->sceneRect();
  const qreal ratio=std::clamp(std::min((viewport()->width()-12.0)/r.width(),(viewport()->height()-12.0)/r.height()),0.0001,1.0);
- scale(ratio,ratio);centerOn(r.center());
+ scale(ratio,ratio);centerOn(r.center());updateMinimap();
 }
 void FilterGraphView::focusSelected(){
  if(!bounds_.contains(selected_))return;
@@ -484,6 +569,7 @@ void FilterGraphView::focusSelected(){
  scale(ratio,ratio);centerOn(r.center());
  // Prefer the node's header when its settings extend past the viewport.
  if(r.height()*ratio>viewport()->height())centerOn(r.center().x(),r.top()+viewport()->height()/(2*ratio)-8);
+ updateMinimap();
 }
 bool FilterGraphView::placementClear(const QString&id,const QPointF&pos)const{
  if(!bounds_.contains(id))return false;
@@ -496,6 +582,34 @@ bool FilterGraphView::placementClear(const QString&id,const QPointF&pos)const{
 void FilterGraphView::setHorizontal(bool horizontal){
  if(horizontal_==horizontal)return;horizontal_=horizontal;loadLayout();rebuild();fitWidth();
  horizontalScrollBar()->setValue(horizontalScrollBar()->minimum());verticalScrollBar()->setValue(verticalScrollBar()->minimum());
+}
+QHash<QString,QColor> FilterGraphView::readNodeColors()const{
+ QHash<QString,QColor> result;if(owner_.isEmpty())return result;
+ const auto doc=QJsonDocument::fromJson(layouts_.read("filter-graph:v1:colors",owner_)).object();
+ if(doc.value("version").toInt()!=1)return result;
+ const auto colors=doc.value("colors").toObject();if(colors.size()>256)return result;
+ for(auto it=colors.begin();it!=colors.end();++it){
+  const auto value=it.value().toString();const QColor color(value);
+  if(value.size()==7&&value.startsWith('#')&&color.isValid())result.insert(it.key(),color);
+ }
+ return result;
+}
+void FilterGraphView::setNodeColor(const QString&owner,const QString&id,const QColor&color){
+ if(owner_!=owner||!isVisible()||!cards_.contains(id)||rows_.size()>256)return;
+ // Read the current store before editing: another graph host may have
+ // changed another node color since this canvas was last rebuilt.
+ auto next=readNodeColors();
+ if(color.isValid())next.insert(id,color.toRgb());else next.remove(id);
+ QJsonObject entries;for(const auto&r:rows_)if(next.contains(r.id))entries.insert(r.id,next.value(r.id).name());
+ const auto type=QString("filter-graph:v1:colors");
+ const auto bytes=QJsonDocument(QJsonObject{{"version",1},{"colors",entries}}).toJson(QJsonDocument::Compact);
+ if(!layouts_.save(type,owner_,bytes,layouts_.names(type).contains(owner_))){
+  if(layoutFeedback)layoutFeedback("Could not save node color.");return;
+ }
+ nodeColors_=readNodeColors();
+ for(auto it=cards_.begin();it!=cards_.end();++it)static_cast<NodeCard*>(it.value())->setAccent(nodeColors_.value(it.key()));
+ updateMinimap();
+ if(layoutFeedback)layoutFeedback(color.isValid()?"Node color saved; native settings unchanged.":"Default node color restored.");
 }
 QString FilterGraphView::layoutType()const{return horizontal_?"filter-graph:v1:horizontal":"filter-graph:v1:vertical";}
 void FilterGraphView::loadLayout(){
@@ -570,12 +684,13 @@ void FilterGraphView::tidyLayout(){
 void FilterGraphView::zoomBy(double ratio){
  const auto target=std::clamp(transform().m11()*ratio,0.0001,2.0);autoFit_=false;
  if(transform().m11()>0)scale(target/transform().m11(),target/transform().m11());
+ updateMinimap();
 }
 void FilterGraphView::wheelEvent(QWheelEvent*e){
  if(e->modifiers()&Qt::ControlModifier){zoomBy(std::pow(1.15,e->angleDelta().y()/120.0));e->accept();return;}
  QGraphicsView::wheelEvent(e);
 }
-void FilterGraphView::resizeEvent(QResizeEvent*e){QGraphicsView::resizeEvent(e);if(autoFit_)fitWidth();}
+void FilterGraphView::resizeEvent(QResizeEvent*e){QGraphicsView::resizeEvent(e);if(autoFit_)fitWidth();updateMinimap();}
 void FilterGraphView::changeEvent(QEvent*e){QGraphicsView::changeEvent(e);if(e->type()==QEvent::PaletteChange||e->type()==QEvent::StyleChange)queueRebuild();}
 QString FilterGraphView::portAt(QPoint pos)const{
  // A fixed screen-space hit radius remains reachable even when zoomed out.
@@ -720,10 +835,21 @@ void FilterGraphView::contextMenuEvent(QContextMenuEvent*e){
   auto choose=[this,owner,id]{if(!bounds_.contains(id))return false;if(select)select(owner,id);setSelected(id);return true;};
   action("Focus node","focus",[this,choose]{if(choose())focusSelected();});
   action("Native Filters…","native",[this,choose,owner]{if(choose()&&openNative)openNative(owner);});
+  action("Node color…","color",[this,choose,owner,id]{
+   if(!choose())return;
+   if(auto*existing=findChild<QColorDialog*>("aftermarket-graph-node-color")){existing->raise();return;}
+   auto*picker=new QColorDialog(nodeColors_.value(id,palette().color(QPalette::Highlight)),this);
+   picker->setObjectName("aftermarket-graph-node-color");picker->setWindowTitle("Node accent color");
+   picker->setOption(QColorDialog::DontUseNativeDialog);picker->setAttribute(Qt::WA_DeleteOnClose);
+   connect(picker,&QColorDialog::colorSelected,this,[this,owner,id](const QColor&color){setNodeColor(owner,id,color);});
+   picker->open();
+  });
+  auto*reset=action("Reset node color","color-reset",[this,owner,id]{setNodeColor(owner,id,{});});reset->setEnabled(nodeColors_.contains(id));
   if(removeFilter)action("Remove node…","remove",[this,choose,owner,id]{if(choose())removeFilter(owner,id);});
   menu->addSeparator();
  }
  action("Fit entire graph","fit",[this]{fitAll();});
+ auto*mapAction=action("Show minimap","map",[this]{toggleMinimap();});mapAction->setCheckable(true);mapAction->setChecked(minimapEnabled_);
  if(freeLayout_)action("Tidy overlapping nodes","tidy",[this]{tidyLayout();});
  menu->popup(e->globalPos());e->accept();
 }

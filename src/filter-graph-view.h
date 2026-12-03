@@ -7,6 +7,7 @@
 #include <QStringList>
 #include <QRectF>
 #include <QElapsedTimer>
+#include <QColor>
 #include <functional>
 namespace augment {
 struct FilterGraphRow {
@@ -29,6 +30,8 @@ public:
  void setChain(const QString&owner,const QString&name,const QList<FilterGraphRow>&rows,const QString&selection,uint32_t sourceMedia);
  void refreshSettings();
  void openFilterPicker();
+ void toggleMinimap();
+ std::function<void(bool)> minimapChanged;
  std::function<void(const QString&,const QString&)> addFilter;
  std::function<void(const QString&,const QString&)> removeFilter;
  void reload(){queueRebuild();}
@@ -56,6 +59,10 @@ protected:
  void drawForeground(QPainter*,const QRectF&)override;
  void hideEvent(QHideEvent*)override;
 private:
+ class MiniMap;
+ MiniMap*minimap_=nullptr;
+ bool minimapEnabled_=false;
+ void updateMinimap();
  QString owner_,name_,selected_;
  QList<FilterGraphRow> rows_;
  QSet<QString> collapsed_,expanded_;
@@ -64,6 +71,9 @@ private:
  bool autoFit_=true,queued_=false,horizontal_=false,rebuilding_=false;
  PropertyPresets layouts_;
  QHash<QString,QPointF> positions_;
+ QHash<QString,QColor> nodeColors_;
+ QHash<QString,QColor> readNodeColors()const;
+ void setNodeColor(const QString&owner,const QString&id,const QColor&color);
  bool freeLayout_=false,placing_=false;
  QPointF placementOrigin_,placementPreview_,placementStart_;
  QString layoutType()const;

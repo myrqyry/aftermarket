@@ -792,14 +792,28 @@ graph mode; apply or discard a pending transform draft before switching.
 | Fit / Fit width | Fit node width at an editable scale. |
 | All | Fit the entire chain; below half-size zoom, the canvas is a read-only overview. Double-click a node to focus it. |
 | Focus | Focus the selected filter. |
+| Map | Toggle the minimap in the native Filters window; click or drag to navigate without changing processing order. |
 | Middle-drag | Pan anywhere, including over embedded controls. |
 | Free / Tidy / Reset | Position cards independently, repair overlaps, or reset saved positions. |
 | Reload | Refresh settings and property metadata. |
 | Add filter… / Remove selected… | Search compatible filter names/IDs and press Enter to add, or confirm undoable removal. |
-| Right-click empty canvas | Add a filter node, fit the graph, or tidy when Free is active. |
-| Right-click node title | Focus, open native properties, or confirm removal. |
+| Right-click empty canvas | Add a filter node, fit the graph, toggle the minimap, or tidy when Free is active. |
+| Right-click node title | Focus, open native properties, choose/reset node accent color, or confirm removal. |
 | Drag node title or grip | Reorder in automatic layout, move visually in Free mode. |
 | Native Filters… | Return to List and open the selected node's complete native editor. |
+
+The minimap is optional, includes a zoom readout and outlines the current
+viewport, and hides in narrow canvases. It draws node geometry rather
+than OBS video frames. Both graph hosts expose the map through their
+canvas context menu. The toggle is local to the open graph view.
+
+![Minimap and purple custom node accent in the actual OBS Filters dialog](screenshots/2026-12-03/native-filter-graph-minimap-accent.png)
+
+Choose **Node color…** on a node title to tint its header, or **Reset node
+color** to restore the theme-derived default. Colors use the local
+graph layout store, by source/filter UUID, independent of orientation.
+The typed audio/video socket colors and native filter settings remain
+unchanged. Free mode and Reset placement do not reset node accents.
 
 The canvas displays source input, filter instances and output in native
 processing order. Audio and video still execute in their respective OBS

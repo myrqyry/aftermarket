@@ -69,6 +69,7 @@ public:
   button("Fit","fit",[this]{graph->fitWidth();});
   button("All","all",[this]{graph->fitAll();});
   button("Focus","focus",[this]{graph->focusSelected();});
+  auto*map=button("Map","map",[this]{graph->toggleMinimap();});map->setCheckable(true);map->setToolTip("Toggle graph minimap");
   auto*direction=button("Horizontal","direction",[this](bool on){graph->setHorizontal(on);});direction->setCheckable(true);
   connect(direction,&QPushButton::toggled,this,[direction](bool on){direction->setText(on?"Vertical":"Horizontal");});
   auto*layoutTools=new QHBoxLayout;layoutTools->setSpacing(4);tools=layoutTools;
@@ -82,6 +83,7 @@ public:
   add->setAutoDefault(false);remove->setAutoDefault(false);tools->addWidget(add);tools->addWidget(remove);bodyLayout->addLayout(tools);
   add->setObjectName("aftermarket-native-filter-graph-add");remove->setObjectName("aftermarket-native-filter-graph-remove");
   graph=new FilterGraphView(body,path);bodyLayout->addWidget(graph,1);direction->click();
+  graph->minimapChanged=[map](bool enabled){map->setChecked(enabled);};
   feedback=new QLabel(body);feedback->setTextFormat(Qt::PlainText);feedback->setWordWrap(true);bodyLayout->addWidget(feedback);
   root->addWidget(body,1);body->hide();
   layout->insertWidget(0,this);setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Maximum);

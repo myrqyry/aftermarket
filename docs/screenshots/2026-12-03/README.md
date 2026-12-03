@@ -21,3 +21,11 @@ Actual isolated native OBS renders, not mockups. Rounded cards, tinted
 headers, typed sockets and compact controls retain the same native graph
 and undo semantics. The Colorway image is from a separate session using
 the installed theme, not a simulated recolor.
+
+
+## Minimap and node accents
+
+![Native graph with minimap and a purple custom node accent](native-filter-graph-minimap-accent.png)
+
+Actual staged native-window probe: the minimap outlines the visible
+region of the graph while a node uses a saved custom accent.
