@@ -289,7 +289,7 @@ void SourceInspectorDock::refresh(){
  QList<FilterRow> rows;
  obs_source_enum_filters(source,[](obs_source_t*,obs_source_t *filter,void *p){
   auto *list=static_cast<QList<FilterRow>*>(p);
-  if(list->size()<257)list->append({uuid(filter),utf(obs_source_get_name(filter)),utf(obs_source_get_unversioned_id(filter)),obs_source_enabled(filter)});
+  if(list->size()<257)list->append({uuid(filter),utf(obs_source_get_name(filter)),utf(obs_source_get_unversioned_id(filter)),obs_source_enabled(filter),(obs_source_get_output_flags(filter)&OBS_SOURCE_ASYNC)!=0});
  },&rows);
  addFilter_->setEnabled(rows.size()<256);
  if(rows.size()>256)rows.clear();

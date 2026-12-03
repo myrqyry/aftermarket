@@ -774,14 +774,21 @@ including OBS category boundaries; bypass uses the actual filter enabled state.
 Drag the small grip on a node to an insertion position; the highlighted line
 shows the intended position. Dropping commits one native reorder with undo;
 a changed chain or crossing an asynchronous/synchronous category is refused.
-Escape cancels a drag. The color swatch opens a native Qt picker, including
+Drag an output port to an input port (or the reverse gesture) to place the
+output's filter immediately before the input's filter. The source output
+moves the connected filter to the start; the terminal output node's input
+moves the connected filter to the end. The curve preview highlights a valid
+insertion; same-direction ports, self-connections, existing adjacency and
+category-crossing drops do not change the chain. Native undo covers each
+successful connection. Escape cancels either gesture; changing source or
+hiding the canvas also cancels it. The color swatch opens a native Qt picker, including
 alpha only for properties that support it; cancel makes no edit.
 Settings edits record undo/redo with exact pre/post user-settings snapshots and
 refuse stale edits/history rather than overwriting external changes.
 List returns to the existing inspector. A pending transform draft must be
 applied or discarded before entering graph mode. The graph does not create
 parallel processing, custom texture routing, or freely positioned nodes;
-ports and connections show the native chain.
+ports and connections edit the existing native chain.
 
 **Inline filters:** Search names, check/uncheck the enabled state, or select
 a filter and use the arrow buttons to move it within its native filter

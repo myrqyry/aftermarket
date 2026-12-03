@@ -10,7 +10,8 @@ namespace augment {
 struct FilterGraphRow {
  QString id,name,type;
  bool enabled;
- bool operator==(const FilterGraphRow&o)const{return id==o.id&&name==o.name&&type==o.type&&enabled==o.enabled;}
+ bool asynchronous=false;
+ bool operator==(const FilterGraphRow&o)const{return id==o.id&&name==o.name&&type==o.type&&enabled==o.enabled&&asynchronous==o.asynchronous;}
 };
 class FilterGraphView final:public QGraphicsView {
 public:
@@ -38,6 +39,7 @@ protected:
  void mouseReleaseEvent(QMouseEvent*)override;
  void keyPressEvent(QKeyEvent*)override;
  void drawForeground(QPainter*,const QRectF&)override;
+ void hideEvent(QHideEvent*)override;
 private:
  QString owner_,name_,selected_;
  QList<FilterGraphRow> rows_;
@@ -46,6 +48,11 @@ private:
  QHash<QString,QWidget*> cards_;
  bool autoFit_=true,queued_=false,horizontal_=false,rebuilding_=false;
  QHash<QString,QRectF> bounds_;
+ QHash<QString,QPointF> ports_;
+ QString wireTag_,wireHover_;
+ QPointF wireCursor_;
+ QString portAt(QPoint)const;
+ bool wireDestination(const QString&from,const QString&to,QString&id,int&destination)const;
  QString dragId_,dragOwner_;
  QStringList dragOrder_;
  int dropIndex_=-1;

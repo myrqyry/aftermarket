@@ -1,5 +1,9 @@
 # Active work
 
+## 2026-12-03 — Native filter graph port wiring
+
+- Interactive port-to-port gestures in either direction, source and terminal anchors, live curved preview with valid insertion indication, same-direction/self/no-op/category/stale refusal, and Escape/hide cancellation. Existing native reorder and undo remain authoritative; no branch processing. RED 7 missing port checks on previous module; GREEN 39/39 actual isolated OBS checks, including mixed native sync/async filters and endpoints, 55/55 CTest. Staged module 39/39; /tmp/aftermarket-graph-port-stage.wfYzfy/bin/64bit/aftermarket.so SHA256 f3572c90916db1f6f4561031fd2ac33cacc1a271c236048d922825f95fa9e8e2. Logs /tmp/am-graph-port-*.log. OBS PID 980763 still running; installation not performed, no push. Next: independent visual node placement/layout reset and persistence (separate from native order), larger-chain panning and additional property types; cross-platform qualification remains open.
+
 ## 2026-12-02 — Filter graph drag ordering and colors
 
 - Native node grips and drop insertion indicators commit one category-safe OBS reorder with undo; concurrent chain changes refuse stale drops. Inline color/alpha swatches and Qt picker use OBS ABGR settings, exact undo and cancellation. RED 5 missing checks; GREEN 27/27 native graph including stale drop and cancel; staged module 27/27 and full CTest 55/55. Evidence /tmp/am-graph-drag-*.log, actual horizontal screenshot /tmp/am-filter-graph.Sdzhdk/graph-horizontal.png. Staged module /tmp/aftermarket-graph-drag-stage.QSP0Hj/bin/64bit/aftermarket.so SHA256 11503acd5904d5a1f6eb70a30d6130b768c2f78613958391d2ff307095b0737f. OBS PID 980763 still running; no install, restart or push. Remaining: port-based rewiring/free placement if desired, richer specialized property widgets, mixed category and non-Linux native interaction qualification.

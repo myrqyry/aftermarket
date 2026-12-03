@@ -142,6 +142,54 @@ static void run(){
  check("stale_drag_refused",staleDrag&&obs_source_filter_get_index(s,dynamic)==prior&&obs_source_filter_get_index(s,first)==prior-1);
  obs_source_filter_set_index(s,dynamic,size_t(dynamicPrior));wait(950);
 
+ // Port-to-port wiring must translate to one native order mutation.
+ auto port=[&](const QString&tag){
+  if(v)for(auto*item:v->scene()->items())if(item->data(0).toString()==tag)return item;
+  return static_cast<QGraphicsItem*>(nullptr);
+ };
+ auto uid=[](obs_source_t*f){return QString::fromUtf8(obs_source_get_uuid(f));};
+ auto wire=[&](const QString&from,const QString&to,std::function<void()> concurrent={}){
+  auto*g=port(from),*h=port(to);if(!g||!h)return false;
+  QPoint start=v->mapFromScene(g->sceneBoundingRect().center()),end=v->mapFromScene(h->sceneBoundingRect().center());
+  if(!v->viewport()->rect().contains(start)||!v->viewport()->rect().contains(end))return false;
+  auto send=[&](QEvent::Type type,QPoint pos,Qt::MouseButton button,Qt::MouseButtons buttons){
+   QMouseEvent e(type,QPointF(pos),QPointF(v->viewport()->mapToGlobal(pos)),button,buttons,Qt::NoModifier);
+   QApplication::sendEvent(v->viewport(),&e);
+  };
+  send(QEvent::MouseButtonPress,start,Qt::LeftButton,Qt::LeftButton);
+  send(QEvent::MouseMove,end,Qt::NoButton,Qt::LeftButton);
+  if(concurrent)concurrent();
+  send(QEvent::MouseButtonRelease,end,Qt::LeftButton,Qt::NoButton);return true;
+ };
+ if(v)v->horizontalScrollBar()->setValue(v->horizontalScrollBar()->minimum());
+ int beforeWire=obs_source_filter_get_index(s,last);
+ bool wired=wire("am-out:"+uid(last),"am-in:"+uid(first));wait(350);
+ check("wire_reorder",wired&&obs_source_filter_get_index(s,last)==prior);
+ check("wire_undo",wired&&history(m,true)&&obs_source_filter_get_index(s,last)==beforeWire);
+ wait(950);
+ if(v)v->horizontalScrollBar()->setValue(v->horizontalScrollBar()->minimum());
+ bool reverse=wire("am-in:"+uid(first),"am-out:"+uid(last));wait(350);
+ check("wire_reverse",reverse&&obs_source_filter_get_index(s,last)==prior);
+ check("wire_reverse_undo",reverse&&history(m,true)&&obs_source_filter_get_index(s,last)==beforeWire);
+ wait(950);
+ if(v)v->horizontalScrollBar()->setValue(v->horizontalScrollBar()->minimum());
+ bool invalid=wire("am-out:"+uid(last),"am-out:"+uid(first));wait(250);
+ check("wire_wrong_direction",invalid&&obs_source_filter_get_index(s,last)==beforeWire);
+ bool self=wire("am-out:"+uid(last),"am-in:"+uid(last));wait(250);
+ check("wire_self_refused",self&&obs_source_filter_get_index(s,last)==beforeWire);
+ bool changed=wire("am-out:"+uid(last),"am-in:"+uid(first),[&]{obs_source_filter_set_index(s,dynamic,size_t(prior));});
+ wait(350);
+ check("wire_stale_refused",changed&&obs_source_filter_get_index(s,dynamic)==prior&&obs_source_filter_get_index(s,last)==beforeWire-1);
+ obs_source_filter_set_index(s,dynamic,size_t(dynamicPrior));wait(950);
+ // Endpoint connections use the same insertion semantics.
+ if(v)v->horizontalScrollBar()->setValue(v->horizontalScrollBar()->minimum());
+ bool sourceWired=wire("am-out:@source","am-in:"+uid(last));wait(350);
+ check("wire_source_endpoint",sourceWired&&obs_source_filter_get_index(s,last)==prior);
+ check("wire_source_undo",sourceWired&&history(m,true)&&obs_source_filter_get_index(s,last)==beforeWire);wait(950);
+ if(v)v->horizontalScrollBar()->setValue(v->horizontalScrollBar()->maximum());
+ bool outputWired=wire("am-out:"+uid(last),"am-in:@output");wait(350);
+ check("wire_output_endpoint",outputWired&&obs_source_filter_get_index(s,last)==0);
+ check("wire_output_undo",outputWired&&history(m,true)&&obs_source_filter_get_index(s,last)==beforeWire);wait(950);
  auto*swatch=qobject_cast<QPushButton*>(findFor(dynamic,"property-tint"));
  if(swatch)swatch->click();wait(100);
  QColorDialog*picker=nullptr;for(auto*w:QApplication::topLevelWidgets())if(auto*c=qobject_cast<QColorDialog*>(w);c&&c->isVisible())picker=c;
@@ -156,6 +204,22 @@ static void run(){
  data=obs_source_get_settings(dynamic);check("color_cancel",cancel&&obs_data_get_int(data,"tint")==0x80402010);obs_data_release(data);
 
  if(v){v->horizontalScrollBar()->setValue(v->horizontalScrollBar()->maximum()/2);v->grab().save(QString::fromUtf8(qgetenv("PRESET_ROOT"))+"/graph-horizontal.png");}
+ // Use an actual async-capable input with sync and async filters.
+ obs_source_info inputInfo{};inputInfo.id="am_graph_async_input";inputInfo.type=OBS_SOURCE_TYPE_INPUT;inputInfo.output_flags=OBS_SOURCE_ASYNC_VIDEO;
+ inputInfo.get_name=fixtureName;inputInfo.create=fixtureCreate;inputInfo.destroy=fixtureDestroy;obs_register_source(&inputInfo);
+ obs_source_info asyncInfo=info;asyncInfo.id="am_graph_async_filter";asyncInfo.output_flags=OBS_SOURCE_ASYNC_VIDEO;asyncInfo.filter_video=[](void*,obs_source_frame*f){return f;};obs_register_source(&asyncInfo);
+ auto*mixed=obs_source_create(inputInfo.id,"Mixed graph fixture",nullptr,nullptr);
+ auto*sync=obs_source_create_private("color_filter_v2","Synchronous",nullptr);
+ auto*async=obs_source_create_private(asyncInfo.id,"Asynchronous",nullptr);
+ auto*scene2=obs_frontend_get_current_scene();auto*item2=obs_scene_add(obs_scene_from_source(scene2),mixed);obs_source_release(scene2);
+ obs_source_filter_add(mixed,sync);obs_source_filter_add(mixed,async);
+ obs_sceneitem_select(i,false);obs_sceneitem_select(item2,true);wait(950);
+ if(v)v->horizontalScrollBar()->setValue(v->horizontalScrollBar()->minimum());
+ int syncBefore=obs_source_filter_get_index(mixed,sync),asyncBefore=obs_source_filter_get_index(mixed,async);
+ bool mixedWired=wire("am-out:"+uid(async),"am-in:"+uid(sync));wait(350);
+ check("wire_category_refused",mixedWired&&syncBefore==1&&asyncBefore==0&&obs_source_filter_get_index(mixed,sync)==syncBefore&&obs_source_filter_get_index(mixed,async)==asyncBefore);
+ obs_sceneitem_select(item2,false);obs_sceneitem_select(i,true);
+ obs_sceneitem_remove(item2);obs_source_remove(mixed);obs_source_release(sync);obs_source_release(async);obs_source_release(mixed);wait(950);
  if(direction)direction->click();wait(250);
  check("vertical_layout",v&&v->sceneRect().width()<400);
  obs_source_filter_remove(s,dynamic);obs_source_release(dynamic);wait(950);

@@ -7,6 +7,7 @@
 #include <QWheelEvent>
 #include <QMouseEvent>
 #include <QKeyEvent>
+#include <QHideEvent>
 #include <QGraphicsRectItem>
 #include <QColorDialog>
 #include <QPointer>
@@ -50,7 +51,7 @@ FilterGraphView::FilterGraphView(QWidget*parent):QGraphicsView(parent){
  setDragMode(QGraphicsView::ScrollHandDrag);setTransformationAnchor(AnchorUnderMouse);
  setResizeAnchor(AnchorViewCenter);setAlignment(Qt::AlignHCenter|Qt::AlignTop);
  setMinimumSize(100,120);setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Expanding);
- setToolTip("Native filter order. Drag the background to pan; Ctrl+wheel to zoom.");
+ setToolTip("Drag matching ports to insert filters in the native chain. Drag the background to pan; Ctrl+wheel to zoom.");
 }
 FilterGraphView::~FilterGraphView(){
  rebuilding_=true;scene()->clear();
@@ -73,7 +74,7 @@ void FilterGraphView::queueRebuild(){
  QTimer::singleShot(0,this,[this]{queued_=false;if(isVisible())rebuild();});
 }
 void FilterGraphView::refreshSettings(){
- if(!isVisible())return;
+ if(!isVisible()||!wireTag_.isEmpty()||!dragId_.isEmpty())return;
  // Never replace a focused editor underneath a keyboard edit. The
  // snapshot guard rejects a stale commit and then reloads the node.
  if(auto*focus=scene()->focusItem()){
@@ -89,7 +90,7 @@ void FilterGraphView::refreshSettings(){
 void FilterGraphView::rebuild(){
  const QScopedValueRollback<bool> building(rebuilding_,true);
  const auto oldScroll=verticalScrollBar()->value(),oldX=horizontalScrollBar()->value();
- cancelDrag();cards_.clear();revisions_.clear();bounds_.clear();scene()->clear();
+ cancelDrag();cards_.clear();revisions_.clear();bounds_.clear();ports_.clear();scene()->clear();
  qreal y=margin,x=margin,maxHeight=0;
  auto colors=palette();
  const QColor wire=colors.color(QPalette::Highlight),outline=colors.color(QPalette::Mid);
@@ -117,8 +118,14 @@ void FilterGraphView::rebuild(){
    QPen pen(wire,2);if(!enabled)pen.setStyle(Qt::DashLine);
    auto*item=scene()->addPath(path,pen);item->setZValue(-1);
   }
-  auto port=[&](QPointF p){auto*item=scene()->addEllipse(p.x()-4,p.y()-4,8,8,QPen(outline),QBrush(wire));item->setZValue(2);};
-  if(input)port(top);if(output)port(bottom);
+  auto port=[&](QPointF p,bool incoming){
+   const QString tag=(incoming?"am-in:":"am-out:")+(id.isEmpty()?(incoming?"@output":"@source"):id);
+   ports_.insert(tag,p);
+   auto*item=scene()->addEllipse(p.x()-5,p.y()-5,10,10,QPen(outline),QBrush(wire));
+   item->setData(0,tag);item->setZValue(3);item->setCursor(Qt::CrossCursor);
+   item->setToolTip(incoming?"Input: drag to an output port":"Output: drag to an input port");
+  };
+  if(input)port(top,true);if(output)port(bottom,false);
   previous=bottom;hasPrevious=output;y=r.bottom()+gap;x=r.right()+gap;maxHeight=std::max(maxHeight,r.bottom());
  };
  auto endpoint=[&](QString title,QString detail,bool input,bool output){
@@ -146,7 +153,7 @@ void FilterGraphView::rebuild(){
    fold->setChecked(show);fold->setArrowType(show?Qt::DownArrow:Qt::RightArrow);fold->setAccessibleName("Show filter settings");header->addWidget(fold);
    connect(fold,&QToolButton::toggled,this,[this,id](bool checked){if(checked){collapsed_.remove(id);expanded_.insert(id);}else{collapsed_.insert(id);expanded_.remove(id);}queueRebuild();});
    l->addLayout(header);
-   auto*type=plain(r.type+(r.enabled?QString{}:" · Bypassed"),w);type->setForegroundRole(QPalette::PlaceholderText);l->addWidget(type);
+   auto*type=plain(r.type+(r.asynchronous?" · Async":"")+(r.enabled?QString{}:" · Bypassed"),w);type->setForegroundRole(QPalette::PlaceholderText);l->addWidget(type);
    if(show){
     auto model=readFilterGraphSettings(owner,id);revisions_.insert(id,model.revision);
     QString group;int displayed=0;const int maxRows=expanded_.contains(id)?128:12;
@@ -239,12 +246,54 @@ void FilterGraphView::wheelEvent(QWheelEvent*e){
 }
 void FilterGraphView::resizeEvent(QResizeEvent*e){QGraphicsView::resizeEvent(e);if(autoFit_)fitWidth();}
 void FilterGraphView::changeEvent(QEvent*e){QGraphicsView::changeEvent(e);if(e->type()==QEvent::PaletteChange||e->type()==QEvent::StyleChange)queueRebuild();}
+QString FilterGraphView::portAt(QPoint pos)const{
+ // A fixed screen-space hit radius remains reachable even when zoomed out.
+ QString hit;int best=13*13;
+ for(auto it=ports_.cbegin();it!=ports_.cend();++it){
+  QPoint d=mapFromScene(it.value())-pos;int dist=d.x()*d.x()+d.y()*d.y();
+  if(dist<best){best=dist;hit=it.key();}
+ }
+ return hit;
+}
+bool FilterGraphView::wireDestination(const QString&from,const QString&to,QString&id,int&destination)const{
+ QString out=from,in=to;
+ if(out.startsWith("am-in:"))std::swap(out,in);
+ if(!out.startsWith("am-out:")||!in.startsWith("am-in:")||!ports_.contains(out)||!ports_.contains(in))return false;
+ out=out.mid(7);in=in.mid(6);
+ if(out==in)return false;
+ const int n=dragOrder_.size();
+ if(n==0)return false;
+ // A regular output is inserted immediately before the connected input.
+ // Source output is an anchor: move the target to the start instead.
+ if(out=="@source"){
+  id=in;destination=0;
+ }else{
+  id=out;int target=in=="@output"?n:dragOrder_.indexOf(in);
+  int original=dragOrder_.indexOf(id);
+  if(target<0||original<0)return false;
+  destination=target-(original<target?1:0);
+ }
+ const int original=dragOrder_.indexOf(id);
+ if(original<0||destination<0||destination>=n||original==destination||rows_.size()!=n)return false;
+ // Same guard as the authoritative host action, for immediate feedback.
+ for(int i=std::min(original,destination);i<=std::max(original,destination);++i)
+  if(rows_[i].asynchronous!=rows_[original].asynchronous)return false;
+ return true;
+}
+void FilterGraphView::hideEvent(QHideEvent*e){cancelDrag();QGraphicsView::hideEvent(e);}
 void FilterGraphView::cancelDrag(){
- if(dragId_.isEmpty())return;
- dragId_.clear();dragOwner_.clear();dragOrder_.clear();dropIndex_=-1;viewport()->unsetCursor();viewport()->update();
+ if(dragId_.isEmpty()&&wireTag_.isEmpty())return;
+ wireTag_.clear();wireHover_.clear();dragId_.clear();dragOwner_.clear();dragOrder_.clear();dropIndex_=-1;viewport()->unsetCursor();viewport()->update();
 }
 void FilterGraphView::mousePressEvent(QMouseEvent*e){
  if(e->button()==Qt::LeftButton){
+  const auto port=portAt(e->position().toPoint());
+  if(!port.isEmpty()){
+   wireTag_=port;wireHover_.clear();wireCursor_=ports_.value(port);
+   dragOwner_=owner_;dragStart_=e->position().toPoint();dragOrder_.clear();
+   for(const auto&r:rows_)dragOrder_.append(r.id);
+   setFocus(Qt::MouseFocusReason);viewport()->setCursor(Qt::CrossCursor);viewport()->update();e->accept();return;
+  }
   for(auto*item:items(e->position().toPoint())){
    auto tag=item->data(0).toString();
    if(!tag.startsWith("am-drag:"))continue;
@@ -258,6 +307,10 @@ void FilterGraphView::mousePressEvent(QMouseEvent*e){
  QGraphicsView::mousePressEvent(e);
 }
 void FilterGraphView::mouseMoveEvent(QMouseEvent*e){
+ if(!wireTag_.isEmpty()){
+  wireCursor_=mapToScene(e->position().toPoint());wireHover_=portAt(e->position().toPoint());
+  viewport()->update();e->accept();return;
+ }
  if(dragId_.isEmpty()){QGraphicsView::mouseMoveEvent(e);return;}
  const auto p=mapToScene(e->position().toPoint());
  int index=0;
@@ -270,6 +323,14 @@ void FilterGraphView::mouseMoveEvent(QMouseEvent*e){
  dropIndex_=index;viewport()->update();e->accept();
 }
 void FilterGraphView::mouseReleaseEvent(QMouseEvent*e){
+ if(!wireTag_.isEmpty()){
+  QString id;int target=-1;
+  const bool valid=e->button()==Qt::LeftButton&&viewport()->rect().contains(e->position().toPoint())&&
+   wireDestination(wireTag_,portAt(e->position().toPoint()),id,target);
+  const auto owner=dragOwner_;const auto expected=dragOrder_;
+  cancelDrag();if(valid&&reorder)reorder(owner,id,expected,target);
+  e->accept();return;
+ }
  if(dragId_.isEmpty()){QGraphicsView::mouseReleaseEvent(e);return;}
  const auto id=dragId_,owner=dragOwner_;const auto expected=dragOrder_;const int target=dropIndex_;
  const bool moved=(e->position().toPoint()-dragStart_).manhattanLength()>=QApplication::startDragDistance();
@@ -279,10 +340,23 @@ void FilterGraphView::mouseReleaseEvent(QMouseEvent*e){
  e->accept();
 }
 void FilterGraphView::keyPressEvent(QKeyEvent*e){
- if(e->key()==Qt::Key_Escape&&!dragId_.isEmpty()){cancelDrag();e->accept();return;}
+ if(e->key()==Qt::Key_Escape&&(!dragId_.isEmpty()||!wireTag_.isEmpty())){cancelDrag();e->accept();return;}
  QGraphicsView::keyPressEvent(e);
 }
 void FilterGraphView::drawForeground(QPainter*p,const QRectF&){
+ if(!wireTag_.isEmpty()){
+  const auto a=ports_.value(wireTag_);
+  const auto b=ports_.value(wireHover_,wireCursor_);
+  QString id;int target;
+  const bool valid=wireDestination(wireTag_,wireHover_,id,target);
+  QPen pen(palette().color(valid?QPalette::Highlight:QPalette::Text),2,valid?Qt::SolidLine:Qt::DashLine);
+  if(!wireHover_.isEmpty()&&!valid)pen.setColor(palette().color(QPalette::Mid));
+  pen.setCosmetic(true);p->setPen(pen);
+  QPainterPath path(a);
+  if(horizontal_){qreal mid=(a.x()+b.x())/2;path.cubicTo(mid,a.y(),mid,b.y(),b.x(),b.y());}
+  else{qreal mid=(a.y()+b.y())/2;path.cubicTo(a.x(),mid,b.x(),mid,b.x(),b.y());}
+  p->drawPath(path);if(valid){p->setBrush(Qt::NoBrush);p->drawEllipse(b,8,8);}return;
+ }
  if(dragId_.isEmpty()||dropIndex_<0)return;
  QList<QRectF> others;for(const auto&r:rows_)if(r.id!=dragId_)others.append(bounds_.value(r.id));
  if(others.isEmpty())return;
