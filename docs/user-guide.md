@@ -765,12 +765,15 @@ filter. Below half-size zoom, the canvas is a read-only overview:
 double-click a node to return to its editable settings. Switching sources
 returns the viewport to the start of the graph. Nodes expose
 the filter's current visible boolean, integer, floating point, simple text,
-fixed-choice, and color/alpha settings, including supported nested groups; numeric/text
+fixed-choice, color/alpha, and multiline text settings, including supported nested groups; numeric/text
 changes commit on editing completion and checkbox/list changes commit directly.
 Property metadata drives ranges, steps, disabled choices and visibility.
 Nodes initially display up to twelve controls; Show all expands up to 128.
 Long chains initially collapse their nodes; click the node chevron to expand.
 The reload button refreshes metadata after asynchronous plugin changes.
+Multiline text opens a native Qt plain-text editor from the node face, with
+accept/cancel and the same guarded undo history as scalar edits. Password
+fields remain in the native Filters dialog.
 Complex types (files, custom buttons, fonts, editable lists, and other
 specialized widgets) remain in the authoritative native Filters dialog.
 Selecting a node uses the same add/remove/reorder controls as the list,
@@ -799,15 +802,17 @@ independently of processing order. Drag the grip to a new canvas location;
 the outline previews the destination and the existing wires are redrawn
 on release. Drops that would overlap another card or endpoint are refused;
 this does not automatically rearrange existing positions after a property
-expansion or native reorder. Port wiring still reorders the native chain. The source and
+expansion or native reorder. Use Tidy in Free mode to resolve such overlaps:
+it prioritizes saved positions, then automatic nodes in native order, moving
+intersecting cards perpendicular to the flow. It saves the repaired layout
+without changing filter settings or processing order. Port wiring still reorders the native chain. The source and
 output endpoints remain automatic anchors. Positions are saved atomically
 in an owner-only local graph-layout configuration, scoped to the source UUID
 and horizontal/vertical direction, not in filter settings or scene data.
 Toggle Free off to view the automatic chain without discarding positions;
 turn it back on to restore them. Reset layout clears saved positions for
 the current source and direction without changing filter order. New nodes
-start in their automatic slots; overlapping custom placements may need
-manual adjustment. Free mode must be enabled to view saved positions.
+start in their automatic slots; use Tidy or manual adjustment if they overlap. Free mode must be enabled to view saved positions.
 
 **Inline filters:** Search names, check/uncheck the enabled state, or select
 a filter and use the arrow buttons to move it within its native filter

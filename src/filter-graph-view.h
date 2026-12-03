@@ -34,6 +34,7 @@ public:
  void setHorizontal(bool);
  void setFreeLayout(bool);
  void resetLayout();
+ void tidyLayout();
  std::function<void(const QString&)> layoutFeedback;
 protected:
  void drawBackground(QPainter*,const QRectF&)override;

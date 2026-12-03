@@ -47,7 +47,8 @@ void collect(obs_properties_t*props,obs_data_t*settings,FilterGraphSettings &out
    case OBS_PROPERTY_INT:row.value=int(obs_data_get_int(settings,key));row.min=obs_property_int_min(p);row.max=obs_property_int_max(p);row.step=std::max(1,obs_property_int_step(p));row.suffix=utf(obs_property_int_suffix(p));break;
    case OBS_PROPERTY_FLOAT:row.value=obs_data_get_double(settings,key);row.min=obs_property_float_min(p);row.max=obs_property_float_max(p);row.step=obs_property_float_step(p);row.suffix=utf(obs_property_float_suffix(p));if(!std::isfinite(row.min)||!std::isfinite(row.max)||!std::isfinite(row.step)||row.step<=0||row.min>row.max){out.more=true;continue;}break;
    case OBS_PROPERTY_TEXT:
-    if(obs_property_text_type(p)!=OBS_TEXT_DEFAULT){out.more=true;continue;}
+    if(obs_property_text_type(p)!=OBS_TEXT_DEFAULT&&obs_property_text_type(p)!=OBS_TEXT_MULTILINE){out.more=true;continue;}
+    row.multiline=obs_property_text_type(p)==OBS_TEXT_MULTILINE;
     row.value=utf(obs_data_get_string(settings,key));break;
    case OBS_PROPERTY_LIST:{
     if(obs_property_list_type(p)==OBS_COMBO_TYPE_EDITABLE||obs_property_list_item_count(p)>maxChoices){out.more=true;continue;}

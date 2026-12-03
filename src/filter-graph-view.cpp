@@ -12,6 +12,7 @@
 #include <QJsonArray>
 #include <QGraphicsRectItem>
 #include <QColorDialog>
+#include <QInputDialog>
 #include <QPointer>
 #include <QScrollBar>
 #include <QVBoxLayout>
@@ -210,6 +211,18 @@ void FilterGraphView::rebuild(){
        });
        dialog->open();
       });
+     }else if(p.kind==OBS_PROPERTY_TEXT&&p.multiline){
+      const auto current=p.value.toString();
+      auto preview=current.simplified().left(28);if(current.simplified().size()>28)preview+="…";
+      auto*c=new QPushButton(preview.isEmpty()?"Edit text…":preview,w);c->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);field=c;
+      connect(c,&QPushButton::clicked,this,[this,commit,k=p.key,label=p.label,current]{
+       auto*dialog=new QInputDialog(this);dialog->setAttribute(Qt::WA_DeleteOnClose);
+       dialog->setWindowTitle("Filter text");dialog->setLabelText(label.toHtmlEscaped());
+       dialog->setInputMode(QInputDialog::TextInput);dialog->setOption(QInputDialog::UsePlainTextEditForTextInput);
+       dialog->setTextValue(current);dialog->resize(460,260);
+       connect(dialog,&QInputDialog::textValueSelected,this,[commit,k,current](const QString&v){if(v!=current)commit(k,v);});
+       dialog->open();
+      });
      }else if(p.kind==OBS_PROPERTY_TEXT){
       auto*c=new QLineEdit(p.value.toString(),w);field=c;
       connect(c,&QLineEdit::editingFinished,this,[commit,c,k=p.key,old=p.value]{if(c->text()!=old.toString())commit(k,c->text());});
@@ -306,6 +319,41 @@ void FilterGraphView::resetLayout(){
  const auto old=positions_;positions_.clear();
  if(!saveLayout()){positions_=old;if(layoutFeedback)layoutFeedback("Could not save graph layout reset.");return;}
  rebuild();fitWidth();if(layoutFeedback)layoutFeedback("Automatic node layout restored.");
+}
+void FilterGraphView::tidyLayout(){
+ if(!freeLayout_||owner_.isEmpty()||rows_.size()>256)return;
+ cancelDrag();
+ auto next=positions_;
+ // Keep explicitly placed cards first, then automatic cards in native order.
+ // Move only intersecting cards, perpendicular to the processing direction.
+ QList<QRectF> occupied;
+ for(const auto&r:anchors_)occupied.append(r.adjusted(-4,-4,4,4));
+ QStringList ids;
+ for(const auto&r:rows_)if(positions_.contains(r.id))ids.append(r.id);
+ for(const auto&r:rows_)if(!positions_.contains(r.id))ids.append(r.id);
+ int moved=0;
+ for(const auto&id:ids){
+  if(!bounds_.contains(id))return;
+  const auto original=bounds_.value(id);
+  auto candidate=original;
+  for(int pass=0;pass<=occupied.size();++pass){
+   const auto padded=candidate.adjusted(-4,-10,4,4);
+   qreal advance=horizontal_?candidate.top():candidate.left();
+   for(const auto&r:occupied)if(r.intersects(padded))
+    advance=std::max(advance,horizontal_?r.bottom()+gap:r.right()+gap);
+   if(advance==(horizontal_?candidate.top():candidate.left()))break;
+   if(horizontal_)candidate.moveTop(advance);else candidate.moveLeft(advance);
+  }
+  if(candidate.left()>100000||candidate.top()>100000){
+   if(layoutFeedback)layoutFeedback("Not enough space to tidy this layout. Reset or move nodes manually.");return;
+  }
+  occupied.append(candidate.adjusted(-4,-10,4,4));
+  if(candidate.topLeft()!=original.topLeft()){next.insert(id,candidate.topLeft());++moved;}
+ }
+ if(!moved){if(layoutFeedback)layoutFeedback("No overlapping nodes.");return;}
+ const auto old=positions_;positions_=next;
+ if(!saveLayout()){positions_=old;if(layoutFeedback)layoutFeedback("Could not save repaired layout.");return;}
+ rebuild();if(layoutFeedback)layoutFeedback(QString("Moved %1 overlapping node(s); filter order unchanged.").arg(moved));
 }
 void FilterGraphView::zoomBy(double ratio){
  const auto target=std::clamp(transform().m11()*ratio,0.0001,2.0);autoFit_=false;

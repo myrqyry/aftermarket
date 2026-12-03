@@ -15,6 +15,8 @@
 #include <QJsonArray>
 #include <QKeyEvent>
 #include <QColorDialog>
+#include <QInputDialog>
+#include <QPlainTextEdit>
 #include <QComboBox>
 #include <QSpinBox>
 #include <QToolButton>
@@ -38,7 +40,7 @@ static bool history(QMainWindow*m,bool undo){auto*a=m->findChild<QAction*>(undo?
 static const char*fixtureName(void*){return "Graph property fixture";}
 static void*fixtureCreate(obs_data_t*,obs_source_t*){return new int(0);}
 static void fixtureDestroy(void*p){delete static_cast<int*>(p);}
-static void fixtureDefaults(obs_data_t*d){obs_data_set_default_bool(d,"extra",false);obs_data_set_default_int(d,"amount",2);obs_data_set_default_string(d,"mode","a");obs_data_set_default_int(d,"tint",0x80402010);}
+static void fixtureDefaults(obs_data_t*d){obs_data_set_default_bool(d,"extra",false);obs_data_set_default_int(d,"amount",2);obs_data_set_default_string(d,"mode","a");obs_data_set_default_int(d,"tint",0x80402010);obs_data_set_default_string(d,"caption","Initial");}
 static bool modified(obs_properties_t*p,obs_property_t*,obs_data_t*d){
  obs_property_set_visible(obs_properties_get(p,"amount"),obs_data_get_bool(d,"extra"));return true;
 }
@@ -50,7 +52,7 @@ static obs_properties_t*fixtureProps(void*){
  obs_properties_add_int(g,"amount","Amount",0,10,1);
  auto*mode=obs_properties_add_list(g,"mode","Mode",OBS_COMBO_TYPE_LIST,OBS_COMBO_FORMAT_STRING);
  obs_property_list_add_string(mode,"A","a");obs_property_list_add_string(mode,"B","b");obs_property_list_add_string(mode,"Disabled","c");obs_property_list_item_disable(mode,2,true);
- obs_properties_add_color_alpha(g,"tint","Tint");obs_properties_add_group(p,"group","Advanced",OBS_GROUP_NORMAL,g);
+ obs_properties_add_color_alpha(g,"tint","Tint");obs_properties_add_text(g,"caption","Caption",OBS_TEXT_MULTILINE);obs_properties_add_text(g,"password","Password",OBS_TEXT_PASSWORD);obs_properties_add_group(p,"group","Advanced",OBS_GROUP_NORMAL,g);
  return p;
 }
 static void run(){
@@ -209,6 +211,14 @@ static void run(){
  if(cancel){cancel->setCurrentColor(QColor(255,0,0,0));cancel->reject();}wait(250);
  data=obs_source_get_settings(dynamic);check("color_cancel",cancel&&obs_data_get_int(data,"tint")==0x80402010);obs_data_release(data);
 
+ auto*caption=qobject_cast<QPushButton*>(findFor(dynamic,"property-caption"));
+ if(caption)caption->click();wait(100);
+ QInputDialog*textDialog=nullptr;for(auto*w:QApplication::topLevelWidgets())if(auto*c=qobject_cast<QInputDialog*>(w);c&&c->isVisible())textDialog=c;
+ check("multiline_editor",textDialog&&textDialog->findChild<QPlainTextEdit*>()&&!findFor(dynamic,"property-password"));
+ if(textDialog){textDialog->setTextValue("First line\nSecond line");textDialog->accept();}wait(300);
+ data=obs_source_get_settings(dynamic);check("multiline_native",QString::fromUtf8(obs_data_get_string(data,"caption"))=="First line\nSecond line");obs_data_release(data);
+ bool textUndo=textDialog&&history(m,true);data=obs_source_get_settings(dynamic);
+ check("multiline_undo",textUndo&&QString::fromUtf8(obs_data_get_string(data,"caption"))=="Initial");obs_data_release(data);wait(950);
  // Free placement changes geometry, never OBS processing order.
  auto*free=d->findChild<QPushButton*>("aftermarket-filter-graph-free");
  auto*reset=d->findChild<QPushButton*>("aftermarket-filter-graph-reset");
@@ -301,6 +311,22 @@ static void run(){
  bool freeWire=wire("am-out:"+uid(last),"am-in:"+uid(first));wait(350);
  check("free_wire_reorders",freeWire&&obs_source_filter_get_index(s,last)==prior&&QLineF(placed,position(first)).length()<2);
  check("free_wire_undo",freeWire&&history(m,true)&&obs_source_filter_get_index(s,last)==beforeWire);wait(950);
+ // The native rewire can put an automatic card underneath a pinned card.
+ if(v)v->horizontalScrollBar()->setValue(v->horizontalScrollBar()->minimum());
+ bool overlapWire=wire("am-out:"+uid(last),"am-in:"+uid(first));wait(350);
+ auto rectFor=[&](obs_source_t*f){
+  auto*control=findFor(f,"select");
+  if(control)for(auto*item:v->scene()->items())if(auto*p=qgraphicsitem_cast<QGraphicsProxyWidget*>(item);p&&p->widget()->isAncestorOf(control))return p->sceneBoundingRect();
+  return QRectF{};
+ };
+ const bool overlapped=rectFor(first).intersects(rectFor(last));
+ auto*tidy=d->findChild<QPushButton*>("aftermarket-filter-graph-tidy");
+ if(tidy)tidy->click();wait(350);
+ check("tidy_overlap",overlapWire&&overlapped&&tidy&&!rectFor(first).intersects(rectFor(last)));
+ check("tidy_pinned",tidy&&QLineF(placed,position(first)).length()<2&&obs_source_filter_get_index(s,last)==prior);
+ check("tidy_persisted",tidy&&persisted().contains(uid(last)));
+ if(overlapWire)history(m,true);wait(950);
+
  if(v)v->horizontalScrollBar()->setValue(v->horizontalScrollBar()->minimum());
  // Capture the actual non-linear layout before resetting it.
  if(v)v->grab().save(QString::fromUtf8(qgetenv("PRESET_ROOT"))+"/graph-free.png");

@@ -248,7 +248,9 @@ layout. Drag a node grip or connect input/output ports to reorder within
 its native category, or select a node to use the existing native actions.
 Free mode saves independent per-source node positions with overlap-safe
 drops; automatic layout can be restored without modifying the filter chain.
-Fit the entire canvas, focus a selected node, or middle-drag to navigate. The full OBS Filters dialog remains available for complex properties.
+Fit the entire canvas, focus a selected node, or middle-drag to navigate.
+Tidy resolves overlaps while retaining non-conflicting positions, and
+multiline text properties open a native plain-text editor. The full OBS Filters dialog remains available for complex properties.
 Transform loads and filter edits participate in OBS Edit → Undo/Redo.
 Attached filter results expose supported native actions and read-only property inspection.
 With the optional atkAudio plugin installed, Command Center also opens supported

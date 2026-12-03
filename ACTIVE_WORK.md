@@ -1,5 +1,9 @@
 # Active work
 
+## 2026-12-03 — Tidy graph and multiline property editor
+
+- Explicit Tidy in Free mode separates overlapping cards, prioritizes saved positions, moves conflicting cards perpendicular to flow, preserves native filter order and atomically saves repaired geometry. Multiline OBS text properties now open a native Qt plain-text editor with guarded commit/undo; password properties remain native-dialog-only. RED six missing checks; GREEN 65/65 isolated OBS checks (including native-rewire overlap and persisted repair, multiline setting and undo), 55/55 CTest, staged module 65/65. Stage /tmp/aftermarket-graph-tidy-stage.oF9blT/bin/64bit/aftermarket.so SHA256 dacc0f6963133d8ab83a8e4aca744a1695e409a4147625bdffacd58313fe26ec. Logs /tmp/am-graph-tidy-*.log. User OBS PID 980763 still running; no installation or push. Remaining: native path/file and other specialized property types, full-restart persistence, non-Linux qualification.
+
 ## 2026-12-03 — Graph overview, focus and overlap-safe placement
 
 - Added whole-graph fit, selected-node focus, middle-button panning, read-only overview below 0.5 zoom with double-click to focus, adaptive grid density, compact two-row toolbar, source viewport reset, and overlap rejection for manual placement including endpoint cards. RED on old module; fixed newly exposed stale scroll position during source switches; GREEN 59/59 actual isolated OBS interactions and 55/55 CTest, staged module 59/59. Staged /tmp/aftermarket-graph-nav-stage.SQ3xzW/bin/64bit/aftermarket.so SHA256 bf610bbe859bbcc8b3681b4e121fc81998d659b4642663f718b41e6ea72f168a. Logs /tmp/am-graph-nav-*.log. Live OBS PID 980763 remains running, no installation, no push. Direct overlap drops are rejected; existing overlaps caused by expansion or native reorder still require manual reposition or reset. Remaining: explicit overlap repair, specialized inline properties, full-restart persistence and cross-platform qualification.

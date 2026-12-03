@@ -159,9 +159,12 @@ SourceInspectorDock::SourceInspectorDock(QMainWindow *main,QString presetFile,st
  resetLayout->setIcon(style()->standardIcon(QStyle::SP_DialogResetButton));resetLayout->setAccessibleName("Reset graph layout");resetLayout->setToolTip("Reset positions for this source and direction");
  connect(freeLayout,&QPushButton::toggled,this,[this](bool on){filterGraph_->setFreeLayout(on);});
  connect(resetLayout,&QPushButton::clicked,this,[this]{filterGraph_->resetLayout();});
+ auto *tidy=new QPushButton("Tidy",graphToolbar_);tidy->setObjectName("aftermarket-filter-graph-tidy");tidy->setToolTip("Separate overlapping cards without changing filter order");tidy->setEnabled(false);
+ connect(freeLayout,&QPushButton::toggled,tidy,&QPushButton::setEnabled);
+ connect(tidy,&QPushButton::clicked,this,[this]{filterGraph_->tidyLayout();});
  filterGraph_->layoutFeedback=[this](const QString&message){label(feedback_,message);};
  graphTools->addWidget(zoomOut);graphTools->addWidget(fit,1);graphTools->addWidget(zoomIn);graphTools->addWidget(fitAll);graphTools->addWidget(focusNode);
- layoutTools->addWidget(direction,1);layoutTools->addWidget(freeLayout);layoutTools->addWidget(resetLayout);layoutTools->addWidget(reload);root->addWidget(graphToolbar_);graphToolbar_->hide();
+ layoutTools->addWidget(direction,1);layoutTools->addWidget(freeLayout);layoutTools->addWidget(resetLayout);layoutTools->addWidget(tidy);layoutTools->addWidget(reload);root->addWidget(graphToolbar_);graphToolbar_->hide();
  connect(zoomOut,&QPushButton::clicked,this,[this]{filterGraph_->zoomBy(1/1.2);});
  connect(zoomIn,&QPushButton::clicked,this,[this]{filterGraph_->zoomBy(1.2);});
  connect(fit,&QPushButton::clicked,this,[this]{filterGraph_->fitWidth();});
