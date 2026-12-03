@@ -111,6 +111,10 @@ bool valid(const FilterGraphProperty&r,const QVariant&v){
 }
 }
 namespace {
+bool dspAuxSupported(const QString&type){
+ return type=="hyperdsp_dynamics_filter"||type=="hyperdsp_color_filter"||type=="hyperdsp_time_filter"||
+        type=="hyperdsp_space_filter"||type=="hyperdsp_spectral_filter"||type=="hyperdsp_formant_filter";
+}
 constexpr auto hsPrefix="hs-source:v1:";
 bool safeAuxSource(obs_source_t*src,obs_source_t*parent){
  if(!src||src==parent||obs_source_removed(src)||obs_source_get_type(src)!=OBS_SOURCE_TYPE_INPUT||
@@ -126,9 +130,50 @@ bool safeAuxSource(obs_source_t*src,obs_source_t*parent){
  obs_source_enum_full_tree(src,mark,&dependent);
  return !dependent;
 }
+QList<FilterGraphAuxSlot> sidechainSlots(obs_source_t*parent,obs_properties_t*p,obs_data_t*d){
+ QList<FilterGraphAuxSlot> result;
+ for(int i=0;i<4;++i){
+  const QByteArray prefix="route"+QByteArray::number(i+1);
+  auto*source=obs_properties_get(p,(prefix+"_source").constData());
+  auto*target=obs_properties_get(p,(prefix+"_target").constData());
+  auto*picker=obs_properties_get(p,(prefix+"_audio_source").constData());
+  if(!source||!target||!picker||!obs_property_visible(source)||!obs_property_enabled(source)||
+     !obs_property_visible(picker)||!obs_property_enabled(picker)||obs_property_get_type(source)!=OBS_PROPERTY_LIST||
+     obs_property_list_format(source)!=OBS_COMBO_FORMAT_INT||obs_property_get_type(target)!=OBS_PROPERTY_LIST||
+     obs_property_list_format(target)!=OBS_COMBO_FORMAT_INT||obs_property_get_type(picker)!=OBS_PROPERTY_LIST||
+     obs_property_list_format(picker)!=OBS_COMBO_FORMAT_STRING||obs_data_get_int(d,(prefix+"_source").constData())!=11)continue;
+  bool supported=false;
+  for(size_t j=0;j<obs_property_list_item_count(source);++j)if(obs_property_list_item_int(source,j)==11&&!obs_property_list_item_disabled(source,j))supported=true;
+  if(!supported)continue;
+  QString destination;
+  for(size_t j=0;j<obs_property_list_item_count(target);++j)if(obs_property_list_item_int(target,j)==obs_data_get_int(d,(prefix+"_target").constData()))destination=utf(obs_property_list_item_name(target,j));
+  if(destination.isEmpty())continue;
+  FilterGraphAuxSlot slot;slot.index=i;slot.media=OBS_SOURCE_AUDIO;
+  slot.label=QString("Sidechain %1 → %2").arg(i+1).arg(destination);
+  slot.bound=utf(obs_data_get_string(d,(prefix+"_audio_source").constData()));slot.mode=slot.bound.isEmpty()?0:2;
+  QSet<QString> seen;
+  for(size_t j=0;j<obs_property_list_item_count(picker)&&slot.sources.size()<64;++j){
+   if(obs_property_list_item_disabled(picker,j))continue;
+   auto id=utf(obs_property_list_item_string(picker,j));if(id.isEmpty()||seen.contains(id))continue;seen.insert(id);
+   OBSSourceAutoRelease src=obs_get_source_by_uuid(id.toUtf8().constData());
+   if(!src||src==parent||obs_source_removed(src)||obs_source_get_type(src)!=OBS_SOURCE_TYPE_INPUT||
+      !(obs_source_get_output_flags(src)&OBS_SOURCE_AUDIO)||!obs_source_enabled(src))continue;
+   // Avoid newly introducing a feedback route through a filtered provider.
+   // The DSP owns the passive audio tap and handles stale/muted packets.
+   bool dependent=false;auto mark=[](obs_source_t*,obs_source_t*,void*p){*static_cast<bool*>(p)=true;};
+   obs_source_enum_filters(src,mark,&dependent);obs_source_enum_full_tree(src,mark,&dependent);
+   if(!dependent)slot.sources.append({id,utf(obs_source_get_name(src)),OBS_SOURCE_AUDIO});
+  }
+  result.append(slot);
+ }
+ return result;
+}
 QList<FilterGraphAuxSlot> auxSlots(obs_source_t*parent,obs_source_t*f,obs_properties_t*p,obs_data_t*d){
  QList<FilterGraphAuxSlot> result;
- if(!f||!p||!d||utf(obs_source_get_unversioned_id(f))!="hypershader_filter")return result;
+ if(!f||!p||!d)return result;
+ const auto typeId=utf(obs_source_get_unversioned_id(f));
+ if(dspAuxSupported(typeId))return sidechainSlots(parent,p,d);
+ if(typeId!="hypershader_filter")return result;
  for(int i=0;i<4;++i){
   QByteArray prefix="channel"+QByteArray::number(i);
   auto*g=obs_properties_get(p,(prefix+"_group").constData());
@@ -164,9 +209,10 @@ QList<FilterGraphAuxSlot> auxSlots(obs_source_t*parent,obs_source_t*f,obs_proper
  return result;
 }
 }
+bool filterGraphAuxSupported(const QString&type){return type=="hypershader_filter"||dspAuxSupported(type);}
 QList<FilterGraphAuxSlot> readFilterGraphAux(const QString&owner,const QString&filter){
  OBSSourceAutoRelease parent=obs_get_source_by_uuid(owner.toUtf8().constData());
- auto f=attached(parent,filter);if(!f||utf(obs_source_get_unversioned_id(f))!="hypershader_filter")return {};
+ auto f=attached(parent,filter);if(!f||!filterGraphAuxSupported(utf(obs_source_get_unversioned_id(f))))return {};
  OBSDataAutoRelease d=obs_source_get_settings(f);OBSProperties p(obs_source_properties(f));
  return auxSlots(parent,f,p,d);
 }
@@ -184,10 +230,15 @@ bool bindFilterGraphAux(const QString&owner,const QString&filter,int index,const
   if(it->mode==2&&it->bound==source)return false;
   if(std::none_of(it->sources.begin(),it->sources.end(),[&](const auto&s){return s.id==source;}))return false;
  }
+ if(it->media==OBS_SOURCE_AUDIO){
+  const QByteArray key="route"+QByteArray::number(index+1)+"_audio_source";
+  obs_data_set_string(d,key.constData(),source.toUtf8().constData());
+ }else{
  const QByteArray prefix="channel"+QByteArray::number(index);
  obs_data_set_int(d,(prefix+"_type").constData(),source.isEmpty()?0:2);
  obs_data_set_string(d,(prefix+"_source").constData(),source.isEmpty()?"":(QString(hsPrefix)+source).toUtf8().constData());
  obs_data_set_string(d,(prefix+"_uuid").constData(),source.toUtf8().constData());
+ }
  auto after=revision(d);
  if(after.isEmpty()||after==expected){OBSDataAutoRelease before=obs_data_create_from_json(expected.constData());obs_source_reset_settings(f,before);return false;}
  obs_source_update(f,d);

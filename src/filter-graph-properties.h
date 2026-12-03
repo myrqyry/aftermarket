@@ -19,20 +19,23 @@ struct FilterGraphProperty {
 };
 struct FilterGraphAuxSource {
  QString id,name;
- bool operator==(const FilterGraphAuxSource&o)const{return id==o.id&&name==o.name;}
+ uint32_t media=OBS_SOURCE_VIDEO;
+ bool operator==(const FilterGraphAuxSource&o)const{return id==o.id&&name==o.name&&media==o.media;}
 };
 struct FilterGraphAuxSlot {
  int index=0;
  QString label,bound;
  int mode=0;
+ uint32_t media=OBS_SOURCE_VIDEO;
  QList<FilterGraphAuxSource> sources;
- bool operator==(const FilterGraphAuxSlot&o)const{return index==o.index&&label==o.label&&bound==o.bound&&mode==o.mode&&sources==o.sources;}
+ bool operator==(const FilterGraphAuxSlot&o)const{return index==o.index&&label==o.label&&bound==o.bound&&mode==o.mode&&media==o.media&&sources==o.sources;}
 };
 struct FilterGraphSettings {
  QByteArray revision;
  QList<FilterGraphProperty> properties;
  bool more=false;
 };
+bool filterGraphAuxSupported(const QString&type);
 QList<FilterGraphAuxSlot> readFilterGraphAux(const QString&owner,const QString&filter);
 bool bindFilterGraphAux(const QString&owner,const QString&filter,int slot,const QString&source,const QByteArray&expected);
 QByteArray filterGraphRevision(const QString &source,const QString &filter);

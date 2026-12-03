@@ -809,8 +809,21 @@ settings and candidate eligibility are revalidated at drop time. Hidden,
 removed, filtered, scene/group and arbitrary plugin sources are not
 activated or rewired. Existing unsupported bindings are left intact and
 shown as unavailable to this adapter. Shader switches and source changes
-refresh the ports. This does not support arbitrary intermediate textures,
-scene branching, Sight outputs, HyperDSP sidechains or Timeline control
+refresh the ports. **HyperDSP sidechains:** Dynamics, Color, Time, Space, Spectral and
+Formant expose an auxiliary audio-peak socket for each existing modulation
+route whose Source is set to Sidechain audio peak. The label names its
+destination parameter. Wire an eligible external audio input to that
+socket to set the native source UUID, preserving the route's destination,
+amount and detector settings. Disconnect clears only the audio source;
+it does not disable or delete the route. The source picker supplies the
+candidates; the receiving source, filtered sources, disabled sources
+and non-input providers are excluded from new connections. Audio and
+video auxiliary sockets are not interchangeable. HyperDSP owns the
+passive audio tap and its mute/stale-packet behavior. Existing unsupported
+bindings are preserved.
+
+This does not support arbitrary intermediate textures, scene branching,
+Sight outputs, HyperDSP Effect Builder graph routes or Timeline control
 ports yet.
 Drag an output port to an input port (or the reverse gesture) to place the
 output's filter immediately before the input's filter. The source output

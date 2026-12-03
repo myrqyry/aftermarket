@@ -96,7 +96,7 @@ void FilterGraphView::refreshSettings(){
  }
  if(!auxRefresh_.isValid()||auxRefresh_.elapsed()>=1500){
   auxRefresh_.restart();
-  for(const auto&r:rows_)if(r.type=="hypershader_filter"){
+  for(const auto&r:rows_)if(filterGraphAuxSupported(r.type)){
    if(readFilterGraphAux(owner_,r.id)!=auxiliary_.value(r.id)){queueRebuild();return;}
   }
  }
@@ -109,12 +109,15 @@ void FilterGraphView::rebuild(){
  const auto oldScroll=verticalScrollBar()->value(),oldX=horizontalScrollBar()->value();
  cancelDrag();cards_.clear();revisions_.clear();bounds_.clear();anchors_.clear();ports_.clear();portItems_.clear();scene()->clear();
  auxiliary_.clear();
- QMap<QString,QString> external;
- for(const auto&r:rows_)if(r.type=="hypershader_filter"){
+ QMap<QString,FilterGraphAuxSource> external;
+ for(const auto&r:rows_)if(filterGraphAuxSupported(r.type)){
   auto available=readFilterGraphAux(owner_,r.id);
   if(!available.isEmpty()){
    auxiliary_.insert(r.id,available);
-   for(const auto&slot:available)for(const auto&src:slot.sources)if(external.size()<64||external.contains(src.id))external.insert(src.id,src.name);
+   for(const auto&slot:available)for(const auto&src:slot.sources){
+    const QString tag=src.id+(src.media==OBS_SOURCE_AUDIO?":audio":"");
+    if(external.size()<64||external.contains(tag))external.insert(tag,src);
+   }
   }
  }
  const qreal chainTop=horizontal_&&!external.isEmpty()?margin+100:margin;
@@ -207,7 +210,7 @@ void FilterGraphView::rebuild(){
      auto*row=new QHBoxLayout(line);row->setContentsMargins(4,0,0,0);row->setSpacing(3);
      auto*desc=plain(slot.label+" · "+binding,line);row->addWidget(desc,1);
      if(slot.mode==2){
-      auto*clear=new QPushButton("×",line);clear->setObjectName(controlName(id,"aux-clear-"+QString::number(slot.index)));clear->setToolTip("Disconnect texture source");clear->setFixedWidth(24);row->addWidget(clear);
+      auto*clear=new QPushButton("×",line);clear->setObjectName(controlName(id,"aux-clear-"+QString::number(slot.index)));clear->setToolTip(slot.media==OBS_SOURCE_AUDIO?"Disconnect sidechain source":"Disconnect texture source");clear->setFixedWidth(24);row->addWidget(clear);
       connect(clear,&QPushButton::clicked,this,[this,owner,id,i=slot.index,rev]{if(owner_==owner&&bindAux)bindAux(owner,id,i,{},rev);queueRebuild();});
      }
      l->addWidget(line);
@@ -329,8 +332,8 @@ void FilterGraphView::rebuild(){
     ports_.insert(tag,point);
     QColor color=colors.color(QPalette::Link);
     auto*item=scene()->addEllipse(point.x()-5,point.y()-5,10,10,QPen(outline),QBrush(color));
-    portItems_.insert(tag,item);item->setData(0,tag);item->setData(1,OBS_SOURCE_VIDEO);item->setData(2,id);item->setData(3,color);item->setData(4,slot.index);
-    item->setZValue(3);item->setCursor(Qt::CrossCursor);item->setToolTip(slot.label+" · External texture input");
+    portItems_.insert(tag,item);item->setData(0,tag);item->setData(1,slot.media);item->setData(2,id);item->setData(3,color);item->setData(4,slot.index);
+    item->setZValue(3);item->setCursor(Qt::CrossCursor);item->setToolTip(slot.label+(slot.media==OBS_SOURCE_AUDIO?" · External audio peak input":" · External texture input"));
    }
   }
   endpoint("Output","Native OBS processing order",true,false);
@@ -340,7 +343,7 @@ void FilterGraphView::rebuild(){
   for(auto it=external.cbegin();it!=external.cend();++it,++i){
    auto*w=card();w->setFixedWidth(200);w->setPalette(palette());
    auto*l=new QVBoxLayout(w);l->setContentsMargins(8,6,8,6);l->setSpacing(2);
-   auto*title=plain(it.value(),w);l->addWidget(title);l->addWidget(plain("External video source",w));w->ensurePolished();w->adjustSize();
+   const auto&src=it.value();auto*title=plain(src.name,w);l->addWidget(title);l->addWidget(plain(src.media==OBS_SOURCE_AUDIO?"External audio source":"External video source",w));w->ensurePolished();w->adjustSize();
    auto*p=scene()->addWidget(w);
    p->setPos(horizontal_?margin+i*238:shelfX,horizontal_?margin:margin+i*100);
    const auto rect=p->sceneBoundingRect();anchors_.append(rect);
@@ -349,11 +352,11 @@ void FilterGraphView::rebuild(){
    const QString tag="am-aux-out:"+it.key();ports_.insert(tag,point);
    QColor color=colors.color(QPalette::Link);
    auto*item=scene()->addEllipse(point.x()-5,point.y()-5,10,10,QPen(outline),QBrush(color));
-   portItems_.insert(tag,item);item->setData(0,tag);item->setData(1,OBS_SOURCE_VIDEO);item->setData(2,it.key());item->setData(3,color);
-   item->setZValue(3);item->setCursor(Qt::CrossCursor);item->setToolTip("External texture source output");
+   portItems_.insert(tag,item);item->setData(0,tag);item->setData(1,src.media);item->setData(2,src.id);item->setData(3,color);
+   item->setZValue(3);item->setCursor(Qt::CrossCursor);item->setToolTip(src.media==OBS_SOURCE_AUDIO?"External sidechain peak output":"External texture source output");
   }
   for(auto it=auxiliary_.cbegin();it!=auxiliary_.cend();++it)for(const auto&slot:it.value()){
-   const auto from="am-aux-out:"+slot.bound,to="am-aux-in:"+it.key()+":"+QString::number(slot.index);
+   const auto from="am-aux-out:"+slot.bound+(slot.media==OBS_SOURCE_AUDIO?":audio":""),to="am-aux-in:"+it.key()+":"+QString::number(slot.index);
    if(slot.mode!=2||!ports_.contains(from)||!ports_.contains(to))continue;
    auto a=ports_.value(from),b=ports_.value(to);QPainterPath path(a);
    qreal mid=(a.x()+b.x())/2;path.cubicTo(mid,a.y(),mid,b.y(),b.x(),b.y());
@@ -516,6 +519,7 @@ bool FilterGraphView::wireDestination(const QString&from,const QString&to,QStrin
 bool FilterGraphView::auxDestination(const QString&from,const QString&to,QString&filter,int&slot,QString&source)const{
  QString out=from,in=to;if(out.startsWith("am-aux-in:"))std::swap(out,in);
  if(!out.startsWith("am-aux-out:")||!in.startsWith("am-aux-in:")||!portItems_.contains(out)||!portItems_.contains(in))return false;
+ if(portItems_.value(out)->data(1).toUInt()!=portItems_.value(in)->data(1).toUInt())return false;
  source=portItems_.value(out)->data(2).toString();filter=portItems_.value(in)->data(2).toString();slot=portItems_.value(in)->data(4).toInt();
  for(const auto&entry:auxiliary_.value(filter))if(entry.index==slot){
   if(entry.mode==2&&entry.bound==source)return false;

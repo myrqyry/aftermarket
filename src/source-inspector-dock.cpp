@@ -205,7 +205,7 @@ SourceInspectorDock::SourceInspectorDock(QMainWindow *main,QString presetFile,st
  };
  filterGraph_->bindAux=[this](const QString&owner,const QString&id,int slot,const QString&source,const QByteArray&expected){
   if(owner!=target_.source||!currentTargetStillValid())return;
-  label(feedback_,bindFilterGraphAux(owner,id,slot,source,expected)?"Texture binding changed. Undo from OBS Edit menu.":"Texture binding refused: source or shader changed.");
+  label(feedback_,bindFilterGraphAux(owner,id,slot,source,expected)?"External binding changed. Undo from OBS Edit menu.":"External binding refused: source or filter changed.");
   schedule();
  };
  filterGraph_->openNative=[this](const QString&owner){
