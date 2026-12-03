@@ -2,6 +2,7 @@
 #include <obs.h>
 #include <QByteArray>
 #include <QString>
+#include <QStringList>
 #include <QList>
 namespace augment {
 struct InspectorItem {QString source,scene;qint64 item=-1;};
@@ -16,5 +17,6 @@ QList<InspectorFilterType> inspectorFilterTypes(const QString &source);
 bool addInspectorFilter(const QString &source,const QString &type);
 bool removeInspectorFilter(const QString &source,const QString &filter);
 bool recordInspectorFilterSettings(const QString &source,const QString &filter,const QByteArray &before,const QByteArray &after);
+bool dragInspectorFilter(const QString &source,const QString &filter,const QStringList &expected,int destination);
 bool moveInspectorFilter(const QString &source,const QString &filter,bool up);
 }

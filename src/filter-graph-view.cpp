@@ -5,6 +5,11 @@
 #include <QGraphicsEllipseItem>
 #include <QPainter>
 #include <QWheelEvent>
+#include <QMouseEvent>
+#include <QKeyEvent>
+#include <QGraphicsRectItem>
+#include <QColorDialog>
+#include <QPointer>
 #include <QScrollBar>
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -84,15 +89,25 @@ void FilterGraphView::refreshSettings(){
 void FilterGraphView::rebuild(){
  const QScopedValueRollback<bool> building(rebuilding_,true);
  const auto oldScroll=verticalScrollBar()->value(),oldX=horizontalScrollBar()->value();
- cards_.clear();revisions_.clear();scene()->clear();
+ cancelDrag();cards_.clear();revisions_.clear();bounds_.clear();scene()->clear();
  qreal y=margin,x=margin,maxHeight=0;
  auto colors=palette();
  const QColor wire=colors.color(QPalette::Highlight),outline=colors.color(QPalette::Mid);
  QPointF previous;bool hasPrevious=false;
- auto add=[&](QWidget*w,bool input,bool output,bool enabled){
+ auto add=[&](QWidget*w,bool input,bool output,bool enabled,const QString&id=QString{}){
   w->setPalette(palette());w->ensurePolished();w->adjustSize();
   auto*proxy=scene()->addWidget(w);proxy->setPos(horizontal_?x:margin,horizontal_?margin:y);
   const auto r=proxy->sceneBoundingRect();
+  if(!id.isEmpty()){
+   bounds_.insert(id,r);
+   // Dedicated handle outside the property controls. Wires and node order
+   // are only changed on a valid drop, not while hovering.
+   QRectF handle(r.center().x()-23-(horizontal_?0:65),r.top()-8,46,12);
+   auto*grip=scene()->addRect(handle,QPen(outline),QBrush(colors.color(QPalette::Button)));
+   grip->setData(0,"am-drag:"+id);grip->setZValue(4);grip->setCursor(Qt::OpenHandCursor);
+   grip->setToolTip("Drag to reorder this native filter");
+   for(int j=-1;j<=1;j++){auto*line=scene()->addLine(handle.center().x()+j*7,handle.center().y()-2,handle.center().x()+j*7,handle.center().y()+2,QPen(wire,2));line->setZValue(5);line->setData(0,"am-drag:"+id);}
+  }
   const QPointF top=horizontal_?QPointF(r.left(),r.top()+22):QPointF(r.center().x(),r.top()),
                 bottom=horizontal_?QPointF(r.right(),r.top()+22):QPointF(r.center().x(),r.bottom());
   if(input&&hasPrevious){
@@ -157,6 +172,25 @@ void FilterGraphView::rebuild(){
       while(decimals<8&&std::abs(step-std::round(step))>1e-7){step*=10;decimals++;}
       c->setDecimals(std::max(3,decimals));c->setRange(p.min,p.max);c->setSingleStep(p.step);c->setSuffix(p.suffix);c->setValue(p.value.toDouble());c->setKeyboardTracking(false);field=c;
       connect(c,&QDoubleSpinBox::editingFinished,this,[commit,c,k=p.key,initial=c->value()]{if(c->value()!=initial)commit(k,c->value());});
+     }else if(p.kind==OBS_PROPERTY_COLOR||p.kind==OBS_PROPERTY_COLOR_ALPHA){
+      quint32 abgr=quint32(p.value.toLongLong());
+      bool alpha=p.kind==OBS_PROPERTY_COLOR_ALPHA;
+      QColor current(abgr&255,(abgr>>8)&255,(abgr>>16)&255,alpha?(abgr>>24)&255:255);
+      auto*c=new QPushButton(current.name(alpha?QColor::HexArgb:QColor::HexRgb).toUpper(),w);
+      QPixmap chip(18,18);chip.fill(Qt::transparent);
+      {QPainter paint(&chip);for(int y=0;y<18;y+=6)for(int x=0;x<18;x+=6)paint.fillRect(x,y,6,6,((x+y)/6)%2?Qt::gray:Qt::white);paint.fillRect(chip.rect(),current);}
+      c->setIcon(QIcon(chip));field=c;
+      connect(c,&QPushButton::clicked,this,[this,commit,k=p.key,current,alpha]{
+       auto*dialog=new QColorDialog(current,this);
+       dialog->setAttribute(Qt::WA_DeleteOnClose);dialog->setOption(QColorDialog::DontUseNativeDialog);
+       dialog->setOption(QColorDialog::ShowAlphaChannel,alpha);
+       dialog->setWindowTitle("Filter color");
+       connect(dialog,&QColorDialog::colorSelected,this,[commit,k,alpha](const QColor&color){
+        quint32 packed=quint32(color.red())|(quint32(color.green())<<8)|(quint32(color.blue())<<16)|(quint32(alpha?color.alpha():255)<<24);
+        commit(k,QVariant::fromValue<qlonglong>(packed));
+       });
+       dialog->open();
+      });
      }else if(p.kind==OBS_PROPERTY_TEXT){
       auto*c=new QLineEdit(p.value.toString(),w);field=c;
       connect(c,&QLineEdit::editingFinished,this,[commit,c,k=p.key,old=p.value]{if(c->text()!=old.toString())commit(k,c->text());});
@@ -179,7 +213,7 @@ void FilterGraphView::rebuild(){
    }
    auto*native=new QPushButton("Native Filters…",w);native->setToolTip("Open the authoritative OBS filter editor");l->addWidget(native);
    connect(native,&QPushButton::clicked,this,[this,owner]{if(owner_==owner&&openNative)openNative(owner);});
-   add(w,true,true,r.enabled);
+   add(w,true,true,r.enabled,id);
   }
   endpoint("Output","Native OBS processing order",true,false);
  }
@@ -205,6 +239,58 @@ void FilterGraphView::wheelEvent(QWheelEvent*e){
 }
 void FilterGraphView::resizeEvent(QResizeEvent*e){QGraphicsView::resizeEvent(e);if(autoFit_)fitWidth();}
 void FilterGraphView::changeEvent(QEvent*e){QGraphicsView::changeEvent(e);if(e->type()==QEvent::PaletteChange||e->type()==QEvent::StyleChange)queueRebuild();}
+void FilterGraphView::cancelDrag(){
+ if(dragId_.isEmpty())return;
+ dragId_.clear();dragOwner_.clear();dragOrder_.clear();dropIndex_=-1;viewport()->unsetCursor();viewport()->update();
+}
+void FilterGraphView::mousePressEvent(QMouseEvent*e){
+ if(e->button()==Qt::LeftButton){
+  for(auto*item:items(e->position().toPoint())){
+   auto tag=item->data(0).toString();
+   if(!tag.startsWith("am-drag:"))continue;
+   auto id=tag.mid(8);if(!bounds_.contains(id))continue;
+   dragId_=id;dragOwner_=owner_;dragStart_=e->position().toPoint();dragOrder_.clear();
+   for(const auto&r:rows_)dragOrder_.append(r.id);
+   dropIndex_=dragOrder_.indexOf(id);
+   setFocus(Qt::MouseFocusReason);viewport()->setCursor(Qt::ClosedHandCursor);e->accept();return;
+  }
+ }
+ QGraphicsView::mousePressEvent(e);
+}
+void FilterGraphView::mouseMoveEvent(QMouseEvent*e){
+ if(dragId_.isEmpty()){QGraphicsView::mouseMoveEvent(e);return;}
+ const auto p=mapToScene(e->position().toPoint());
+ int index=0;
+ for(const auto&r:rows_){
+  if(r.id==dragId_)continue;
+  auto c=bounds_.value(r.id).center();
+  if((horizontal_?p.x():p.y())<(horizontal_?c.x():c.y()))break;
+  ++index;
+ }
+ dropIndex_=index;viewport()->update();e->accept();
+}
+void FilterGraphView::mouseReleaseEvent(QMouseEvent*e){
+ if(dragId_.isEmpty()){QGraphicsView::mouseReleaseEvent(e);return;}
+ const auto id=dragId_,owner=dragOwner_;const auto expected=dragOrder_;const int target=dropIndex_;
+ const bool moved=(e->position().toPoint()-dragStart_).manhattanLength()>=QApplication::startDragDistance();
+ cancelDrag();
+ if(e->button()==Qt::LeftButton&&moved&&viewport()->rect().contains(e->position().toPoint())&&target>=0&&target!=expected.indexOf(id)&&reorder)
+  reorder(owner,id,expected,target);
+ e->accept();
+}
+void FilterGraphView::keyPressEvent(QKeyEvent*e){
+ if(e->key()==Qt::Key_Escape&&!dragId_.isEmpty()){cancelDrag();e->accept();return;}
+ QGraphicsView::keyPressEvent(e);
+}
+void FilterGraphView::drawForeground(QPainter*p,const QRectF&){
+ if(dragId_.isEmpty()||dropIndex_<0)return;
+ QList<QRectF> others;for(const auto&r:rows_)if(r.id!=dragId_)others.append(bounds_.value(r.id));
+ if(others.isEmpty())return;
+ const bool end=dropIndex_>=others.size();const auto r=end?others.last():others[dropIndex_];
+ QPen pen(palette().color(QPalette::Highlight),3);pen.setCosmetic(true);p->setPen(pen);
+ if(horizontal_){qreal x=end?r.right()+gap/2:r.left()-gap/2;p->drawLine(QPointF(x,r.top()),QPointF(x,r.bottom()));}
+ else{qreal y=end?r.bottom()+gap/2:r.top()-gap/2;p->drawLine(QPointF(r.left(),y),QPointF(r.right(),y));}
+}
 void FilterGraphView::drawBackground(QPainter*p,const QRectF&r){
  p->fillRect(r,palette().brush(QPalette::Window));QColor dot=palette().color(QPalette::Mid);dot.setAlpha(100);p->setPen(dot);
  const qreal step=16;

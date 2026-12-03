@@ -3,6 +3,8 @@
 #include <QGraphicsView>
 #include <QSet>
 #include <QHash>
+#include <QStringList>
+#include <QRectF>
 #include <functional>
 namespace augment {
 struct FilterGraphRow {
@@ -18,6 +20,7 @@ public:
  std::function<void(const QString&,const QString&,bool)> bypass;
  std::function<void(const QString&,const QString&,const QString&,const QVariant&,const QByteArray&)> edit;
  std::function<void(const QString&)> openNative;
+ std::function<void(const QString&,const QString&,const QStringList&,int)> reorder;
  void setChain(const QString&owner,const QString&name,const QList<FilterGraphRow>&rows,const QString&selection);
  void refreshSettings();
  void reload(){queueRebuild();}
@@ -30,6 +33,11 @@ protected:
  void wheelEvent(QWheelEvent*)override;
  void resizeEvent(QResizeEvent*)override;
  void changeEvent(QEvent*)override;
+ void mousePressEvent(QMouseEvent*)override;
+ void mouseMoveEvent(QMouseEvent*)override;
+ void mouseReleaseEvent(QMouseEvent*)override;
+ void keyPressEvent(QKeyEvent*)override;
+ void drawForeground(QPainter*,const QRectF&)override;
 private:
  QString owner_,name_,selected_;
  QList<FilterGraphRow> rows_;
@@ -37,6 +45,12 @@ private:
  QHash<QString,QByteArray> revisions_;
  QHash<QString,QWidget*> cards_;
  bool autoFit_=true,queued_=false,horizontal_=false,rebuilding_=false;
+ QHash<QString,QRectF> bounds_;
+ QString dragId_,dragOwner_;
+ QStringList dragOrder_;
+ int dropIndex_=-1;
+ QPoint dragStart_;
+ void cancelDrag();
  void rebuild();
  void queueRebuild();
 };

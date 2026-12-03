@@ -279,6 +279,24 @@ bool recordInspectorFilterSettings(const QString &source,const QString &id,const
  r["settingsExpected"]=QString::fromUtf8(before);r["settingsDesired"]=QString::fromUtf8(after);
  history("Aftermarket: Edit filter setting",u,r);return true;
 }
+bool dragInspectorFilter(const QString &source,const QString &id,const QStringList &expected,int destination){
+ OBSSourceAutoRelease parent=obs_get_source_by_uuid(source.toUtf8().constData());
+ auto list=filters(parent);auto*f=findFilter(list,id);
+ if(!f||list.size()>256||destination<0||destination>=list.size())return false;
+ QStringList live;for(auto&entry:list)live.append(utf(obs_source_get_uuid(entry)));
+ if(live!=expected)return false;
+ const int from=live.indexOf(id);
+ if(from==destination)return false;
+ // Stay within the native asynchronous/synchronous category. Unlike a raw
+ // set_index call, this does not allow arbitrary crossing of other categories.
+ const bool async=(obs_source_get_output_flags(f)&OBS_SOURCE_ASYNC)!=0;
+ for(int i=std::min(from,destination);i<=std::max(from,destination);++i)
+  if(((obs_source_get_output_flags(list[i])&OBS_SOURCE_ASYNC)!=0)!=async)return false;
+ const auto before=chain(list);
+ obs_source_filter_set_index(parent,f,size_t(list.size()-1-destination));
+ auto after=chain(filters(parent));if(after==before)return false;
+ filterHistory("Aftermarket: Reorder filter graph","order",source,id,before,after);return true;
+}
 bool moveInspectorFilter(const QString &source,const QString &id,bool up){
  OBSSourceAutoRelease parent=obs_get_source_by_uuid(source.toUtf8().constData());
  auto list=filters(parent);auto *f=findFilter(list,id);if(!f||list.size()>256)return false;

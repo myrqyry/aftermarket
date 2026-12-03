@@ -41,6 +41,8 @@ void collect(obs_properties_t*props,obs_data_t*settings,FilterGraphSettings &out
     }
     collect(obs_property_group_content(p),settings,out,group.isEmpty()?row.label:group+" / "+row.label,row.enabled&&active,depth+1);continue;
    }
+   case OBS_PROPERTY_COLOR:case OBS_PROPERTY_COLOR_ALPHA:
+    row.value=QVariant::fromValue<qlonglong>(quint32(obs_data_get_int(settings,key)));break;
    case OBS_PROPERTY_BOOL:row.value=obs_data_get_bool(settings,key);break;
    case OBS_PROPERTY_INT:row.value=int(obs_data_get_int(settings,key));row.min=obs_property_int_min(p);row.max=obs_property_int_max(p);row.step=std::max(1,obs_property_int_step(p));row.suffix=utf(obs_property_int_suffix(p));break;
    case OBS_PROPERTY_FLOAT:row.value=obs_data_get_double(settings,key);row.min=obs_property_float_min(p);row.max=obs_property_float_max(p);row.step=obs_property_float_step(p);row.suffix=utf(obs_property_float_suffix(p));if(!std::isfinite(row.min)||!std::isfinite(row.max)||!std::isfinite(row.step)||row.step<=0||row.min>row.max){out.more=true;continue;}break;
@@ -84,6 +86,7 @@ FilterGraphSettings read(obs_source_t*f,obs_properties_t*p,obs_data_t*d){
 bool valid(const FilterGraphProperty&r,const QVariant&v){
  if(!r.enabled||v.userType()!=r.value.userType())return false;
  if(r.kind==OBS_PROPERTY_INT||r.kind==OBS_PROPERTY_FLOAT){double x=v.toDouble();return std::isfinite(x)&&x>=r.min&&x<=r.max;}
+ if(r.kind==OBS_PROPERTY_COLOR||r.kind==OBS_PROPERTY_COLOR_ALPHA)return v.toLongLong()>=0&&v.toLongLong()<=0xffffffffLL;
  if(r.kind==OBS_PROPERTY_LIST){for(auto&c:r.choices)if(c.enabled&&c.value==v)return true;return false;}
  if(r.kind==OBS_PROPERTY_TEXT)return v.toString().size()<=65536;
  return r.kind==OBS_PROPERTY_BOOL;

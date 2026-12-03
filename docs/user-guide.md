@@ -761,21 +761,26 @@ and output in enumeration/processing order (audio and video still execute in
 their respective OBS callbacks). Use Horizontal/Vertical to switch layout,
 zoom buttons or Ctrl+wheel, and drag empty canvas space to pan. Nodes expose
 the filter's current visible boolean, integer, floating point, simple text,
-and fixed-choice settings, including supported nested groups; numeric/text
+fixed-choice, and color/alpha settings, including supported nested groups; numeric/text
 changes commit on editing completion and checkbox/list changes commit directly.
 Property metadata drives ranges, steps, disabled choices and visibility.
 Nodes initially display up to twelve controls; Show all expands up to 128.
 Long chains initially collapse their nodes; click the node chevron to expand.
 The reload button refreshes metadata after asynchronous plugin changes.
-Complex types (colors, files, custom buttons, fonts, editable lists, and other
+Complex types (files, custom buttons, fonts, editable lists, and other
 specialized widgets) remain in the authoritative native Filters dialog.
 Selecting a node uses the same add/remove/reorder controls as the list,
 including OBS category boundaries; bypass uses the actual filter enabled state.
+Drag the small grip on a node to an insertion position; the highlighted line
+shows the intended position. Dropping commits one native reorder with undo;
+a changed chain or crossing an asynchronous/synchronous category is refused.
+Escape cancels a drag. The color swatch opens a native Qt picker, including
+alpha only for properties that support it; cancel makes no edit.
 Settings edits record undo/redo with exact pre/post user-settings snapshots and
 refuse stale edits/history rather than overwriting external changes.
 List returns to the existing inspector. A pending transform draft must be
 applied or discarded before entering graph mode. The graph does not create
-parallel processing, custom texture routing, or independent node positions;
+parallel processing, custom texture routing, or freely positioned nodes;
 ports and connections show the native chain.
 
 **Inline filters:** Search names, check/uncheck the enabled state, or select

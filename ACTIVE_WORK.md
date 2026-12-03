@@ -1,5 +1,13 @@
 # Active work
 
+## 2026-12-02 — Filter graph drag ordering and colors
+
+- Native node grips and drop insertion indicators commit one category-safe OBS reorder with undo; concurrent chain changes refuse stale drops. Inline color/alpha swatches and Qt picker use OBS ABGR settings, exact undo and cancellation. RED 5 missing checks; GREEN 27/27 native graph including stale drop and cancel; staged module 27/27 and full CTest 55/55. Evidence /tmp/am-graph-drag-*.log, actual horizontal screenshot /tmp/am-filter-graph.Sdzhdk/graph-horizontal.png. Staged module /tmp/aftermarket-graph-drag-stage.QSP0Hj/bin/64bit/aftermarket.so SHA256 11503acd5904d5a1f6eb70a30d6130b768c2f78613958391d2ff307095b0737f. OBS PID 980763 still running; no install, restart or push. Remaining: port-based rewiring/free placement if desired, richer specialized property widgets, mixed category and non-Linux native interaction qualification.
+
+## 2026-12-02 — Native inline filter graph
+
+- c216c27: alternate Source Inspector graph with real Qt node-face bool/int/float/text/fixed-choice settings, dynamic groups, bypass, native add/remove/reorder/undo, horizontal/vertical canvas, zoom/pan, reload, native dialog fallback. RED on prior module; 20/20 native graph checks and 39/39 existing inspector regression, 55/55 CTest. Graph screenshot /tmp/am-filter-graph.DahkoY/graph-horizontal.png. Build staged at /tmp/aftermarket-filter-graph-stage.oA1OQN; staged module passed 20/20 isolated OBS graph checks. User OBS PID 980763 was running, so no live install/restart/push. Remaining: actual wire/node drag reorder, richer complex property widgets and cross-platform checks. Existing untracked .github/scripts/__pycache__/ untouched.
+
 ## Shared perceptual SDR color
 
 Adopted exact obs-plugin 9917973 color header and Qt adapter.

@@ -7,6 +7,8 @@
 #include <QGraphicsScene>
 #include <QGraphicsProxyWidget>
 #include <QGraphicsPathItem>
+#include <QMouseEvent>
+#include <QColorDialog>
 #include <QComboBox>
 #include <QSpinBox>
 #include <QToolButton>
@@ -21,6 +23,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <cmath>
+#include <functional>
 OBS_DECLARE_MODULE()
 static void check(const char*n,bool ok){blog(ok?LOG_INFO:LOG_ERROR,"GRAPHCHECK %s=%d",n,ok);}
 static void wait(int ms){QEventLoop loop;QTimer::singleShot(ms,&loop,&QEventLoop::quit);loop.exec();}
@@ -29,7 +32,7 @@ static bool history(QMainWindow*m,bool undo){auto*a=m->findChild<QAction*>(undo?
 static const char*fixtureName(void*){return "Graph property fixture";}
 static void*fixtureCreate(obs_data_t*,obs_source_t*){return new int(0);}
 static void fixtureDestroy(void*p){delete static_cast<int*>(p);}
-static void fixtureDefaults(obs_data_t*d){obs_data_set_default_bool(d,"extra",false);obs_data_set_default_int(d,"amount",2);obs_data_set_default_string(d,"mode","a");}
+static void fixtureDefaults(obs_data_t*d){obs_data_set_default_bool(d,"extra",false);obs_data_set_default_int(d,"amount",2);obs_data_set_default_string(d,"mode","a");obs_data_set_default_int(d,"tint",0x80402010);}
 static bool modified(obs_properties_t*p,obs_property_t*,obs_data_t*d){
  obs_property_set_visible(obs_properties_get(p,"amount"),obs_data_get_bool(d,"extra"));return true;
 }
@@ -41,7 +44,7 @@ static obs_properties_t*fixtureProps(void*){
  obs_properties_add_int(g,"amount","Amount",0,10,1);
  auto*mode=obs_properties_add_list(g,"mode","Mode",OBS_COMBO_TYPE_LIST,OBS_COMBO_FORMAT_STRING);
  obs_property_list_add_string(mode,"A","a");obs_property_list_add_string(mode,"B","b");obs_property_list_add_string(mode,"Disabled","c");obs_property_list_item_disable(mode,2,true);
- obs_properties_add_group(p,"group","Advanced",OBS_GROUP_NORMAL,g);
+ obs_properties_add_color_alpha(g,"tint","Tint");obs_properties_add_group(p,"group","Advanced",OBS_GROUP_NORMAL,g);
  return p;
 }
 static void run(){
@@ -106,6 +109,52 @@ static void run(){
  if(direction)direction->click();wait(250);
  check("horizontal_layout",v&&direction&&v->sceneRect().width()>1000);
  d->setFloating(true);d->resize(1100,700);wait(300);
+ // Drive actual viewport mouse events from a node grip to a later node.
+ auto grip=[&](obs_source_t*f){
+  if(v)for(auto*item:v->scene()->items())if(item->data(0).toString()=="am-drag:"+QString::fromUtf8(obs_source_get_uuid(f)))return item;
+  return static_cast<QGraphicsItem*>(nullptr);
+ };
+ auto drag=[&](obs_source_t*f,obs_source_t*dest,std::function<void()> concurrent={}){
+  auto*g=grip(f),*h=grip(dest);if(!g||!h)return false;
+  auto start=v->mapFromScene(g->sceneBoundingRect().center()),end=v->mapFromScene(h->sceneBoundingRect().center()+QPointF(110,0));
+  auto send=[&](QEvent::Type type,QPoint pos,Qt::MouseButton button,Qt::MouseButtons buttons){
+   QMouseEvent e(type,QPointF(pos),QPointF(v->viewport()->mapToGlobal(pos)),button,buttons,Qt::NoModifier);
+   QApplication::sendEvent(v->viewport(),&e);
+  };
+  if(!v->viewport()->rect().contains(start)||!v->viewport()->rect().contains(end))return false;
+  send(QEvent::MouseButtonPress,start,Qt::LeftButton,Qt::LeftButton);
+  send(QEvent::MouseMove,end,Qt::NoButton,Qt::LeftButton);
+  if(concurrent)concurrent();
+  send(QEvent::MouseButtonRelease,end,Qt::LeftButton,Qt::NoButton);return true;
+ };
+ if(v)v->horizontalScrollBar()->setValue(v->horizontalScrollBar()->minimum());
+ auto*first=obs_source_filter_get_index(s,a)>obs_source_filter_get_index(s,b)?a:b;
+ auto*last=first==a?b:a;int prior=obs_source_filter_get_index(s,first),lastIndex=obs_source_filter_get_index(s,last);
+ bool dragged=drag(first,last);wait(350);
+ check("drag_reorders",dragged&&obs_source_filter_get_index(s,first)==lastIndex);
+ check("drag_undo",dragged&&history(m,true)&&obs_source_filter_get_index(s,first)==prior);
+ wait(950);
+ // A concurrent native mutation between press and release must win.
+ if(v)v->horizontalScrollBar()->setValue(v->horizontalScrollBar()->minimum());
+ int dynamicPrior=obs_source_filter_get_index(s,dynamic);
+ bool staleDrag=drag(first,last,[&]{obs_source_filter_set_index(s,dynamic,size_t(prior));});
+ wait(350);
+ check("stale_drag_refused",staleDrag&&obs_source_filter_get_index(s,dynamic)==prior&&obs_source_filter_get_index(s,first)==prior-1);
+ obs_source_filter_set_index(s,dynamic,size_t(dynamicPrior));wait(950);
+
+ auto*swatch=qobject_cast<QPushButton*>(findFor(dynamic,"property-tint"));
+ if(swatch)swatch->click();wait(100);
+ QColorDialog*picker=nullptr;for(auto*w:QApplication::topLevelWidgets())if(auto*c=qobject_cast<QColorDialog*>(w);c&&c->isVisible())picker=c;
+ check("color_picker",picker&&picker->testOption(QColorDialog::ShowAlphaChannel));
+ if(picker){picker->setCurrentColor(QColor(17,34,51,68));picker->accept();}wait(300);
+ data=obs_source_get_settings(dynamic);check("color_native_abgr",obs_data_get_int(data,"tint")==0x44332211);obs_data_release(data);
+ bool undone=picker&&history(m,true);data=obs_source_get_settings(dynamic);check("color_undo",undone&&obs_data_get_int(data,"tint")==0x80402010);obs_data_release(data);
+ wait(950);
+ swatch=qobject_cast<QPushButton*>(findFor(dynamic,"property-tint"));if(swatch)swatch->click();wait(100);
+ QColorDialog*cancel=nullptr;for(auto*w:QApplication::topLevelWidgets())if(auto*c=qobject_cast<QColorDialog*>(w);c&&c->isVisible())cancel=c;
+ if(cancel){cancel->setCurrentColor(QColor(255,0,0,0));cancel->reject();}wait(250);
+ data=obs_source_get_settings(dynamic);check("color_cancel",cancel&&obs_data_get_int(data,"tint")==0x80402010);obs_data_release(data);
+
  if(v){v->horizontalScrollBar()->setValue(v->horizontalScrollBar()->maximum()/2);v->grab().save(QString::fromUtf8(qgetenv("PRESET_ROOT"))+"/graph-horizontal.png");}
  if(direction)direction->click();wait(250);
  check("vertical_layout",v&&v->sceneRect().width()<400);
