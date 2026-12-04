@@ -41,9 +41,9 @@ set +e
 timeout 40s xvfb-run -a -s '-screen 0 1440x900x24' env HOME="$root/home" XDG_CONFIG_HOME="$root/home/.config" XDG_CACHE_HOME="$root/home/.cache" XDG_DATA_HOME="$root/home/.local/share" LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=2 DIAG_ROOT="$root" DIAG_SHADER="$cfg/plugins/hypershader/data/$DIAG_SHADER_REL" "${launcher[@]}" obs --multi --disable-shutdown-check --no-updater >"$root/obs.log" 2>&1
 rc=$?
 set -e
-grep -E 'PRODDIAG |PRODCOUNTS |PRODDELTAS |First real face tracking output|Number of memory leaks:' "$root/obs.log" || true
+grep -E 'PRODDIAG |PRODCOUNTS |PRODDELTAS |PRODTEXTURE |First real face tracking output|Number of memory leaks:' "$root/obs.log" || true
 echo "OBS_EXIT=$rc"
 [[ "$rc" == 0 ]]
-[[ $(grep -c 'PRODDIAG .*=[1]$' "$root/obs.log") == 10 ]]
+[[ $(grep -c 'PRODDIAG .*=[1]$' "$root/obs.log") == 11 ]]
 ! grep -q 'PRODDIAG .*=[0]$' "$root/obs.log"
 grep -q 'First real face tracking output' "$root/obs.log"

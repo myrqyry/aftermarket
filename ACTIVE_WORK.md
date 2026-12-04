@@ -4699,3 +4699,16 @@ cross-platform qualification in this pass.
   Remaining: per-plugin logical allocation accounting beyond
   Renderloom, streaming overhead and cross-platform measurement.
   No global GPU budget or automatic throttling implemented.
+
+- EmuLensFX logical texture accounting: optional atomic
+  mqr_texture_memory_v1 owned_color_bytes snapshot, displayed as a
+  gauge in Aftermarket. Counts actual owned color texture payload;
+  not driver VRAM, other GPU resources or transient allocations.
+  Native optics SDR/HDR/feedback/Bloom and release checks passed
+  (55 tests + one optional skip). Aftermarket 57/57; simultaneous
+  production probe 11/11 with 2162688 bytes displayed as 2.1 MiB,
+  zero reported libobs leaks. Evidence:
+  /tmp/am-diagnostics-production.FCM1EY/obs.log.
+  Remaining: extend accounting to Sight and HyperShaderFX;
+  qualify physical GPU/streaming overhead and cross-platform
+  behavior. No active install or push.

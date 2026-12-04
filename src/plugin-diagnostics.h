@@ -154,6 +154,18 @@ inline QStringList counterLines(proc_handler_t *handler,const char *procedure,
     values.prepend(heading);
     return values;
 }
+// The shared optional contract counts actual owned color texture payload,
+// not driver usage. A negative or absent value is unavailable.
+inline QString ownedTextureLine(proc_handler_t *handler,QList<DiagnosticMetric> &metrics){
+    calldata_t c;calldata_init(&c);
+    long long bytes=-1;
+    const bool available=handler&&proc_handler_call(handler,"mqr_texture_memory_v1",&c)&&
+        calldata_get_int(&c,"owned_color_bytes",&bytes)&&bytes>=0;
+    calldata_free(&c);
+    metrics.append({"Owned color textures",available?std::optional<uint64_t>(bytes):std::nullopt,true});
+    return available?"Owned color textures: "+QString::number(bytes)+" B":
+                     QStringLiteral("Owned color textures: unavailable");
+}
 inline DiagnosticSnapshot pluginDiagnosticsSnapshot(){
     const auto cache=renderloomDiagnostics();
     DiagnosticSnapshot result;
@@ -204,6 +216,7 @@ inline DiagnosticSnapshot pluginDiagnosticsSnapshot(){
             lines<<""<<"EmuLensFX — "+label;
             lines.append(counterLines(handler,"emulens_resource_stats_v1","Optical mode switches",
                 {{"reused_targets","Retained common targets"}},&item.metrics));
+            lines<<ownedTextureLine(handler,item.metrics);
             break;
         default:break;
         }

@@ -1873,3 +1873,19 @@ Renderloom reservation out of 256 MiB. OBS exited zero and reported
 zero libobs leaks. This qualifies the combined telemetry path with
 these builds, not all effect combinations, physical-GPU performance,
 cross-platform compatibility or streaming overhead.
+
+The EmuLensFX instance additionally reports **Owned color textures**
+via the optional `mqr_texture_memory_v1(out int owned_color_bytes)`
+contract. This is a logical byte gauge, not a lifetime event count:
+the Change column remains blank (—). Missing or negative values
+are unavailable. The producer counts actual owned single-level
+uncompressed color textures, excluding borrowed textures, driver
+overhead, temporary allocations and non-texture GPU resources.
+The displayed value is the last allocation snapshot, not physical
+VRAM usage. Other plugins can adopt this contract independently.
+
+The updated production dashboard probe passed 11/11 checks with
+all four production producers, including a 512-square EmuLensFX
+instance reporting 2162688 bytes (2.1 MiB). All 57 Aftermarket
+CTest regressions passed, including the invalid-value case.
+No global allocation budget or automatic throttling is implied.

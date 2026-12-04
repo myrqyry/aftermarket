@@ -72,6 +72,12 @@ void waitReady(){
     read("Production tracker","Shared captures",3)>=1&&
     read("Production shader","Submitted captures",3)>=3&&
     read("Production optics","Retained common targets",3)>=2);
+  const auto bytes=counter(filters[3],"mqr_texture_memory_v1","owned_color_bytes");
+  const auto shown=cell(table,"Production optics","Owned color textures",3);
+  const auto expected=QString::number(double(bytes)/(1024.*1024.),'f',1)+" MiB";
+  blog(LOG_INFO,"PRODTEXTURE optical_bytes=%lld displayed=%s",bytes,qPrintable(shown));
+  check("real_optical_memory",bytes==2162688&&shown==expected&&
+        cell(table,"Production optics","Owned color textures",4)=="—");
   QTimer::singleShot(1500,qApp,[dialog,table,refresh]{
    if(!dialog){finish();return;}
    refresh->click();
@@ -129,6 +135,7 @@ void prepare(){
  QTimer::singleShot(1800,qApp,[]{
   auto *opts=obs_source_get_settings(filters[3]);
   obs_data_set_int(opts,"mode",18);
+  obs_data_set_double(opts,"dio_strength",0);
   obs_source_update(filters[3],opts);obs_data_release(opts);
   waitReady();
  });

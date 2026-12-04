@@ -25,6 +25,8 @@ void *counterSource(obs_data_t*,obs_source_t*s){
     }else if(id=="emulens"){
         proc_handler_add(h,"void emulens_resource_stats_v1(out int reused_targets)",
             [](void*,calldata_t*c){calldata_set_int(c,"reused_targets",42);},nullptr);
+        proc_handler_add(h,"void mqr_texture_memory_v1(out int owned_color_bytes)",
+            [](void*,calldata_t*c){calldata_set_int(c,"owned_color_bytes",malformed?-1:196608);},nullptr);
     }else{
         proc_handler_add(h,"void hypershader_mp_capture_stats_v1(out int busy_skips, out int staged, out int submitted)",
             [](void*,calldata_t*c){++wrongCalls;calldata_set_int(c,"busy_skips",-1);},nullptr);
@@ -73,7 +75,7 @@ int main(int argc,char**argv){
         CHECK(instance.identity);
         if(instance.plugin=="Sight")CHECK(instance.metrics.size()==6&&instance.metrics[0].value==120&&instance.metrics[3].value==100);
         if(instance.plugin=="HyperShaderFX")CHECK(instance.metrics.size()==3&&instance.metrics[0].value==90&&!instance.enabled);
-        if(instance.plugin=="EmuLensFX")CHECK(instance.metrics.size()==1&&instance.metrics[0].value==42);
+        if(instance.plugin=="EmuLensFX")CHECK(instance.metrics.size()==2&&instance.metrics[0].value==42&&instance.metrics[1].bytes&&instance.metrics[1].value==196608);
     }
     auto report=snapshot.details;
     CHECK(report.contains("Sight")&&report.contains("Submitted captures: 120")&&report.contains("Buffer growths: 4"));
@@ -84,6 +86,10 @@ int main(int argc,char**argv){
     report=augment::pluginDiagnosticsText();
     CHECK(report.contains("Shared image capture: unavailable")&&!report.contains("Shared captures: 100"));
     CHECK(report.contains("Submitted captures: 120")&&wrongCalls==0);
+    const auto invalid=augment::pluginDiagnosticsSnapshot();
+    for(const auto &instance:invalid.instances)if(instance.plugin=="EmuLensFX")
+        CHECK(instance.metrics.size()==2&&instance.metrics[1].bytes&&!instance.metrics[1].value);
+    CHECK(report.contains("Owned color textures: unavailable"));
     for(auto *instance:instances)obs_source_release(instance);
     obs_queue_task(OBS_TASK_DESTROY,[](void*){},nullptr,true);
     CHECK(!augment::pluginDiagnosticsText().contains("Submitted captures: 120"));
