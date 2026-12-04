@@ -1105,10 +1105,10 @@ MODULE_EXPORT bool obs_module_load(void) {
                 auto *main=static_cast<QWidget*>(obs_frontend_get_main_window());
                 if(!main)return;
                 QMessageBox dialog(QMessageBox::Information,"Plugin diagnostics",
-                    "Read-only snapshot of Renderloom cache resources.",
+                    "Read-only snapshot of supported plugin diagnostics.",
                     QMessageBox::Ok,main);
                 dialog.setTextFormat(Qt::PlainText);
-                dialog.setDetailedText(augment::renderloomDiagnostics().text());
+                dialog.setDetailedText(augment::pluginDiagnosticsText());
                 dialog.exec();
             });
         });

@@ -1823,3 +1823,26 @@ one shared 256 MiB budget, and removal. The missing/legacy provider
 case is covered by the regular CTest suite. The native frontend
 dialog was built and the Tools action state tested, but interactive
 OBS dialog layout and other OS builds remain unqualified.
+
+The same on-demand details now also report lifetime work counters
+for supported Sight unified tracking filters (submitted captures,
+buffer growths, direct/shared/resampled captures and full-resolution
+renders), HyperShaderFX instances (busy capture skips, staging requests
+and submissions), and EmuLensFX filters (retained common targets).
+The versioned read-only procedure contracts are
+`sight_tracking_capture_stats_v1`,
+`sight_tracking_shared_capture_stats_v1`,
+`hypershader_mp_capture_stats_v1`, and
+`emulens_resource_stats_v1`. Older producers without the procedure,
+negative or incomplete results are unavailable for that counter group.
+Only known source IDs and types are queried; references are released
+after collection. Tracking/optics enumeration is capped at another
+128 instances, independently of the existing Renderloom list.
+Counters are independent atomic readings, not a synchronized
+multi-plugin snapshot, actual VRAM totals, rates or timing estimates.
+The consumer regression uses libobs procedure fixtures for the new
+counter groups; the actual EmuLensFX producer passed its native optics
+test separately. Actual Renderloom integration remains qualified.
+All 56 Aftermarket CTests passed; the final malformed-counter regression
+also passed. Simultaneous native multi-module GUI qualification and
+cross-platform verification remain outstanding.

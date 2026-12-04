@@ -5,6 +5,8 @@
 #include <optional>
 #include <vector>
 #include <cstring>
+#include <initializer_list>
+#include <utility>
 namespace augment {
 struct CacheDiagnostic {
     QString name,state,reason;
@@ -91,5 +93,80 @@ inline RenderloomDiagnostics renderloomDiagnostics(){
         result.rows.append(row);
     }
     return result;
+}
+
+// The contracts below expose independent cumulative counters. A snapshot
+// can overlap a render; do not derive exact ratios from different calls.
+enum class CounterPlugin {None, Sight, HyperShader, EmuLens};
+inline CounterPlugin counterPlugin(obs_source_t *s){
+    const char *id=obs_source_get_unversioned_id(s);
+    if(!id)return CounterPlugin::None;
+    const auto type=obs_source_get_type(s);
+    if(type==OBS_SOURCE_TYPE_FILTER){
+        if(!std::strcmp(id,"lll.sight.unified_tracking_filter"))return CounterPlugin::Sight;
+        if(!std::strcmp(id,"emulens"))return CounterPlugin::EmuLens;
+        if(!std::strcmp(id,"hypershader_filter"))return CounterPlugin::HyperShader;
+    }
+    if((type==OBS_SOURCE_TYPE_INPUT&&!std::strcmp(id,"hypershader_source"))||
+       (type==OBS_SOURCE_TYPE_TRANSITION&&!std::strcmp(id,"hypershader_transition")))
+        return CounterPlugin::HyperShader;
+    return CounterPlugin::None;
+}
+inline QStringList counterLines(proc_handler_t *handler,const char *procedure,
+        const QString &heading,std::initializer_list<std::pair<const char*,const char*>> fields){
+    calldata_t call;calldata_init(&call);
+    QStringList values;
+    bool valid=handler&&proc_handler_call(handler,procedure,&call);
+    if(valid)for(const auto &field:fields){
+        long long value=-1;
+        if(!calldata_get_int(&call,field.first,&value)||value<0){valid=false;break;}
+        values<<QString::fromUtf8(field.second)+": "+QString::number(value);
+    }
+    calldata_free(&call);
+    if(!valid)return {heading+": unavailable"};
+    values.prepend(heading);
+    return values;
+}
+inline QString pluginDiagnosticsText(){
+    QStringList lines{renderloomDiagnostics().text(),"","Other plugin lifetime counters",
+                      "Counts are work events, not memory use or measured frame-time savings."};
+    struct Selection {std::vector<OBSSourceAutoRelease> refs;bool truncated=false;} selected;
+    obs_enum_all_sources([](void *p,obs_source_t *s){
+        auto &sel=*static_cast<Selection*>(p);
+        if(obs_source_removed(s)||counterPlugin(s)==CounterPlugin::None)return true;
+        if(sel.refs.size()>=128){sel.truncated=true;return false;}
+        if(auto *ref=obs_source_get_ref(s))sel.refs.emplace_back(ref);
+        return true;
+    },&selected);
+    if(selected.refs.empty())lines<<"No supported tracking or optics instances found.";
+    for(const auto &s:selected.refs){
+        if(obs_source_removed(s))continue;
+        const auto kind=counterPlugin(s);
+        const auto name=QString::fromUtf8(obs_source_get_name(s)).left(120).replace('\n',' ').replace('\r',' ');
+        const auto label=name+(obs_source_enabled(s)?"":" (disabled)");
+        auto *handler=obs_source_get_proc_handler(s);
+        switch(kind){
+        case CounterPlugin::Sight:
+            lines<<""<<"Sight — "+label;
+            lines.append(counterLines(handler,"sight_tracking_capture_stats_v1","Tracking buffers",
+                {{"captures","Submitted captures"},{"growths","Buffer growths"}}));
+            lines.append(counterLines(handler,"sight_tracking_shared_capture_stats_v1","Shared image capture",
+                {{"direct","Direct captures"},{"shared","Shared captures"},{"scaled","Resampled captures"},{"full","Full-resolution renders"}}));
+            break;
+        case CounterPlugin::HyperShader:
+            lines<<""<<"HyperShaderFX — "+label;
+            lines.append(counterLines(handler,"hypershader_mp_capture_stats_v1","Native tracking capture",
+                {{"busy_skips","Busy capture skips"},{"staged","Staging requests"},{"submitted","Submitted captures"}}));
+            break;
+        case CounterPlugin::EmuLens:
+            lines<<""<<"EmuLensFX — "+label;
+            lines.append(counterLines(handler,"emulens_resource_stats_v1","Optical mode switches",
+                {{"reused_targets","Retained common targets"}}));
+            break;
+        default:break;
+        }
+    }
+    if(selected.truncated)lines<<"Tracking/optics list limited to 128 instances.";
+    return lines.join('\n');
 }
 }

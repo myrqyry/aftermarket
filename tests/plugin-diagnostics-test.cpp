@@ -9,6 +9,29 @@ namespace {
 const char *name(void*){return "Diagnostics fixture";}
 void *create(obs_data_t*,obs_source_t*s){return s;}
 void destroy(void*){}
+static int wrongCalls=0;
+static bool malformed=false;
+void *counterSource(obs_data_t*,obs_source_t*s){
+    const std::string id=obs_source_get_id(s);
+    auto *h=obs_source_get_proc_handler(s);
+    if(id=="lll.sight.unified_tracking_filter"){
+        proc_handler_add(h,"void sight_tracking_capture_stats_v1(out int captures, out int growths)",
+            [](void*,calldata_t*c){calldata_set_int(c,"captures",120);calldata_set_int(c,"growths",4);},nullptr);
+        proc_handler_add(h,"void sight_tracking_shared_capture_stats_v1(out int direct, out int shared, out int scaled, out int full)",
+            [](void*,calldata_t*c){calldata_set_int(c,"direct",20);calldata_set_int(c,"shared",malformed?-1:100);calldata_set_int(c,"scaled",80);if(!malformed)calldata_set_int(c,"full",110);},nullptr);
+    }else if(id=="hypershader_filter"){
+        proc_handler_add(h,"void hypershader_mp_capture_stats_v1(out int busy_skips, out int staged, out int submitted)",
+            [](void*,calldata_t*c){calldata_set_int(c,"busy_skips",90);calldata_set_int(c,"staged",120);calldata_set_int(c,"submitted",119);},nullptr);
+    }else if(id=="emulens"){
+        proc_handler_add(h,"void emulens_resource_stats_v1(out int reused_targets)",
+            [](void*,calldata_t*c){calldata_set_int(c,"reused_targets",42);},nullptr);
+    }else{
+        proc_handler_add(h,"void hypershader_mp_capture_stats_v1(out int busy_skips, out int staged, out int submitted)",
+            [](void*,calldata_t*c){++wrongCalls;calldata_set_int(c,"busy_skips",-1);},nullptr);
+    }
+    return s;
+}
+
 uint32_t dim(void*){return 64;}
 void render(void*,gs_effect_t*){
     auto *e=obs_get_base_effect(OBS_EFFECT_SOLID);
@@ -35,6 +58,27 @@ int main(int argc,char**argv){
     obs_source_release(f);
     obs_queue_task(OBS_TASK_DESTROY,[](void*){},nullptr,true);
     CHECK(augment::renderloomDiagnostics().rows.isEmpty());
+    const char* ids[]={"lll.sight.unified_tracking_filter","hypershader_filter","emulens","unrelated_filter"};
+    std::vector<obs_source_t*> instances;
+    for(const auto *id:ids){
+        obs_source_info counter=i;counter.id=id;counter.create=counterSource;
+        obs_register_source(&counter);
+        auto *instance=obs_source_create_private(id,id,nullptr);CHECK(instance);
+        instances.push_back(instance);
+    }
+    obs_source_set_enabled(instances[1],false);
+    auto report=augment::pluginDiagnosticsText();
+    CHECK(report.contains("Sight")&&report.contains("Submitted captures: 120")&&report.contains("Buffer growths: 4"));
+    CHECK(report.contains("Shared captures: 100")&&report.contains("Resampled captures: 80"));
+    CHECK(report.contains("HyperShaderFX")&&report.contains("Busy capture skips: 90")&&report.contains("(disabled)"));
+    CHECK(report.contains("EmuLensFX")&&report.contains("Retained common targets: 42")&&wrongCalls==0);
+    malformed=true;
+    report=augment::pluginDiagnosticsText();
+    CHECK(report.contains("Shared image capture: unavailable")&&!report.contains("Shared captures: 100"));
+    CHECK(report.contains("Submitted captures: 120")&&wrongCalls==0);
+    for(auto *instance:instances)obs_source_release(instance);
+    obs_queue_task(OBS_TASK_DESTROY,[](void*){},nullptr,true);
+    CHECK(!augment::pluginDiagnosticsText().contains("Submitted captures: 120"));
     obs_shutdown();return 0;
  }
  obs_video_info v{};v.graphics_module="libobs-opengl";v.fps_num=30;v.fps_den=1;
