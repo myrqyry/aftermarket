@@ -27,13 +27,14 @@ RESIZE = """
 from Xlib import display, X
 import sys
 d = display.Display()
-pid, width, height = map(int, sys.argv[1:])
+pid, width, height = map(int, sys.argv[1:4])
+title_prefix = sys.argv[4] if len(sys.argv) > 4 else 'OBS '
 atom = d.intern_atom('_NET_WM_PID')
 matches = []
 for w in d.screen().root.query_tree().children:
     prop = w.get_full_property(atom, X.AnyPropertyType)
     name = w.get_wm_name()
-    if prop is not None and len(prop.value) and prop.value[0] == pid and isinstance(name, str) and name.startswith('OBS '):
+    if prop is not None and len(prop.value) and prop.value[0] == pid and isinstance(name, str) and name.strip().startswith(title_prefix):
         matches.append(w)
 assert len(matches) == 1, f'Expected exactly one OBS X11 window, got {len(matches)}'
 matches[0].configure(width=width, height=height)
@@ -190,6 +191,44 @@ async def inspect(args, work, tag, theme):
                     assert changed["props"]["checked"] != direction["props"]["checked"], changed
                     await call("qt_act", target={"object_name": "aftermarket-filter-graph-fit-all"},
                                action="click", settle_ms=200)
+                    # Resize the actual floating inspector, rather than assuming
+                    # resizing the main window also changes the dock's width.
+                    dock = await get("aftermarket-source-inspector-dock", props=["floating"])
+                    await call("qt_set", target=dock["id"], name="floating", value=True)
+                    await asyncio.sleep(.3)
+                    floating = await get("aftermarket-source-inspector-dock", props=["floating", "visible"])
+                    assert floating["props"]["floating"] and floating["props"]["visible"], floating
+                    narrow = []
+                    for requested in (540, 400, 300, 220, 540):
+                        subprocess.run(["/usr/bin/python3", "-c", RESIZE, str(p.pid),
+                                        str(requested), "650", "Source Inspector"], check=True, timeout=5)
+                        await asyncio.sleep(.35)
+                        graph = await get("aftermarket-filter-graph", props=["visible"])
+                        inspector = await get("aftermarket-source-inspector", props=["visible"])
+                        dock = await get("aftermarket-source-inspector-dock", props=["floating"])
+                        controls_now = [await get(name, props=["visible", "enabled", "text"])
+                                        for name in names]
+                        assert all(x["props"]["visible"] for x in controls_now), controls_now
+                        assert all(not overlap(a["rect"], b["rect"])
+                                   for i, a in enumerate(controls_now) for b in controls_now[i+1:]), controls_now
+                        assert graph["rect"]["w"] > 0 and graph["rect"]["h"] > 0, graph
+                        # These seven controls share the toolbar parent; its
+                        # width cannot exceed the containing inspector.
+                        assert all(within(x["rect"], inspector["rect"]) for x in controls_now), controls_now
+                        await call("qt_act", target={"object_name": "aftermarket-filter-graph-fit-all"},
+                                   action="click", settle_ms=100)
+                        narrow.append({"requested": requested, "dock": dock["rect"],
+                                       "inspector": inspector["rect"], "graph": graph["rect"],
+                                       "controls": controls_now})
+                        print(tag, "graph width request", requested, "dock", dock["rect"]["w"],
+                              "canvas", graph["rect"]["w"], flush=True)
+                    assert len({x["graph"]["w"] for x in narrow}) >= 3, narrow
+                    assert narrow[0]["graph"]["w"] == narrow[-1]["graph"]["w"], narrow
+                    (work / tag / "graph-resize.json").write_text(json.dumps(narrow, indent=2))
+                    await call("qt_set", target=dock["id"], name="floating", value=False)
+                    await asyncio.sleep(.3)
+                    assert not (await get("aftermarket-source-inspector-dock", props=["floating"]))["props"]["floating"]
+                    print(tag, "PASS: graph floating resize, fit-all and redock", flush=True)
                     graph = await get("aftermarket-filter-graph", props=["visible"])
                     shot = await m.call_tool("qt_screenshot", {"session_id": sid,
                         "target": graph["id"], "max_width": 900})

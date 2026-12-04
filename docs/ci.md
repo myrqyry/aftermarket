@@ -246,7 +246,10 @@ native menu actions, containment, responsive hide/restore, popup search and
 Escape dismissal. The checked-in synthetic OBS scene fixture (color sources
 and one color correction filter only) also exercises source inspection via
 Command Center, graph/list switching, seven toolbar controls, orientation,
-fit-all, and Sources dock header geometry. Geometry JSON, popup and graph
+fit-all, and Sources dock header geometry. The inspector is also floated,
+resized on the isolated X11 display at 540/400/300/220/540 px, checked for
+positive canvas size and seven visible non-overlapping controls, exercised
+with Fit All at each width, then redocked. Geometry JSON, popup and graph
 PNGs and OBS logs are retained under
 the printed temporary evidence directory. This complements (does not replace)
 the native C++ tests; it is not a bundled dependency or hosted CI gate.
