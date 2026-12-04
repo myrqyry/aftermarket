@@ -229,7 +229,7 @@ was observed in run 46110039221; new hosted signing remains to qualify.
 The external development-only [Qt Commander](https://github.com/tiefeiyu/qt-commander)
 bridge can verify live widget geometry and actions without compiling a C++
 probe module. With its locally built, matching Qt runtime and uv environment,
-system Python python-xlib, OBS, and Xvfb installed, run:
+system Python python-xlib and Pillow, OBS, and Xvfb with XTEST installed, run:
 
 ```sh
 "$HOME/src/qt-commander/.venv/bin/python" tests/native/qt-commander-layout.py
@@ -244,12 +244,19 @@ and Rose Pine Dawn Love exercise the same 1450/1100/850/640/1450 px
 sequence. Assertions verify actual distinct widths, no intersection with
 native menu actions, containment, responsive hide/restore, popup search and
 Escape dismissal. The checked-in synthetic OBS scene fixture (color sources
-and one color correction filter only) also exercises source inspection via
+and two color correction filters only) also exercises source inspection via
 Command Center, graph/list switching, seven toolbar controls, orientation,
 fit-all, and Sources dock header geometry. The inspector is also floated,
 resized on the isolated X11 display at 540/400/300/220/540 px, checked for
 positive canvas size and seven visible non-overlapping controls, exercised
-with Fit All at each width, then redocked. Geometry JSON, popup and graph
+with Fit All at each width. At 1400 px, the probe locates six rendered
+video sockets from a full-size graph screenshot and uses actual XTEST pointer
+events inside the private Xvfb session: a wire reverses the two-filter order,
+then a grip drag restores it. Qt Commander reads the inspector list after
+each operation. These pixel landmarks are deliberately limited to the
+two qualified themes and synthetic fixture; a changed graph style may
+require updating the probe. Finally, the inspector is redocked. Geometry,
+filter-order JSON, popup and graph
 PNGs and OBS logs are retained under
 the printed temporary evidence directory. This complements (does not replace)
 the native C++ tests; it is not a bundled dependency or hosted CI gate.

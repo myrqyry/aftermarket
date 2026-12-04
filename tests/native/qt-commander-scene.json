@@ -50,6 +50,32 @@
           "deinterlace_field_order": 0,
           "monitoring_type": 0,
           "private_settings": {}
+        },
+        {
+          "prev_ver": 537001984,
+          "name": "Native cool",
+          "uuid": "9e48a101-b4ae-4efb-82f6-2018c56909e2",
+          "id": "color_filter",
+          "versioned_id": "color_filter_v2",
+          "settings": {
+            "gamma": -0.2
+          },
+          "mixers": 0,
+          "sync": 0,
+          "flags": 0,
+          "volume": 1.0,
+          "balance": 0.5,
+          "enabled": true,
+          "muted": false,
+          "push-to-mute": false,
+          "push-to-mute-delay": 0,
+          "push-to-talk": false,
+          "push-to-talk-delay": 0,
+          "hotkeys": {},
+          "deinterlace_mode": 0,
+          "deinterlace_field_order": 0,
+          "monitoring_type": 0,
+          "private_settings": {}
         }
       ]
     },

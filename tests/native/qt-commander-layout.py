@@ -41,6 +41,56 @@ matches[0].configure(width=width, height=height)
 d.sync()
 """
 
+# Qt Commander cannot address QGraphicsItems directly or choose a drag start
+# inside a QWidget. Locate the six rendered video sockets in the fixture,
+# then use real XTEST pointer events only on the private Xvfb display.
+GRAPH_DRAG = """
+from PIL import Image
+from Xlib import display, X
+from Xlib.ext import xtest
+from itertools import groupby
+import sys, time
+path, tag, mode = sys.argv[1:4]
+ox, oy, width, height = map(int, sys.argv[4:])
+im = Image.open(path).convert('RGB')
+assert im.size == (width,height), (im.size,width,height)
+color = (108,196,224) if tag == 'dark' else (32,123,151)
+columns = {}
+for x in range(im.width):
+    ys = [y for y in range(min(im.height,150)) if im.getpixel((x,y)) == color]
+    if len(ys) >= 6:
+        columns[x] = ys
+sockets = []
+for _, group in groupby(enumerate(columns),lambda z:z[1]-z[0]):
+    xs = [x for _,x in group]
+    ys = [y for x in xs for y in columns[x]]
+    assert 5 <= len(xs) <= 14, xs
+    sockets.append(((xs[0]+xs[-1])//2,(min(ys)+max(ys))//2))
+assert len(sockets)==6, sockets
+if mode == 'wire':
+    start,end = sockets[4],sockets[1]
+else:
+    # The second filter grip is centered between its input/output; its
+    # three-dot handle lies above the video I/O row.
+    start = ((sockets[3][0]+sockets[4][0])//2,sockets[3][1]-52)
+    end = (sockets[1][0]+25,start[1])
+assert all(0<=x<width and 0<=y<height for x,y in (start,end))
+d=display.Display()
+screen=d.screen()
+assert all(0<=ox+x<screen.width_in_pixels and 0<=oy+y<screen.height_in_pixels
+           for x,y in (start,end))
+xtest.fake_input(d,X.MotionNotify,x=ox+start[0],y=oy+start[1]);d.sync()
+xtest.fake_input(d,X.ButtonPress,1);d.sync()
+try:
+    for i in range(1,11):
+        x=ox+start[0]+(end[0]-start[0])*i//10
+        y=oy+start[1]+(end[1]-start[1])*i//10
+        xtest.fake_input(d,X.MotionNotify,x=x,y=y);d.sync();time.sleep(.025)
+finally:
+    xtest.fake_input(d,X.ButtonRelease,1);d.sync();d.close()
+print(mode, 'sockets', sockets, 'drag', start, end, flush=True)
+"""
+
 
 def decode(result):
     return next(json.loads(c.text) for c in result.content if getattr(c, "text", None))
@@ -225,6 +275,51 @@ async def inspect(args, work, tag, theme):
                     assert len({x["graph"]["w"] for x in narrow}) >= 3, narrow
                     assert narrow[0]["graph"]["w"] == narrow[-1]["graph"]["w"], narrow
                     (work / tag / "graph-resize.json").write_text(json.dumps(narrow, indent=2))
+                    subprocess.run(["/usr/bin/python3", "-c", RESIZE, str(p.pid),
+                                    "1400", "850", "Source Inspector"], check=True, timeout=5)
+                    await asyncio.sleep(.35)
+                    await call("qt_act", target={"object_name": "aftermarket-filter-graph-fit-all"},
+                               action="click", settle_ms=250)
+                    async def filter_order():
+                        await call("qt_act", target={"object_name": "aftermarket-inspect-filter-graph-toggle"},
+                                   action="click", settle_ms=250)
+                        items = await call("qt_items", owner={"object_name": "aftermarket-inspect-filter-list"})
+                        order = [i["props"]["text"] for i in items["items"]]
+                        await call("qt_act", target={"object_name": "aftermarket-inspect-filter-graph-toggle"},
+                                   action="click", settle_ms=250)
+                        await call("qt_act", target={"object_name": "aftermarket-filter-graph-fit-all"},
+                                   action="click", settle_ms=250)
+                        return order
+
+                    async def drag(mode):
+                        graph = await get("aftermarket-filter-graph")
+                        tree = await call("qt_query", scope={"id": graph["id"]}, max_depth=1,
+                                          coords="screen", props=["visible"])
+                        node = next(x for x in tree["tree"] if x["id"] == graph["id"])
+                        rect = node["screen_rect"]
+                        shot = await m.call_tool("qt_screenshot", {"session_id": sid,
+                            "target": graph["id"], "max_width": 1600})
+                        image = next(c for c in shot.content if getattr(c, "type", None) == "image")
+                        path = work / tag / f"graph-before-{mode}.png"
+                        path.write_bytes(base64.b64decode(image.data))
+                        subprocess.run(["/usr/bin/python3", "-c", GRAPH_DRAG, str(path), tag, mode,
+                                        *[str(rect[k]) for k in ("x","y","w","h")]],
+                                       check=True, timeout=10)
+                        await asyncio.sleep(.6)
+
+                    initial_order = await filter_order()
+                    assert len(initial_order) == 2 and set(initial_order) == {"Native warm", "Native cool"}, initial_order
+                    await drag("wire")
+                    wire_order = await filter_order()
+                    print(tag, "wire filter order", initial_order, "->", wire_order, flush=True)
+                    assert wire_order == initial_order[::-1], (initial_order, wire_order)
+                    await drag("grip")
+                    grip_order = await filter_order()
+                    print(tag, "grip filter order", wire_order, "->", grip_order, flush=True)
+                    assert grip_order == initial_order, (initial_order, grip_order)
+                    (work / tag / "graph-order.json").write_text(json.dumps({
+                        "initial": initial_order, "wire": wire_order, "grip": grip_order}, indent=2))
+                    print(tag, "PASS: real wire and grip drag changed native list order", flush=True)
                     await call("qt_set", target=dock["id"], name="floating", value=False)
                     await asyncio.sleep(.3)
                     assert not (await get("aftermarket-source-inspector-dock", props=["floating"]))["props"]["floating"]
