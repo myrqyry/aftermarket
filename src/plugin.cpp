@@ -175,6 +175,7 @@ static augment::HealthSample sampleHealth(){
         if(path)bfree(path);
         const auto resources=healthResources->latest(directory);
         s.systemCpu=resources.cpu;s.gpu=resources.gpu;s.gpuLabel=resources.gpuLabel;
+        s.gpuMemory=resources.gpuMemory;
         s.recordingFreeBytes=resources.recordingFreeBytes;
     }
     return s;

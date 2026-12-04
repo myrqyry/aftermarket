@@ -7,7 +7,14 @@
 #include <cstdint>
 #include <chrono>
 namespace augment {
-struct ResourceSample {std::optional<double> cpu,gpu;QString gpuLabel;std::optional<uint64_t> recordingFreeBytes;};
+// Device-wide dedicated memory, not OBS-owned allocations or GPU load.
+struct GpuMemorySample {
+    uint64_t usedBytes=0,totalBytes=0;
+    QString label;
+    bool valid()const{return totalBytes>0&&usedBytes<=totalBytes;}
+    double percent()const{return valid()?100.*double(usedBytes)/double(totalBytes):0.;}
+};
+struct ResourceSample {std::optional<GpuMemorySample> gpuMemory;std::optional<double> cpu,gpu;QString gpuLabel;std::optional<uint64_t> recordingFreeBytes;};
 class HealthResources final:public QThread {
 public:
     ~HealthResources()override{stop();}

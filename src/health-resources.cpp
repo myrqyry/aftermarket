@@ -18,12 +18,16 @@ class ResourceProbe {
     QLibrary nvml;
     using Device=void*;
     struct Utilization{unsigned gpu,memory;};
+    // nvmlMemory_t v1 ABI, unsigned long long on every supported platform.
+    struct Memory{unsigned long long total,free,used;};
     using Init=int(*)();
     using Count=int(*)(unsigned*);
     using Handle=int(*)(unsigned,Device*);
     using Util=int(*)(Device,Utilization*);
+    using MemoryQuery=int(*)(Device,Memory*);
     Init shutdown=nullptr;
     Util utilization=nullptr;
+    MemoryQuery memory=nullptr;
     std::array<Device,32> devices{};
     unsigned deviceCount=0;
 public:
@@ -39,9 +43,10 @@ public:
         auto count=reinterpret_cast<Count>(nvml.resolve("nvmlDeviceGetCount_v2"));
         auto handle=reinterpret_cast<Handle>(nvml.resolve("nvmlDeviceGetHandleByIndex_v2"));
         auto query=reinterpret_cast<Util>(nvml.resolve("nvmlDeviceGetUtilizationRates"));
+        auto memoryQuery=reinterpret_cast<MemoryQuery>(nvml.resolve("nvmlDeviceGetMemoryInfo"));
         auto close=reinterpret_cast<Init>(nvml.resolve("nvmlShutdown"));
-        if(!init||!count||!handle||!query||!close||init()!=0)return;
-        shutdown=close;utilization=query;
+        if(!init||!count||!handle||(!query&&!memoryQuery)||!close||init()!=0)return;
+        shutdown=close;utilization=query;memory=memoryQuery;
         unsigned n=0;if(count(&n)!=0)return;
         for(unsigned i=0;i<qMin(n,unsigned(devices.size()));++i){
             Device dev=nullptr;if(handle(i,&dev)==0&&dev)devices[deviceCount++]=dev;
@@ -80,14 +85,35 @@ public:
             if(load<0||load>100)return;
             if(!result.gpu||load>*result.gpu){result.gpu=load;result.gpuLabel=label;}
         };
-        if(utilization)for(unsigned i=0;i<deviceCount;++i){
-            Utilization data{};if(utilization(devices[i],&data)==0)add(data.gpu,QString("NVIDIA %1").arg(i+1));
+        auto addMemory=[&](uint64_t used,uint64_t total,const QString &label){
+            GpuMemorySample candidate{used,total,label};
+            if(!candidate.valid())return;
+            if(!result.gpuMemory||candidate.percent()>result.gpuMemory->percent())
+                result.gpuMemory=candidate;
+        };
+        for(unsigned i=0;i<deviceCount;++i){
+            const auto label=QString("NVIDIA %1").arg(i+1);
+            Utilization data{};
+            if(utilization&&utilization(devices[i],&data)==0)add(data.gpu,label);
+            Memory bytes{};
+            if(memory&&memory(devices[i],&bytes)==0)addMemory(bytes.used,bytes.total,label);
         }
 #ifdef Q_OS_LINUX
         const QDir drm("/sys/class/drm");
         for(const auto &name:drm.entryList({"card*"},QDir::Dirs|QDir::NoDotAndDotDot)){
-            QFile f(drm.filePath(name+"/device/gpu_busy_percent"));if(!f.open(QIODevice::ReadOnly))continue;
-            bool ok=false;const int load=f.read(32).trimmed().toInt(&ok);if(ok)add(load,name);
+            QFile f(drm.filePath(name+"/device/gpu_busy_percent"));
+            if(f.open(QIODevice::ReadOnly)){
+                bool ok=false;const int load=f.read(32).trimmed().toInt(&ok);if(ok)add(load,name);
+            }
+            // Only dedicated VRAM, never GTT/shared system memory.
+            auto readBytes=[&](const QString &field)->std::optional<uint64_t>{
+                QFile file(drm.filePath(name+"/device/"+field));
+                if(!file.open(QIODevice::ReadOnly))return {};
+                bool ok=false;const auto value=file.read(64).trimmed().toULongLong(&ok);
+                return ok?std::optional<uint64_t>(value):std::nullopt;
+            };
+            const auto used=readBytes("mem_info_vram_used"),total=readBytes("mem_info_vram_total");
+            if(used&&total)addMemory(*used,*total,name);
         }
 #endif
         return result;

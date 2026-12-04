@@ -44,6 +44,11 @@ QStringList HealthPolicy::update(const HealthSample &s){
     pressure("OBS CPU",s.obsCpu,90);
     pressure("System CPU",s.systemCpu,90);
     pressure("GPU load",s.gpu,90);
+    const bool memoryValid=s.gpuMemory&&s.gpuMemory->valid();
+    // Different adapters must not contribute to the same consecutive run.
+    if(!p||!p->gpuMemory||!memoryValid||p->gpuMemory->label!=s.gpuMemory->label)
+        states_.remove("VRAM occupancy");
+    issue("VRAM occupancy",memoryValid,memoryValid&&s.gpuMemory->percent()>=95.,false);
     pressure("Render budget",s.renderBudget,90);
     issue("Recording disk space",s.recordingFreeBytes.has_value(),s.recordingFreeBytes&&*s.recordingFreeBytes<uint64_t(diskWarningGiB_)*1024*1024*1024,true);
     // A deliberate mute can be appropriate; this opt-in reminder is
@@ -289,6 +294,8 @@ void HealthStats::poll(){
     const QString severity=criticalReason.isEmpty()?"warning":"critical";
     QString title=reasons.isEmpty()?QString{}:reasons.first();
     if(title=="GPU load")title+=" "+percent(s.gpu);
+    else if(title=="VRAM occupancy"&&s.gpuMemory&&s.gpuMemory->valid())
+        title+=" "+percent(s.gpuMemory->percent());
     else if(title=="System CPU")title+=" "+percent(s.systemCpu);
     else if(title=="OBS CPU")title+=" "+percent(s.obsCpu);
     else if(title=="Render budget")title+=" "+percent(s.renderBudget);
@@ -299,6 +306,11 @@ void HealthStats::poll(){
         reasons.isEmpty()?QStringLiteral("Performance normal"):"Performance alerts: "+reasons.join(", "),
         "OBS CPU: "+percent(s.obsCpu),"System CPU: "+percent(s.systemCpu),
         "GPU ("+(s.gpuLabel.isEmpty()?QStringLiteral("device load"):s.gpuLabel)+"): "+percent(s.gpu),
+        s.gpuMemory&&s.gpuMemory->valid()
+            ?"VRAM ("+s.gpuMemory->label+"): "+
+                QString::number(double(s.gpuMemory->usedBytes)/(1024.*1024.*1024.),'f',1)+" / "+
+                QString::number(double(s.gpuMemory->totalBytes)/(1024.*1024.*1024.),'f',1)+" GiB"
+            :QStringLiteral("VRAM: Unavailable"),
         "Render frame budget: "+percent(s.renderBudget),
         "Recording disk free: "+diskFree(s.recordingFreeBytes),
         "Rendering missed (total): "+QString::number(s.renderMissed),

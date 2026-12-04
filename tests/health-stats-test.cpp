@@ -35,6 +35,23 @@ int main(int argc,char**argv){
  s.systemCpu=94;policy.update(s);policy.update(s);CHECK(policy.update(s).contains("System CPU"));
  s.systemCpu=50;s.encodeSkipped++;CHECK(policy.update(s).contains("Encoding lag"));
  s.encodeSkipped=0;s.encoded=0;policy.reset();CHECK(policy.update(s).isEmpty());
+ HealthPolicy memoryPolicy;HealthSample memory;
+ memory.gpuMemory=GpuMemorySample{7600,8000,"Fixture GPU"};
+ CHECK(memoryPolicy.update(memory).isEmpty());
+ CHECK(memoryPolicy.update(memory).isEmpty());
+ CHECK(memoryPolicy.update(memory).contains("VRAM occupancy"));
+ memory.gpuMemory=GpuMemorySample{8100,8000,"Fixture GPU"};
+ CHECK(memoryPolicy.update(memory).isEmpty());
+ memory.gpuMemory=GpuMemorySample{7900,8000,"Fixture GPU"};
+ memoryPolicy.update(memory);memoryPolicy.update(memory);
+ CHECK(memoryPolicy.update(memory).contains("VRAM occupancy"));
+ memory.gpuMemory=GpuMemorySample{7900,8000,"Other GPU"};
+ CHECK(memoryPolicy.update(memory).isEmpty());
+ CHECK(memoryPolicy.update(memory).isEmpty());
+ CHECK(memoryPolicy.update(memory).contains("VRAM occupancy"));
+ memory.gpuMemory=GpuMemorySample{0,0,"Other GPU"};
+ CHECK(memoryPolicy.update(memory).isEmpty());
+ memory.gpuMemory.reset();CHECK(memoryPolicy.update(memory).isEmpty());
  HealthPolicy mediaPolicy;HealthSample media;
  media.mediaIssues={"Camera feed — VOD clock stalled"};
  CHECK(mediaPolicy.update(media).contains("Media playback"));
@@ -83,6 +100,12 @@ int main(int argc,char**argv){
    QThread::msleep(20);
   }
   CHECK(actual.recordingFreeBytes.has_value());
+  if(qEnvironmentVariableIsSet("AM_EXPECT_VRAM")){
+   CHECK(actual.gpuMemory&&actual.gpuMemory->valid());
+   std::cout<<"VRAM_NATIVE used="<<actual.gpuMemory->usedBytes
+            <<" total="<<actual.gpuMemory->totalBytes
+            <<" label="<<actual.gpuMemory->label.toStdString()<<" PASS=1\n";
+  }
   const QStorageInfo expected(directory.path());
   CHECK(expected.isValid()&&expected.isReady());
   CHECK(*actual.recordingFreeBytes<=uint64_t(expected.bytesTotal()));
@@ -103,6 +126,12 @@ int main(int argc,char**argv){
   widget.poll();CHECK(!b->isHidden()&&b->text()=="Media playback"&&b->toolTip().contains("Camera feed — VOD clock stalled"));
   CHECK(b->property("alertSeverity").toString()=="warning");
   sample.mediaIssues.clear();widget.poll();CHECK(b->isHidden());
+  sample.gpuMemory=GpuMemorySample{uint64_t(7.75*1024*1024*1024),8ULL*1024*1024*1024,"Fixture GPU"};
+  widget.poll();widget.poll();CHECK(b->isHidden());
+  widget.poll();CHECK(!b->isHidden()&&b->text().contains("VRAM occupancy"));
+  CHECK(b->toolTip().contains("7.8 / 8.0 GiB")&&b->toolTip().contains("Fixture GPU"));
+  CHECK(b->property("alertSeverity").toString()=="warning");
+  sample.gpuMemory.reset();widget.poll();CHECK(b->isHidden());
   sample.recordingFreeBytes=4ULL*1024*1024*1024;
   widget.poll();CHECK(!b->isHidden()&&b->text().contains("4.0 GiB")&&b->toolTip().contains("Recording disk free: 4.0 GiB"));
   CHECK(b->property("alertSeverity").toString()=="warning");

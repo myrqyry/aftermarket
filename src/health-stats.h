@@ -1,5 +1,6 @@
 #pragma once
 #include <QObject>
+#include "health-resources.h"
 #include <QPointer>
 #include <QTimer>
 #include <QStringList>
@@ -19,6 +20,7 @@ struct HealthSample {
     uint64_t networkDropped=0;
     std::optional<double> obsCpu,systemCpu,gpu,renderBudget,congestion;
     QString gpuLabel;
+    std::optional<GpuMemorySample> gpuMemory;
     std::optional<uint64_t> recordingFreeBytes;
     bool recording=false;
     QStringList mutedMicrophones,mediaIssues;
