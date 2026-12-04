@@ -465,7 +465,12 @@ gauge when supported. Device-wide dedicated VRAM occupancy is displayed
 separately; neither logical bytes nor counters measure total physical GPU
 memory or GPU-time savings. Missing telemetry is unavailable, not zero.
 The dashboard does not change plugin settings, start outputs, or throttle
-allocations. See the [diagnostics guide](docs/user-guide.md#plugin-diagnostics).
+allocations. See the [diagnostics guide](docs/user-guide.md#plugin-diagnostics)
+for the exact producer contracts, lifetime-keyed deltas and qualification
+commands. The combined production probe confirmed real telemetry from
+all four producers, including the EmuLensFX 512-square texture gauge
+(2.1 MiB). Sight and HyperShaderFX do not yet publish owned-texture
+bytes under the shared optional memory contract.
 
 ### Health and restart
 

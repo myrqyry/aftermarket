@@ -1899,3 +1899,25 @@ all four production producers, including a 512-square EmuLensFX
 instance reporting 2162688 bytes (2.1 MiB). All 57 Aftermarket
 CTest regressions passed, including the invalid-value case.
 No global allocation budget or automatic throttling is implied.
+
+#### Reproduce the dashboard qualification
+
+Build the matching native modules locally, then run the Aftermarket
+CTest suite. For native frontend checks use
+`tests/native/run-diagnostics-dashboard.sh build/aftermarket.so /path/to/renderloom.so`.
+For the production probe, set the required `DIAG_SIGHT_MODULE`,
+`DIAG_SIGHT_DATA`, `DIAG_HS_MODULE`, `DIAG_HS_DATA`,
+`DIAG_EMULENS_MODULE`, `DIAG_EMULENS_DATA`, `DIAG_FACE`,
+`DIAG_FACE_MODEL`, `DIAG_MP_RUNTIME` and `DIAG_SHADER_REL`
+environment variables to local artifacts and run
+`tests/native/run-diagnostics-production.sh build/aftermarket.so /path/to/renderloom.so`.
+The probe stages isolated plugin modules and user configuration,
+does not download models or edit the active OBS profile, and checks
+the four production providers and the optical memory gauge. For
+hosts with unrelated system plugins, the optional
+`OBS_TEST_SYSTEM_PLUGIN_DIR` and `OBS_TEST_SYSTEM_PLUGIN_TARGET`
+settings isolate the stock plugin directory using bubblewrap.
+The 57/57 CTest and 11/11 production results are checkpoint-specific;
+later graph-only qualification does not substitute for a new
+multi-module run. Streaming load, physical GPU timing, and
+cross-platform behavior remain open. No global GPU budget is enforced.
