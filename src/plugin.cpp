@@ -44,6 +44,7 @@
 #include "health-stats.h"
 #include "output-monitor-obs.h"
 #include "media-health.h"
+#include "plugin-diagnostics.h"
 #include "restart-request.h"
 #include <QProcess>
 #include <QScopedValueRollback>
@@ -1097,6 +1098,20 @@ MODULE_EXPORT bool obs_module_load(void) {
     });
     if(auto *restartAction=toolsMenu->action(Command::Restart))
         QObject::connect(restartAction,&QAction::triggered,controller,[]{QTimer::singleShot(0,[]{requestRestart();});});
+    if(auto *diagnostics=toolsMenu->action(Command::Diagnostics))
+        QObject::connect(diagnostics,&QAction::triggered,controller,[]{
+            QTimer::singleShot(0,[]{
+                if(!frontendReady||!uiActive)return;
+                auto *main=static_cast<QWidget*>(obs_frontend_get_main_window());
+                if(!main)return;
+                QMessageBox dialog(QMessageBox::Information,"Plugin diagnostics",
+                    "Read-only snapshot of Renderloom cache resources.",
+                    QMessageBox::Ok,main);
+                dialog.setTextFormat(Qt::PlainText);
+                dialog.setDetailedText(augment::renderloomDiagnostics().text());
+                dialog.exec();
+            });
+        });
     auto *emergencyAction=toolsMenu->action(Command::Emergency);
     if(emergencyAction)QObject::connect(emergencyAction,&QAction::triggered,controller,[]{
         if(emergency&&!emergency->engage()&&!emergency->active())

@@ -1797,3 +1797,29 @@ The PluginHost2 path was verified with installed atkAudio 0.36.1 in
 isolated Linux OBS 32.2.0. The other three source IDs are covered by the
 same allowlisted property adapter, but their actual editors and newer
 atkAudio releases have not been runtime-qualified.
+
+### Plugin diagnostics
+
+Tools → Aftermarket → Plugin diagnostics opens an on-demand,
+read-only snapshot of available Renderloom cache telemetry. Expand
+the details to inspect individual filters, their last render decision,
+lifetime hits/captures/bypasses and logical texture bytes. The shared
+Renderloom reservation and limit are displayed once, not summed for
+each instance. Inactive or disabled filters can have older telemetry.
+The list is capped at 128 instances and reports truncation; missing
+versioned procedures or incomplete snapshots are marked unavailable.
+
+This uses public libobs source procedure handlers, not a linked
+Renderloom library. It does not enter the graphics context, flush
+caches, alter settings or continuously poll plugins. The reported
+logical cache bytes are not measured driver VRAM or a cross-plugin
+allocation limit. Renderloom is optional.
+
+Linux qualification: full CTest 56/56; additional actual module
+integration using
+`LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a build/plugin-diagnostics-test /path/to/renderloom.so`
+verified a 64 × 64 retained RGBA8 cache (16 KiB), a disabled instance,
+one shared 256 MiB budget, and removal. The missing/legacy provider
+case is covered by the regular CTest suite. The native frontend
+dialog was built and the Tools action state tested, but interactive
+OBS dialog layout and other OS builds remain unqualified.
