@@ -1,0 +1,205 @@
+#!/usr/bin/env python3
+"""Opt-in Linux OBS layout qualification via a local Qt Commander checkout.
+
+Run with its venv Python; starts only disposable OBS instances on Xvfb.
+Requires system python3 with python-xlib, OBS and xvfb-run.
+"""
+import argparse
+import asyncio
+import base64
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
+
+THEMES = {
+    "dark": "com.myrqyry.Colorway.Neumorphic.DarkHorizon",
+    "light": "com.myrqyry.Colorway.Neumorphic.RosePineDawn.Love",
+}
+# Only the child of our own Xvfb invocation and the exact OBS PID are targeted.
+RESIZE = """
+from Xlib import display, X
+import sys
+d = display.Display()
+pid, width, height = map(int, sys.argv[1:])
+atom = d.intern_atom('_NET_WM_PID')
+matches = []
+for w in d.screen().root.query_tree().children:
+    prop = w.get_full_property(atom, X.AnyPropertyType)
+    name = w.get_wm_name()
+    if prop is not None and len(prop.value) and prop.value[0] == pid and isinstance(name, str) and name.startswith('OBS '):
+        matches.append(w)
+assert len(matches) == 1, f'Expected exactly one OBS X11 window, got {len(matches)}'
+matches[0].configure(width=width, height=height)
+d.sync()
+"""
+
+
+def decode(result):
+    return next(json.loads(c.text) for c in result.content if getattr(c, "text", None))
+
+
+def overlap(a, b):
+    return (a["x"] < b["x"] + b["w"] and b["x"] < a["x"] + a["w"]
+            and a["y"] < b["y"] + b["h"] and b["y"] < a["y"] + a["h"])
+
+
+def within(a, b):
+    return (a["x"] >= 0 and a["y"] >= 0 and
+            a["x"] + a["w"] <= b["w"] and a["y"] + a["h"] <= b["h"])
+
+
+async def inspect(args, work, tag, theme):
+    home = work / tag / "home"
+    cfg = home / ".config/obs-studio"
+    (cfg / "plugins").mkdir(parents=True)
+    shutil.copytree(args.plugin, cfg / "plugins/aftermarket", symlinks=False)
+    shutil.copytree(args.themes, cfg / "themes", symlinks=False)
+    (cfg / "plugin_config/aftermarket").mkdir(parents=True)
+    (cfg / "plugin_config/aftermarket/rules.json").write_text(
+        '{"enabled":true,"motion":false,"rules":[]}')
+    (cfg / "user.ini").write_text(
+        f"[General]\nFirstRun=true\nConfirmOnExit=false\n[Appearance]\nTheme={theme}\nFontScale=10\nDensity=-2\n")
+    rv = work / tag / "rendezvous"
+    rv.mkdir(mode=0o700)
+    env = dict(os.environ, HOME=str(home), XDG_CONFIG_HOME=str(home/".config"),
+               XDG_CACHE_HOME=str(home/".cache"), XDG_DATA_HOME=str(home/".local/share"),
+               QT_COMMANDER_RENDEZVOUS=str(rv), LD_PRELOAD=str(args.runtime),
+               LIBGL_ALWAYS_SOFTWARE="1", LP_NUM_THREADS="2")
+    with (work / tag / "obs.log").open("w") as log:
+        p = subprocess.Popen(["/usr/bin/obs", "--multi", "--disable-shutdown-check",
+                              "--disable-missing-files-check", "--no-updater"],
+                             env=env, stdout=log, stderr=subprocess.STDOUT)
+        try:
+            desc = rv / f"descriptor-{p.pid}.json"
+            for _ in range(100):
+                if desc.exists():
+                    break
+                if p.poll() is not None:
+                    raise RuntimeError(f"OBS exited {p.returncode}")
+                await asyncio.sleep(.2)
+            assert desc.exists(), "missing descriptor"
+            params = StdioServerParameters(command=sys.executable,
+                args=["-m", "qt_commander.server"], cwd=str(args.runtime_root))
+            async with stdio_client(params) as (reader, writer):
+                async with ClientSession(reader, writer) as m:
+                    await m.initialize()
+                    attached = decode(await m.call_tool("qt_attach", {"descriptor": str(desc)}))
+                    assert attached.get("ok"), attached
+                    sid = attached["session_id"]
+
+                    async def call(tool, **kw):
+                        result = decode(await m.call_tool(tool, {"session_id": sid, **kw}))
+                        assert result.get("ok", True) and not result.get("error"), result
+                        return result
+
+                    async def get(name, **kw):
+                        return await call("qt_get", target={"object_name": name}, **kw)
+
+                    for _ in range(60):
+                        raw = decode(await m.call_tool("qt_get", {
+                            "session_id": sid, "target": {"object_name": "aftermarket-command-center"},
+                            "props": ["visible"]}))
+                        if raw.get("props", {}).get("visible"):
+                            break
+                        await asyncio.sleep(.25)
+                    assert raw.get("props", {}).get("visible"), raw
+                    dock = await get("aftermarket-source-inspector-dock", include_hidden=True,
+                                     props=["windowTitle"])
+                    assert dock["props"]["windowTitle"] == "Source Inspector"
+                    results = []
+                    for requested in (1450, 1100, 850, 640, 1450):
+                        subprocess.run(["/usr/bin/python3", "-c", RESIZE, str(p.pid),
+                                        str(requested), "820"], check=True, timeout=5)
+                        await asyncio.sleep(.35)
+                        windows = await call("qt_windows")
+                        main = next(x for x in windows["windows"] if x["class"] == "OBSBasic")
+                        bar = await call("qt_get", target={"class": "QMenuBar"})
+                        field = await get("aftermarket-command-center", include_hidden=True,
+                                          props=["visible", "enabled"])
+                        actions = await call("qt_items", owner=bar["id"], limit=100)
+                        assert actions["items"], "menu actions missing"
+                        visible = field["props"]["visible"]
+                        width = main["rect"]["w"]
+                        if visible:
+                            assert within(field["rect"], bar["rect"]), (field, bar)
+                            assert all(not overlap(field["rect"], x["rect"])
+                                       for x in actions["items"]), (field, actions)
+                            assert field["rect"]["w"] >= 180, field
+                        print(tag, "requested", requested, "actual", width,
+                              "visible", visible, "launcher", field["rect"], flush=True)
+                        results.append({"requested": requested, "actual": width,
+                                        "visible": visible, "launcher": field["rect"],
+                                        "menu": bar["rect"], "menu_items": actions["items"]})
+                    assert results[0]["visible"] and results[-1]["visible"], "wide launcher lost"
+                    assert len({x["actual"] for x in results}) >= 3, "resize did not exercise layout"
+                    assert results[-1]["actual"] == results[0]["actual"], "restore size mismatch"
+                    assert any(not x["visible"] for x in results), "no narrow hide branch exercised"
+                    await call("qt_act", target={"object_name": "aftermarket-command-center"},
+                               action="click", settle_ms=200)
+                    popup = await get("aftermarket-command-popup", props=["visible"])
+                    assert popup["props"]["visible"], popup
+                    await call("qt_act", target={"object_name": "aftermarket-command-input"},
+                               action="type", text="/workspace", clear=True, settle_ms=200)
+                    items = await call("qt_items", owner={"object_name": "aftermarket-command-results"})
+                    assert any("Open Workspace" in i["props"]["text"] for i in items["items"]), items
+                    shot = await m.call_tool("qt_screenshot", {"session_id": sid,
+                        "target": popup["id"], "max_width": 900})
+                    image = next(c for c in shot.content if getattr(c, "type", None) == "image")
+                    (work / tag / "popup.png").write_bytes(base64.b64decode(image.data))
+                    await call("qt_act", target={"object_name": "aftermarket-command-input"},
+                               action="key", keys=["Escape"], settle_ms=200)
+                    assert not (await get("aftermarket-command-popup", include_hidden=True,
+                                          props=["visible"]))["props"]["visible"]
+                    await call("qt_detach")
+                    (work / tag / "geometry.json").write_text(json.dumps(results, indent=2))
+                    print(tag, "PASS: resize/menu geometry, launcher restored, popup and search", flush=True)
+        finally:
+            if p.poll() is None:
+                p.terminate()
+                try:
+                    p.wait(timeout=8)
+                except subprocess.TimeoutExpired:
+                    p.kill()
+                    p.wait()
+
+
+async def run(args, work):
+    for tag, theme in THEMES.items():
+        await inspect(args, work, tag, theme)
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--runtime-root", type=Path, default=Path.home()/"src/qt-commander")
+    p.add_argument("--plugin", type=Path, default=Path.home()/".config/obs-studio/plugins/aftermarket")
+    p.add_argument("--themes", type=Path, default=Path.home()/".config/obs-studio/themes")
+    p.add_argument("--worker", type=Path, help=argparse.SUPPRESS)
+    args = p.parse_args()
+    args.runtime_root = args.runtime_root.resolve()
+    args.runtime = args.runtime_root/"build/linked/qt-commander/libqt_commander_inject.so"
+    args.plugin = args.plugin.resolve()
+    args.themes = args.themes.resolve()
+    assert args.runtime.is_file() and (args.plugin/"bin/64bit/aftermarket.so").is_file()
+    if args.worker:
+        assert os.environ.get("QTC_LAYOUT_ISOLATED") == str(args.worker), "use parent runner"
+        asyncio.run(run(args, args.worker))
+        return
+    work = Path(tempfile.mkdtemp(prefix="qtc-layout-"))
+    print("Evidence:", work, flush=True)
+    env = dict(os.environ, QTC_LAYOUT_ISOLATED=str(work))
+    subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 1600x1000x24",
+                    sys.executable, str(Path(__file__).resolve()),
+                    "--runtime-root", str(args.runtime_root), "--plugin", str(args.plugin),
+                    "--themes", str(args.themes), "--worker", str(work)],
+                   env=env, check=True, timeout=120)
+
+
+if __name__ == "__main__":
+    main()

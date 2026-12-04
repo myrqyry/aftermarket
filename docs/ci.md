@@ -223,3 +223,26 @@ cache miss is saved, before the caller runs. On macOS the adjacent restart
 helper is architecture-checked, ad-hoc signed and independently verified
 before the enclosing plugin bundle is signed. The Intel signing regression
 was observed in run 46110039221; new hosted signing remains to qualify.
+
+## Optional Qt Commander layout probe (Linux)
+
+The external development-only [Qt Commander](https://github.com/tiefeiyu/qt-commander)
+bridge can verify live widget geometry and actions without compiling a C++
+probe module. With its locally built, matching Qt runtime and uv environment,
+system Python python-xlib, OBS, and Xvfb installed, run:
+
+```sh
+"$HOME/src/qt-commander/.venv/bin/python" tests/native/qt-commander-layout.py
+```
+
+Optional `--plugin`, `--themes`, and `--runtime-root` select the complete
+plugin directory, installed theme directory, and Qt Commander checkout.
+The default tests the installed Aftermarket package. Each run starts its own
+virtual display and disposable OBS profiles; it never attaches to an existing
+OBS process. Only the spawned OBS window PID can be resized. Dark Horizon
+and Rose Pine Dawn Love exercise the same 1450/1100/850/640/1450 px
+sequence. Assertions verify actual distinct widths, no intersection with
+native menu actions, containment, responsive hide/restore, popup search and
+Escape dismissal. Geometry JSON, popup PNG and OBS logs are retained under
+the printed temporary evidence directory. This complements (does not replace)
+the native C++ tests; it is not a bundled dependency or hosted CI gate.
