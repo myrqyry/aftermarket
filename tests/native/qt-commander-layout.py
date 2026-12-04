@@ -66,6 +66,9 @@ async def inspect(args, work, tag, theme):
         '{"enabled":true,"motion":false,"rules":[]}')
     (cfg / "user.ini").write_text(
         f"[General]\nFirstRun=true\nConfirmOnExit=false\n[Appearance]\nTheme={theme}\nFontScale=10\nDensity=-2\n")
+    scenes = cfg / "basic/scenes"
+    scenes.mkdir(parents=True)
+    shutil.copyfile(args.fixture, scenes / "Untitled.json")
     rv = work / tag / "rendezvous"
     rv.mkdir(mode=0o700)
     env = dict(os.environ, HOME=str(home), XDG_CONFIG_HOME=str(home/".config"),
@@ -157,6 +160,62 @@ async def inspect(args, work, tag, theme):
                                action="key", keys=["Escape"], settle_ms=200)
                     assert not (await get("aftermarket-command-popup", include_hidden=True,
                                           props=["visible"]))["props"]["visible"]
+                    # Execute only a harmless fixture-source inspection command.
+                    await call("qt_act", target={"object_name": "aftermarket-command-center"},
+                               action="click", settle_ms=200)
+                    await call("qt_act", target={"object_name": "aftermarket-command-input"},
+                               action="type", text="@Native graph fixture", clear=True, settle_ms=250)
+                    matches = await call("qt_items", owner={"object_name": "aftermarket-command-results"})
+                    source_matches = [i for i in matches["items"] if i["props"]["text"].startswith("Native graph fixture  ·  Source  ·")]
+                    assert len(source_matches) == 1 and source_matches[0]["props"]["selected"], matches
+                    await call("qt_act", target={"object_name": "aftermarket-command-input"},
+                               action="key", keys=["Return"], settle_ms=400)
+                    heading = await get("aftermarket-inspect-name", props=["text"])
+                    assert heading["props"]["text"] == "Native graph fixture", heading
+                    await call("qt_act", target={"object_name": "aftermarket-inspect-filter-graph-toggle"},
+                               action="click", settle_ms=300)
+                    graph = await get("aftermarket-filter-graph", props=["visible"])
+                    assert graph["props"]["visible"] and graph["rect"]["w"] > 0, graph
+                    names = ["aftermarket-filter-graph-fit-node", "aftermarket-filter-graph-fit-all",
+                             "aftermarket-filter-graph-focus", "aftermarket-filter-graph-direction",
+                             "aftermarket-filter-graph-free", "aftermarket-filter-graph-reset",
+                             "aftermarket-filter-graph-tidy"]
+                    controls = [await get(name, props=["visible", "enabled", "text"]) for name in names]
+                    assert all(x["props"]["visible"] for x in controls), controls
+                    assert all(not overlap(a["rect"], b["rect"])
+                               for i, a in enumerate(controls) for b in controls[i+1:]), controls
+                    direction = await get("aftermarket-filter-graph-direction", props=["checked"])
+                    await call("qt_act", target=direction["id"], action="click", settle_ms=250)
+                    changed = await get("aftermarket-filter-graph-direction", props=["checked"])
+                    assert changed["props"]["checked"] != direction["props"]["checked"], changed
+                    await call("qt_act", target={"object_name": "aftermarket-filter-graph-fit-all"},
+                               action="click", settle_ms=200)
+                    graph = await get("aftermarket-filter-graph", props=["visible"])
+                    shot = await m.call_tool("qt_screenshot", {"session_id": sid,
+                        "target": graph["id"], "max_width": 900})
+                    image = next(c for c in shot.content if getattr(c, "type", None) == "image")
+                    (work / tag / "graph.png").write_bytes(base64.b64decode(image.data))
+                    await call("qt_act", target={"object_name": "aftermarket-inspect-filter-graph-toggle"},
+                               action="click", settle_ms=250)
+                    filters = await call("qt_items", owner={"object_name": "aftermarket-inspect-filter-list"})
+                    assert any("Native warm" in i["props"]["text"] for i in filters["items"]), filters
+                    print(tag, "PASS: fixture source inspection, graph toolbar, direction, fit, list restored", flush=True)
+                    # Query native dock header buttons in dock-local coordinates.
+                    sources = await get("sourcesDock")
+                    header = await call("qt_query", scope={"id": sources["id"]},
+                                        max_depth=1, props=["visible", "toolTip"])
+                    dock_root = next(x for x in header["tree"] if x["id"] == sources["id"])
+                    children = dock_root["children"]
+                    print(tag, "source dock children", [(x["objectName"], x["class"], x["rect"]) for x in children], flush=True)
+                    more = next(x for x in children if x["objectName"] == "aftermarket-dock-more")
+                    icon = next(x for x in children if x["objectName"] == "aftermarket-dock-title-icon")
+                    assert more["props"]["visible"] and more["props"]["toolTip"] == "Dock options", more
+                    assert within(more["rect"], sources["rect"]), more
+                    assert within(icon["rect"], sources["rect"]) and not overlap(icon["rect"], more["rect"]), icon
+                    assert more["rect"]["y"] + more["rect"]["h"] <= 48, more
+                    (work / tag / "dock-header.json").write_text(json.dumps(header, indent=2))
+                    print(tag, "PASS: Sources dock header containment and non-overlap", flush=True)
+                    (work / tag / "graph-controls.json").write_text(json.dumps(controls, indent=2))
                     await call("qt_detach")
                     (work / tag / "geometry.json").write_text(json.dumps(results, indent=2))
                     print(tag, "PASS: resize/menu geometry, launcher restored, popup and search", flush=True)
@@ -180,12 +239,14 @@ def main():
     p.add_argument("--runtime-root", type=Path, default=Path.home()/"src/qt-commander")
     p.add_argument("--plugin", type=Path, default=Path.home()/".config/obs-studio/plugins/aftermarket")
     p.add_argument("--themes", type=Path, default=Path.home()/".config/obs-studio/themes")
+    p.add_argument("--fixture", type=Path, default=Path(__file__).with_name("qt-commander-scene.json"))
     p.add_argument("--worker", type=Path, help=argparse.SUPPRESS)
     args = p.parse_args()
     args.runtime_root = args.runtime_root.resolve()
     args.runtime = args.runtime_root/"build/linked/qt-commander/libqt_commander_inject.so"
     args.plugin = args.plugin.resolve()
     args.themes = args.themes.resolve()
+    args.fixture = args.fixture.resolve()
     assert args.runtime.is_file() and (args.plugin/"bin/64bit/aftermarket.so").is_file()
     if args.worker:
         assert os.environ.get("QTC_LAYOUT_ISOLATED") == str(args.worker), "use parent runner"
@@ -197,7 +258,7 @@ def main():
     subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 1600x1000x24",
                     sys.executable, str(Path(__file__).resolve()),
                     "--runtime-root", str(args.runtime_root), "--plugin", str(args.plugin),
-                    "--themes", str(args.themes), "--worker", str(work)],
+                    "--themes", str(args.themes), "--fixture", str(args.fixture), "--worker", str(work)],
                    env=env, check=True, timeout=120)
 
 

@@ -243,6 +243,10 @@ OBS process. Only the spawned OBS window PID can be resized. Dark Horizon
 and Rose Pine Dawn Love exercise the same 1450/1100/850/640/1450 px
 sequence. Assertions verify actual distinct widths, no intersection with
 native menu actions, containment, responsive hide/restore, popup search and
-Escape dismissal. Geometry JSON, popup PNG and OBS logs are retained under
+Escape dismissal. The checked-in synthetic OBS scene fixture (color sources
+and one color correction filter only) also exercises source inspection via
+Command Center, graph/list switching, seven toolbar controls, orientation,
+fit-all, and Sources dock header geometry. Geometry JSON, popup and graph
+PNGs and OBS logs are retained under
 the printed temporary evidence directory. This complements (does not replace)
 the native C++ tests; it is not a bundled dependency or hosted CI gate.
