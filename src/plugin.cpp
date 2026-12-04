@@ -44,7 +44,7 @@
 #include "health-stats.h"
 #include "output-monitor-obs.h"
 #include "media-health.h"
-#include "plugin-diagnostics.h"
+#include "diagnostics-dashboard.h"
 #include "restart-request.h"
 #include <QProcess>
 #include <QScopedValueRollback>
@@ -119,6 +119,7 @@ static std::unique_ptr<augment::DockTitleIcons> dockTitleIcons;
 static std::unique_ptr<augment::ObsSettingsPage> nativeSettings;
 static std::unique_ptr<augment::SourcePicker> sourcePicker;
 static std::unique_ptr<augment::HealthStats> healthStats;
+static QPointer<augment::DiagnosticsDashboard> diagnosticsDashboard;
 static std::unique_ptr<augment::HealthResources> healthResources;
 static std::unique_ptr<os_cpu_usage_info_t,decltype(&os_cpu_usage_info_destroy)> healthCpu(nullptr,os_cpu_usage_info_destroy);
 static std::unique_ptr<augment::NativePluginIcons> nativePluginIcons;
@@ -666,6 +667,7 @@ static void stopCustomUi(){
     delete quickFind.data();
     if(cueDeck){cueDeck->cancel();cueDeck->closeManager();}
     nativeSettings.reset(); // remove only plugin page from any open native Settings
+    delete diagnosticsDashboard.data();
     healthStats.reset();setHealthResources(false);
     sourcePicker.reset(); // existing native picker dialogs finish normally
     if(panels)panels->restoreAll();
@@ -938,6 +940,9 @@ static void cleanupUi(){
 static void frontendEvent(enum obs_frontend_event event, void *) {
     if(event==OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGING||
        event==OBS_FRONTEND_EVENT_SCENE_COLLECTION_CLEANUP)
+        delete diagnosticsDashboard.data();
+    if(event==OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGING||
+       event==OBS_FRONTEND_EVENT_SCENE_COLLECTION_CLEANUP)
         sourceActions.clear();
     if(commandCenter&&(event==OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGING||event==OBS_FRONTEND_EVENT_SCENE_COLLECTION_CLEANUP)){
         commandCenter->invalidateCollection();
@@ -1104,12 +1109,18 @@ MODULE_EXPORT bool obs_module_load(void) {
                 if(!frontendReady||!uiActive)return;
                 auto *main=static_cast<QWidget*>(obs_frontend_get_main_window());
                 if(!main)return;
-                QMessageBox dialog(QMessageBox::Information,"Plugin diagnostics",
-                    "Read-only snapshot of supported plugin diagnostics.",
-                    QMessageBox::Ok,main);
-                dialog.setTextFormat(Qt::PlainText);
-                dialog.setDetailedText(augment::pluginDiagnosticsText());
-                dialog.exec();
+                if(!diagnosticsDashboard){
+                    diagnosticsDashboard=new augment::DiagnosticsDashboard(main,
+                        []{return augment::pluginDiagnosticsSnapshot();},[]{
+                            if(!healthResources)return std::optional<augment::GpuMemorySample>{};
+                            auto *path=obs_frontend_get_current_record_output_path();
+                            const QString directory=path?QString::fromUtf8(path):QString{};
+                            if(path)bfree(path);
+                            return healthResources->latest(directory).gpuMemory;
+                        });
+                    diagnosticsDashboard->setAttribute(Qt::WA_DeleteOnClose);
+                }
+                diagnosticsDashboard->show();diagnosticsDashboard->raise();diagnosticsDashboard->activateWindow();
             });
         });
     auto *emergencyAction=toolsMenu->action(Command::Emergency);

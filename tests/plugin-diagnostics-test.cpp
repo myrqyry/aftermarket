@@ -67,7 +67,15 @@ int main(int argc,char**argv){
         instances.push_back(instance);
     }
     obs_source_set_enabled(instances[1],false);
-    auto report=augment::pluginDiagnosticsText();
+    const auto snapshot=augment::pluginDiagnosticsSnapshot();
+    CHECK(snapshot.instances.size()==3);
+    for(const auto &instance:snapshot.instances){
+        CHECK(instance.identity);
+        if(instance.plugin=="Sight")CHECK(instance.metrics.size()==6&&instance.metrics[0].value==120&&instance.metrics[3].value==100);
+        if(instance.plugin=="HyperShaderFX")CHECK(instance.metrics.size()==3&&instance.metrics[0].value==90&&!instance.enabled);
+        if(instance.plugin=="EmuLensFX")CHECK(instance.metrics.size()==1&&instance.metrics[0].value==42);
+    }
+    auto report=snapshot.details;
     CHECK(report.contains("Sight")&&report.contains("Submitted captures: 120")&&report.contains("Buffer growths: 4"));
     CHECK(report.contains("Shared captures: 100")&&report.contains("Resampled captures: 80"));
     CHECK(report.contains("HyperShaderFX")&&report.contains("Busy capture skips: 90")&&report.contains("(disabled)"));

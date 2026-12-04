@@ -4673,3 +4673,18 @@ cross-platform qualification in this pass.
   or full desktop UI qualification yet. Remaining: per-encoder render/encode
   timing and shared production telemetry; adaptive panel layouts and preview
   guides. Do not start outputs or replace the workspace manager.
+
+- Native plugin diagnostics dashboard (2026-12-03): replaces the text
+  report with a modeless per-instance table, separate device VRAM and
+  Renderloom budget summaries, lifetime counters and weak-source-keyed
+  refresh deltas. Manual default; live refresh only while visible.
+  Reuses cells, handles counter reset/unavailability/disabled/recreated
+  sources, copies report on demand, closes on collection switch or safe
+  mode. 57/57 CTests; native isolated OBS 11/11 checks, clean exit,
+  actual Renderloom + Sight counter fixture, no libobs leaks reported.
+  Evidence /tmp/am-diagnostics-dashboard.4Q2hxO; real Renderloom cache
+  test /tmp/am-dashboard-renderloom.log. No active installation or push.
+  Remaining: actual simultaneous native multi-producer qualification,
+  per-plugin logical allocation accounting beyond Renderloom, and
+  streaming overhead/cross-platform measurement. No global GPU budget
+  or automatic throttling implemented.

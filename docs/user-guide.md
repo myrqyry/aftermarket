@@ -1800,49 +1800,58 @@ atkAudio releases have not been runtime-qualified.
 
 ### Plugin diagnostics
 
-Tools → Aftermarket → Plugin diagnostics opens an on-demand,
-read-only snapshot of available Renderloom cache telemetry. Expand
-the details to inspect individual filters, their last render decision,
-lifetime hits/captures/bypasses and logical texture bytes. The shared
-Renderloom reservation and limit are displayed once, not summed for
-each instance. Inactive or disabled filters can have older telemetry.
-The list is capped at 128 instances and reports truncation; missing
-versioned procedures or incomplete snapshots are marked unavailable.
+Tools → Aftermarket → Plugin diagnostics opens a native, modeless
+dashboard. The summary separates device-wide VRAM (the existing
+Performance alerts resource sampler, unavailable when disabled or
+stale) from Renderloom's shared logical cache reservation and limit.
+Individual instances show metric names, lifetime event counts or
+logical texture bytes, last Renderloom decision in tooltips, and
+counter changes since the previous refresh. Refresh is manual by
+default; Live (1 s) opts into polling only while the window is shown.
+Copy report copies the current sample and deltas. Closing the window,
+changing scene collections or suspending Aftermarket stops sampling
+and releases the dashboard. No history is saved.
 
-This uses public libobs source procedure handlers, not a linked
-Renderloom library. It does not enter the graphics context, flush
-caches, alter settings or continuously poll plugins. The reported
-logical cache bytes are not measured driver VRAM or a cross-plugin
-allocation limit. Renderloom is optional.
+Counters are compared using OBS weak source lifetime identities, not
+names. First samples, unavailable readings, counter decreases and
+disabled-instance transitions have no comparable delta. Logical bytes
+are not counters and show no delta. The interval is actual elapsed
+time between refreshes, not a guarantee of fixed scheduling. Existing
+table cells are reused on refresh. Inactive filters may have older
+telemetry; the dashboard never alters settings, flushes caches,
+enters graphics or estimates GPU-time savings from counter changes.
 
-Linux qualification: full CTest 56/56; additional actual module
-integration using
-`LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a build/plugin-diagnostics-test /path/to/renderloom.so`
-verified a 64 × 64 retained RGBA8 cache (16 KiB), a disabled instance,
-one shared 256 MiB budget, and removal. The missing/legacy provider
-case is covered by the regular CTest suite. The native frontend
-dialog was built and the Tools action state tested, but interactive
-OBS dialog layout and other OS builds remain unqualified.
+Supported versioned public procedure contracts:
 
-The same on-demand details now also report lifetime work counters
-for supported Sight unified tracking filters (submitted captures,
-buffer growths, direct/shared/resampled captures and full-resolution
-renders), HyperShaderFX instances (busy capture skips, staging requests
-and submissions), and EmuLensFX filters (retained common targets).
-The versioned read-only procedure contracts are
-`sight_tracking_capture_stats_v1`,
-`sight_tracking_shared_capture_stats_v1`,
-`hypershader_mp_capture_stats_v1`, and
-`emulens_resource_stats_v1`. Older producers without the procedure,
-negative or incomplete results are unavailable for that counter group.
-Only known source IDs and types are queried; references are released
-after collection. Tracking/optics enumeration is capped at another
-128 instances, independently of the existing Renderloom list.
-Counters are independent atomic readings, not a synchronized
-multi-plugin snapshot, actual VRAM totals, rates or timing estimates.
-The consumer regression uses libobs procedure fixtures for the new
-counter groups; the actual EmuLensFX producer passed its native optics
-test separately. Actual Renderloom integration remains qualified.
-All 56 Aftermarket CTests passed; the final malformed-counter regression
-also passed. Simultaneous native multi-module GUI qualification and
-cross-platform verification remain outstanding.
+- Renderloom: `renderloom_cache_status_v2` and
+  `renderloom_cache_budget_v1`: hits, captures, bypasses, logical
+  texture bytes and one shared budget.
+- Sight unified tracking: `sight_tracking_capture_stats_v1` and
+  `sight_tracking_shared_capture_stats_v1`: submitted captures,
+  buffer growths, direct/shared/resampled captures, full-resolution renders.
+- HyperShaderFX: `hypershader_mp_capture_stats_v1`: busy capture
+  skips, staging requests and submissions.
+- EmuLensFX: `emulens_resource_stats_v1`: retained common targets.
+
+Only known source IDs and types are queried. Strong references are
+released after collection; the preceding bounded snapshot retains
+weak identities only. Renderloom and tracking/optics lists each cap
+at 128 instances and report truncation. Missing or malformed
+procedure results are unavailable, not synthesized zeros. Every
+plugin is optional. Counters are independent readings, not an
+atomic multi-plugin snapshot, driver VRAM totals or a shared
+cross-plugin allocation limit.
+
+Local Linux qualification: full CTest 57/57. The native dashboard
+probe (`tests/native/run-diagnostics-dashboard.sh`) passed 11 checks
+in isolated OBS with the actual compiled Renderloom module and a
+Sight counter fixture: menu entry, modeless singleton, unavailable
+group, manual delta, optional live delta and destruction without
+further sampling. OBS exited zero with no reported libobs leaks.
+The previous native Renderloom integration
+(`LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a build/plugin-diagnostics-test /path/to/renderloom.so`)
+also passed a 16 KiB cache reservation and disabled instance check.
+EmuLensFX producer telemetry was tested separately in its native
+optics regression; simultaneous production Sight, HyperShaderFX
+and EmuLensFX GUI integration, cross-platform verification and
+streaming overhead measurement remain outstanding.

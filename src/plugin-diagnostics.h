@@ -12,6 +12,7 @@ struct CacheDiagnostic {
     QString name,state,reason;
     bool enabled=false,available=false;
     uint64_t hits=0,captures=0,bypasses=0,bytes=0;
+    OBSWeakSource identity;
 };
 struct RenderloomDiagnostics {
     struct Budget {uint64_t reserved,limit;};
@@ -59,6 +60,7 @@ inline RenderloomDiagnostics renderloomDiagnostics(){
     for(const auto &s:selected.refs){
         if(obs_source_removed(s))continue;
         CacheDiagnostic row;
+        row.identity=OBSGetWeakRef(s);
         row.name=QString::fromUtf8(obs_source_get_name(s)).left(120).replace('\n',' ').replace('\r',' ');
         row.enabled=obs_source_enabled(s);
         auto *handler=obs_source_get_proc_handler(s);
@@ -112,23 +114,59 @@ inline CounterPlugin counterPlugin(obs_source_t *s){
         return CounterPlugin::HyperShader;
     return CounterPlugin::None;
 }
+struct DiagnosticMetric {
+    QString label;
+    std::optional<uint64_t> value;
+    bool bytes=false;
+};
+struct DiagnosticInstance {
+    OBSWeakSource identity;
+    QString plugin,name;
+    bool enabled=false;
+    QList<DiagnosticMetric> metrics;
+    QString status;
+};
+struct DiagnosticSnapshot {
+    QList<DiagnosticInstance> instances;
+    std::optional<RenderloomDiagnostics::Budget> budget;
+    bool truncated=false;
+    QString details;
+};
 inline QStringList counterLines(proc_handler_t *handler,const char *procedure,
-        const QString &heading,std::initializer_list<std::pair<const char*,const char*>> fields){
+        const QString &heading,std::initializer_list<std::pair<const char*,const char*>> fields,
+        QList<DiagnosticMetric> *metrics=nullptr){
     calldata_t call;calldata_init(&call);
     QStringList values;
+    QList<DiagnosticMetric> collected;
     bool valid=handler&&proc_handler_call(handler,procedure,&call);
     if(valid)for(const auto &field:fields){
         long long value=-1;
         if(!calldata_get_int(&call,field.first,&value)||value<0){valid=false;break;}
         values<<QString::fromUtf8(field.second)+": "+QString::number(value);
+        collected.append({QString::fromUtf8(field.second),uint64_t(value),false});
     }
     calldata_free(&call);
-    if(!valid)return {heading+": unavailable"};
+    if(!valid){
+        if(metrics)for(const auto &field:fields)metrics->append({QString::fromUtf8(field.second),std::nullopt,false});
+        return {heading+": unavailable"};
+    }
+    if(metrics)metrics->append(collected);
     values.prepend(heading);
     return values;
 }
-inline QString pluginDiagnosticsText(){
-    QStringList lines{renderloomDiagnostics().text(),"","Other plugin lifetime counters",
+inline DiagnosticSnapshot pluginDiagnosticsSnapshot(){
+    const auto cache=renderloomDiagnostics();
+    DiagnosticSnapshot result;
+    result.budget=cache.budget;result.truncated=cache.truncated;
+    for(const auto &r:cache.rows){
+        DiagnosticInstance item{r.identity,"Renderloom",r.name,r.enabled,{},r.available?r.state+" — "+r.reason:QStringLiteral("Telemetry unavailable")};
+        item.metrics={{"Hits",r.available?std::optional<uint64_t>(r.hits):std::nullopt,false},
+                      {"Captures",r.available?std::optional<uint64_t>(r.captures):std::nullopt,false},
+                      {"Bypasses",r.available?std::optional<uint64_t>(r.bypasses):std::nullopt,false},
+                      {"Logical texture",r.available?std::optional<uint64_t>(r.bytes):std::nullopt,true}};
+        result.instances.append(item);
+    }
+    QStringList lines{cache.text(),"","Other plugin lifetime counters",
                       "Counts are work events, not memory use or measured frame-time savings."};
     struct Selection {std::vector<OBSSourceAutoRelease> refs;bool truncated=false;} selected;
     obs_enum_all_sources([](void *p,obs_source_t *s){
@@ -145,28 +183,36 @@ inline QString pluginDiagnosticsText(){
         const auto name=QString::fromUtf8(obs_source_get_name(s)).left(120).replace('\n',' ').replace('\r',' ');
         const auto label=name+(obs_source_enabled(s)?"":" (disabled)");
         auto *handler=obs_source_get_proc_handler(s);
+        DiagnosticInstance item{OBSGetWeakRef(s),{},name,obs_source_enabled(s),{},{}};
         switch(kind){
         case CounterPlugin::Sight:
+            item.plugin="Sight";
             lines<<""<<"Sight — "+label;
             lines.append(counterLines(handler,"sight_tracking_capture_stats_v1","Tracking buffers",
-                {{"captures","Submitted captures"},{"growths","Buffer growths"}}));
+                {{"captures","Submitted captures"},{"growths","Buffer growths"}},&item.metrics));
             lines.append(counterLines(handler,"sight_tracking_shared_capture_stats_v1","Shared image capture",
-                {{"direct","Direct captures"},{"shared","Shared captures"},{"scaled","Resampled captures"},{"full","Full-resolution renders"}}));
+                {{"direct","Direct captures"},{"shared","Shared captures"},{"scaled","Resampled captures"},{"full","Full-resolution renders"}},&item.metrics));
             break;
         case CounterPlugin::HyperShader:
+            item.plugin="HyperShaderFX";
             lines<<""<<"HyperShaderFX — "+label;
             lines.append(counterLines(handler,"hypershader_mp_capture_stats_v1","Native tracking capture",
-                {{"busy_skips","Busy capture skips"},{"staged","Staging requests"},{"submitted","Submitted captures"}}));
+                {{"busy_skips","Busy capture skips"},{"staged","Staging requests"},{"submitted","Submitted captures"}},&item.metrics));
             break;
         case CounterPlugin::EmuLens:
+            item.plugin="EmuLensFX";
             lines<<""<<"EmuLensFX — "+label;
             lines.append(counterLines(handler,"emulens_resource_stats_v1","Optical mode switches",
-                {{"reused_targets","Retained common targets"}}));
+                {{"reused_targets","Retained common targets"}},&item.metrics));
             break;
         default:break;
         }
+        if(!item.plugin.isEmpty())result.instances.append(item);
     }
+    result.truncated=result.truncated||selected.truncated;
     if(selected.truncated)lines<<"Tracking/optics list limited to 128 instances.";
-    return lines.join('\n');
+    result.details=lines.join('\n');
+    return result;
 }
+inline QString pluginDiagnosticsText(){return pluginDiagnosticsSnapshot().details;}
 }
