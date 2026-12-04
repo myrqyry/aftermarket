@@ -1851,7 +1851,25 @@ further sampling. OBS exited zero with no reported libobs leaks.
 The previous native Renderloom integration
 (`LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a build/plugin-diagnostics-test /path/to/renderloom.so`)
 also passed a 16 KiB cache reservation and disabled instance check.
-EmuLensFX producer telemetry was tested separately in its native
-optics regression; simultaneous production Sight, HyperShaderFX
-and EmuLensFX GUI integration, cross-platform verification and
-streaming overhead measurement remain outstanding.
+The production integration probe
+(`tests/native/run-diagnostics-production.sh`) loads actual compiled
+Aftermarket, Renderloom, Sight, HyperShaderFX and EmuLensFX modules
+in one isolated OBS profile, with four independent image sources.
+Supply local module/data/model paths using the DIAG_* environment
+variables in the script. HyperShaderFX's test shader is copied inside
+its isolated data root to satisfy canonical-path checks; models are
+reused locally. No provider counters are simulated.
+
+The Linux software-OpenGL run passed 10/10 checks, including real
+Renderloom cache hits, Sight captures and shared-image capture,
+HyperShaderFX ONNX inference submissions, EmuLensFX compatible-mode
+reuse, and dashboard rows/deltas. Sight emitted 478 face landmarks.
+At readiness the native counters were 28 cache hits, 29 Sight
+captures (28 shared), 54 HyperShaderFX submissions and two retained
+optical targets; the subsequent dashboard interval showed +26 cache
+hits, +26 Sight captures, +52 shader submissions and zero additional
+optical reuse events. The screenshot showed a 1 MiB logical
+Renderloom reservation out of 256 MiB. OBS exited zero and reported
+zero libobs leaks. This qualifies the combined telemetry path with
+these builds, not all effect combinations, physical-GPU performance,
+cross-platform compatibility or streaming overhead.

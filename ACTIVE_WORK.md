@@ -4684,7 +4684,18 @@ cross-platform qualification in this pass.
   actual Renderloom + Sight counter fixture, no libobs leaks reported.
   Evidence /tmp/am-diagnostics-dashboard.4Q2hxO; real Renderloom cache
   test /tmp/am-dashboard-renderloom.log. No active installation or push.
-  Remaining: actual simultaneous native multi-producer qualification,
-  per-plugin logical allocation accounting beyond Renderloom, and
-  streaming overhead/cross-platform measurement. No global GPU budget
-  or automatic throttling implemented.
+  Follow-up: simultaneous production telemetry qualified via
+  tests/native/run-diagnostics-production.sh and its native probe.
+  Aftermarket 53ab6f8, Renderloom d4a0244, Sight 320e4c8,
+  HyperShaderFX b9b43d9 (ONNX-only, no Qt dock), EmuLensFX 45f822b.
+  Four face-image sources, independent filters, optical mode 17→18.
+  10/10 native checks, 478 Sight landmarks, real nonzero producer
+  counters and dashboard deltas, 1 MiB Renderloom cache, clean OBS
+  exit and zero reported libobs leaks. Evidence:
+  /tmp/am-diagnostics-production.RZUVi1/obs.log and
+  production-dashboard.png. Initial fixture symlink rejection was
+  corrected by copying the shader into its isolated data root, not
+  by weakening the shader-path guard. Software OpenGL only.
+  Remaining: per-plugin logical allocation accounting beyond
+  Renderloom, streaming overhead and cross-platform measurement.
+  No global GPU budget or automatic throttling implemented.
