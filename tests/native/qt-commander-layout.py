@@ -69,6 +69,13 @@ for _, group in groupby(enumerate(columns),lambda z:z[1]-z[0]):
 assert len(sockets)==6, sockets
 if mode == 'wire':
     start,end = sockets[4],sockets[1]
+elif mode == 'invalid':
+    start,end = sockets[4],sockets[2]
+elif mode == 'self':
+    start,end = sockets[4],sockets[3]
+elif mode == 'free':
+    start = ((sockets[3][0]+sockets[4][0])//2,sockets[3][1]-52)
+    end = (start[0],start[1]+100)
 else:
     # The second filter grip is centered between its input/output; its
     # three-dot handle lies above the video I/O row.
@@ -317,8 +324,56 @@ async def inspect(args, work, tag, theme):
                     grip_order = await filter_order()
                     print(tag, "grip filter order", wire_order, "->", grip_order, flush=True)
                     assert grip_order == initial_order, (initial_order, grip_order)
+                    # Undo/redo through the actual OBS Edit menu, not the graph.
+                    async def history(kind):
+                        bar = await call("qt_get", target={"class": "QMenuBar"})
+                        items = await call("qt_items", owner=bar["id"])
+                        edit = next(i for i in items["items"] if i["props"]["text"].replace("&","") == "Edit")
+                        await call("qt_act", target=edit["id"], action="click", settle_ms=150)
+                        menu = await call("qt_get", target={"class": "QMenu"})
+                        actions = await call("qt_items", owner=menu["id"])
+                        target = next(i for i in actions["items"] if i["props"]["text"].replace("&","").startswith(kind))
+                        assert target["props"]["enabled"] and "Reorder filter graph" in target["props"]["text"], target
+                        print(tag, kind, target["props"], flush=True)
+                        await call("qt_act", target=target["id"], action="click", settle_ms=350)
+                        await asyncio.sleep(1.0)  # Inspector polls native state every 750 ms.
+                        return await filter_order()
+
+                    undo_order = await history("Undo")
+                    assert undo_order == wire_order, undo_order
+                    redo_order = await history("Redo")
+                    assert redo_order == initial_order, redo_order
+                    for mode in ("invalid", "self"):
+                        await drag(mode)
+                        assert await filter_order() == initial_order, mode
+                    await call("qt_act", target={"object_name": "aftermarket-filter-graph-free"},
+                               action="click", settle_ms=200)
+                    await call("qt_act", target={"object_name": "aftermarket-filter-graph-fit-all"},
+                               action="click", settle_ms=250)
+                    await drag("free")
+                    feedback = await get("aftermarket-inspect-feedback", props=["text"])
+                    print(tag, "free placement feedback", feedback["props"], flush=True)
+                    assert "Node position saved" in feedback["props"]["text"], feedback
+                    assert await filter_order() == initial_order
+                    layout_path = cfg / "plugin_config/aftermarket/filter-graph-layouts.json"
+                    owner = "da48a101-b4ae-4efb-82f6-2018c56909e1"
+                    def positions():
+                        saved = json.loads(layout_path.read_text())
+                        return json.loads(saved["types"]["filter-graph:v1:horizontal"][owner])["positions"]
+                    placed = positions()
+                    assert len(placed) == 1 and next(iter(placed.values()))[1] > 80, placed
+                    await call("qt_act", target={"object_name": "aftermarket-filter-graph-reset"},
+                               action="click", settle_ms=250)
+                    assert not positions(), positions()
+                    await call("qt_act", target={"object_name": "aftermarket-filter-graph-free"},
+                               action="click", settle_ms=200)
+                    assert await filter_order() == initial_order
                     (work / tag / "graph-order.json").write_text(json.dumps({
-                        "initial": initial_order, "wire": wire_order, "grip": grip_order}, indent=2))
+                        "initial": initial_order, "wire": wire_order, "grip": grip_order,
+                        "undo": undo_order, "redo": redo_order,
+                        "invalid_and_self_unchanged": True, "free_positions": placed,
+                        "reset": positions()}, indent=2))
+                    print(tag, "PASS: undo/redo, invalid wires, persisted free position and reset", flush=True)
                     print(tag, "PASS: real wire and grip drag changed native list order", flush=True)
                     await call("qt_set", target=dock["id"], name="floating", value=False)
                     await asyncio.sleep(.3)

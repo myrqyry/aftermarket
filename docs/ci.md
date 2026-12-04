@@ -253,7 +253,11 @@ with Fit All at each width. At 1400 px, the probe locates six rendered
 video sockets from a full-size graph screenshot and uses actual XTEST pointer
 events inside the private Xvfb session: a wire reverses the two-filter order,
 then a grip drag restores it. Qt Commander reads the inspector list after
-each operation. These pixel landmarks are deliberately limited to the
+each operation. The real OBS Edit menu undo/redo actions must restore and
+reapply the order after the inspector's refresh cycle. Output-to-output
+and self-wire drops must leave the chain unchanged. Free-position drag
+must persist a custom position without reordering filters; reset must
+clear that position. These pixel landmarks are deliberately limited to the
 two qualified themes and synthetic fixture; a changed graph style may
 require updating the probe. Finally, the inspector is redocked. Geometry,
 filter-order JSON, popup and graph
