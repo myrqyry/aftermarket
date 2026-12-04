@@ -1,5 +1,39 @@
 # Active work
 
+## 2026-12-04 — Documentation and synchronization checkpoint
+
+- Reconciled README, user guide, CI guide and project summary with the
+  graph, diagnostics and Qt Commander checkpoints. Fresh run of the
+  existing local build: 57/57 CTests passed; README links, link-checker
+  test, Python/JSON probe syntax and whitespace checks passed. No rebuild
+  or installation in this documentation pass.
+
+## 2026-12-03 — Qt Commander native interaction qualification
+
+- External Qt Commander 0.10.2 / revision 9f5c02ba, isolated uv environment
+  and matching Qt 6.4.2 runtime: 220 Python tests, linked native MCP smoke,
+  isolated OBS 32.2.0 dock queries. Development-only; no bundled dependency
+  or live-session attachment.
+- Aftermarket probe progression: 211c756 responsive launcher; 9f59566
+  synthetic graph and Sources header; 00ba1d1 independent floating graph
+  sizes 540/400/300/220/540 px; 64143cc real wire/grip reorder with two
+  native filters; 32a5db6 native Edit undo/redo, output-to-output and
+  self-wire rejection, persisted free drag/reset. Final run passed both
+  Neumorphic Dark Horizon and Rosé Pine Dawn Love in isolated profiles.
+  The free position (650, 118) was stored for the Cool node in both
+  themes; reset cleared it and native order remained unchanged.
+- Tested installed graph-era binary matching staged 00ab46f SHA256
+  fe349f7244b8335d1fa7493343d9850cdc7f7a59d943f10d606d7721ae6f7ca0,
+  not the later diagnostics build. Evidence /tmp/qtc-layout-kknl9jnd/
+  (graph-order.json, geometry, screenshots and OBS logs).
+  No production edits, rebuild or installation during this series.
+- Qt Commander lacks direct QGraphicsItem addressing; port detection
+  uses qualified fixture pixels and private Xvfb XTEST input. Wait for
+  the inspector's 750 ms native refresh after undo/redo. Remaining
+  bridge-specific checks: text clipping, hover animation, restart
+  persistence, mixed-media rejection. Preserve existing C++ coverage.
+  See docs/ci.md for setup and scope.
+
 ## 2026-12-03 — Graph minimap and persistent node accents
 
 - Shared lightweight QWidget minimap draws existing node/anchor rectangles, selected/bypassed state and viewport bounds, zoom readout, click/drag navigation, no scene render or GPU readback. Native Map toggle and both hosts canvas context menu, hidden on narrow viewports; opt-in per view. Node title context color picker/reset, local source/filter UUID accent record independent of orientation and native settings, reads latest store before update and refreshes other visible graph hosts on existing metadata poll. Context7 Qt QGraphicsView mapping/centering docs consulted. RED old module lacks minimap and color actions; GREEN real native tests cover click navigation/toggle, free title movement preserving order, confirmation cancellation/removal and undo, color persistence, orientation and view reopen/reset without native settings changes. Final staged 38/38 dark and 38/38 actual Colorway Neumorphic RosePineDawn Love, 82/82 existing graph, 55/55 CTest. Stage /tmp/aftermarket-graph-minimap-stage.9yQXYQ/bin/64bit/aftermarket.so SHA256 fe349f7244b8335d1fa7493343d9850cdc7f7a59d943f10d606d7721ae6f7ca0. Evidence /tmp/am-minimap-*.log and /tmp/am-nodecolor-*.log. Screenshot docs/screenshots/2026-12-03/native-filter-graph-minimap-accent.png. OBS closed; no install/push. Minimap drag uses same navigation path as click but dedicated continuous-drag/narrow and restart accent tests not run. Companion adapter, cross-platform and live-session checks pending for this checkpoint. Next: moving actual card preview with live wire geometry (rather than placement ghost), responsive toolbar and picker polish, optional graph groups.

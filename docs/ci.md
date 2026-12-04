@@ -63,6 +63,41 @@ collection. Run native GUI checks separately from hosted compile/package
 checks. The workflow minimum remains 49 CTests; every registered test
 must pass.
 
+## Later local graph and diagnostics checkpoints
+
+These are separate from hosted run `47220549949`; the platform matrix
+has not yet qualified the subsequent source revisions.
+
+| Source checkpoint | Local Linux OBS 32.2.0 / Qt 6.4.2 result |
+| --- | --- |
+| `622730a` rounded nodes, typed sockets and palette contrast | 21/21 native-window dark and light checks, staged 21/21; existing graph 82/82; CTest 55/55 |
+| `038e453` title drag and searchable picker | 26/26 native-window checks, staged 26/26; existing graph 82/82; CTest 55/55 |
+| `00ab46f` minimap and persistent node accents | Staged 38/38 in each dark and Colorway light; existing graph 82/82; CTest 55/55 |
+| `53ab6f8` native diagnostics dashboard | CTest 57/57; native dashboard 11/11 with actual Renderloom and a Sight counter fixture |
+| `0f62f04` simultaneous production producers | 10/10 native checks with actual Renderloom, Sight, HyperShaderFX and EmuLensFX |
+| `966d8d6` optional owned texture byte gauge | CTest 57/57; simultaneous production probe 11/11, including a 2.1 MiB logical EmuLensFX gauge |
+
+The production telemetry runs used isolated software OpenGL, actual local
+modules and models, and reported zero libobs leaks at exit. They establish
+the telemetry path, not physical-GPU performance or streaming overhead.
+The graph's companion integration checks were not repeated at every later
+checkpoint. See [historical receipts](../ACTIVE_WORK.md) and the
+[diagnostics guide](user-guide.md#plugin-diagnostics) for scope and limits.
+
+To run the native diagnostics probes with matching local builds:
+
+```sh
+tests/native/run-diagnostics-dashboard.sh build/aftermarket.so /path/to/renderloom.so
+# Requires explicit DIAG_* module/data/model/fixture paths (see script).
+tests/native/run-diagnostics-production.sh build/aftermarket.so /path/to/renderloom.so
+```
+
+The production runner requires `DIAG_SIGHT_MODULE`, `DIAG_SIGHT_DATA`,
+`DIAG_HS_MODULE`, `DIAG_HS_DATA`, `DIAG_EMULENS_MODULE`,
+`DIAG_EMULENS_DATA`, `DIAG_FACE`, `DIAG_FACE_MODEL`,
+`DIAG_MP_RUNTIME` and `DIAG_SHADER_REL`. It uses local inputs without
+downloading models or copying the active OBS profile.
+
 ## Original pilot
 
 The initial Linux CI pilot adapts the pinned OBS SDK build from Framerot
@@ -260,7 +295,40 @@ must persist a custom position without reordering filters; reset must
 clear that position. These pixel landmarks are deliberately limited to the
 two qualified themes and synthetic fixture; a changed graph style may
 require updating the probe. Finally, the inspector is redocked. Geometry,
-filter-order JSON, popup and graph
-PNGs and OBS logs are retained under
+filter-order JSON, popup and graph PNGs and OBS logs are retained under
 the printed temporary evidence directory. This complements (does not replace)
 the native C++ tests; it is not a bundled dependency or hosted CI gate.
+
+### Reproducible qualification boundary
+
+Qualified with Qt Commander 0.10.2 (upstream revision
+`9f5c02ba8174c8090c1cf128d8ac8233c7faf2ae`), built against the local
+Qt 6.4.2 runtime. The external tool passed 220 Python tests and its
+linked native MCP smoke test before the isolated OBS qualification.
+Build the matching runtime under its checkout using
+`cmake -S tests/test-apps/linked -B build/linked -G Ninja -DQT_MAJOR_VERSION=6 -DCMAKE_BUILD_TYPE=Release`
+and `cmake --build build/linked --target qt_commander_inject` after
+`uv sync --locked`. The runner expects
+`build/linked/qt-commander/libqt_commander_inject.so` in that checkout.
+Use matching OBS and Qt versions; no global ptrace setting is needed.
+
+The final probe at `32a5db6` passed both Neumorphic Dark Horizon and
+Rosé Pine Dawn Love on Linux/X11, using the installed graph-era module
+matching the staged `00ab46f` SHA256
+`fe349f7244b8335d1fa7493343d9850cdc7f7a59d943f10d606d7721ae6f7ca0`.
+It did not rebuild or qualify the newer diagnostics module.
+The native graph order changed Warm → Cool to Cool → Warm on the valid
+wire, returned on grip drag, and was verified again after Edit Undo/Redo.
+Both free-placement runs saved the Cool node at (650, 118), preserved
+filter order, then cleared the custom position on Reset. Results are
+recorded in `graph-order.json`.
+
+Qt Commander supplies live widget queries, native actions and screenshots.
+QGraphicsItem ports are not directly exposed by the qualified bridge;
+the fixture uses screenshot-derived socket landmarks and XTEST on the
+private display. A theme or graph geometry change may require adjusting
+the probe rather than indicate a production regression. Individual text
+clipping, hover animation, mixed-media rejection, and restart persistence
+were not qualified by this runner. Earlier C++ probes cover additional
+cases independently. Keep the test script and fixture immutable for the
+duration of each run; do not point it at a live session.

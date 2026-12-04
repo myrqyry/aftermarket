@@ -16,7 +16,16 @@ Native OBS Filters and Source Inspector share a typed filter graph with inline
 settings, guarded undo, persistent layouts, HyperShaderFX texture bindings
 and HyperDSP standalone/Effect Builder sidechain bindings. Sight and
 Timeline sockets remain follow-up work.
+The graph also offers draggable titles, a searchable node picker, minimap
+and persistent per-node accents. The native plugin diagnostics dashboard
+consumes optional versioned producer telemetry and separates device-wide
+VRAM from logical allocation gauges; no shared GPU budget or throttling.
 The local runtime target is OBS 32.2.0 / Qt 6.4.2 / Linux X11.
+Optional Qt Commander qualification lives in tests/native/qt-commander-layout.py
+with its synthetic scene fixture. It verifies actual isolated GUI actions,
+layout, reorder/history, invalid drops and free placement without needing
+another native probe build; it is not a production dependency. See docs/ci.md
+for precise artifact and platform boundaries.
 See README.md and docs/user-guide.md for current behavior, docs/ci.md
 for qualification boundaries, and ACTIVE_WORK.md for historical receipts.
 Local success does not imply hosted CI or cross-platform qualification.

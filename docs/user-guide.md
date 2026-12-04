@@ -1720,6 +1720,16 @@ Inspector slice verification (same isolated OBS configuration):
 - Added regression tests for scoped matching, escaped ampersands, snapshot lifetime, preserving unknown root fields and unrelated rules, refusing invalid JSON, duplicate override replacement, real rendered pixels, and GUI rule saves.
 
 Real OBS testing is limited to Linux/X11 with OBS 32.2.0 and Qt 6.4.2, using native themes and Colorway.
+The optional developer-only [Qt Commander probe](ci.md#optional-qt-commander-layout-probe-linux)
+exercises the installed graph-era module in two disposable Colorway profiles.
+It verifies Command Center hide/restore on resize, source lookup, Sources
+dock header geometry, graph/list switching, the floating graph down to a
+220 px dock width, wire/grip reorder, native Edit Undo/Redo, invalid
+and self-wire rejection, and free placement persistence/reset without
+changing processing order. Qt Commander is not needed to use Aftermarket.
+After an external native undo/redo, Source Inspector can take its next
+750 ms refresh cycle to reflect the change.
+
 Additional themes, DPI scaling, RTL, other platforms and unsupported native widgets need validation. See the [verification history](../ACTIVE_WORK.md) for individual runtime receipts and known limitations.
 
 Historical local verification at `f111fbe` (November 25, 2026): **44/44 CTests passed**. Isolated OBS runs

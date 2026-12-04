@@ -451,9 +451,30 @@ dock layout; **Undo workspace switch** reverses that action when available.
 The native Linux build and 53 tests passed at the implementation checkpoint;
 live-output and full desktop qualification remain outstanding.
 
+### Plugin diagnostics
+
+Open **Tools → Aftermarket → Plugin diagnostics** for a read-only,
+modeless dashboard of compatible plugin instances. Manual refresh is the
+default; **Live (1 s)** samples only while the dashboard is open. Copy a
+report to inspect lifetime counters and changes since the previous sample.
+
+Renderloom cache hits and logical budget, Sight capture work, HyperShaderFX
+staging/submission counters and EmuLensFX retained targets are optional
+producer metrics. EmuLensFX also reports its owned color-texture byte
+gauge when supported. Device-wide dedicated VRAM occupancy is displayed
+separately; neither logical bytes nor counters measure total physical GPU
+memory or GPU-time savings. Missing telemetry is unavailable, not zero.
+The dashboard does not change plugin settings, start outputs, or throttle
+allocations. See the [diagnostics guide](docs/user-guide.md#plugin-diagnostics).
+
 ### Health and restart
 
 Conditional performance alerts show when OBS detects new frame loss, stream connection problems, sustained CPU/GPU/render pressure or confirmed playback problems in active Streaming Media/Audio sources. Media alerts use optional fresh source telemetry and do not equate decoder stalls with outgoing network problems. The command-field indicator hides after recovery and exposes detailed metrics on demand. It compacts to an icon on narrow launchers and falls back to the status bar when the command field is hidden. Existing status-bar/menu-bar placements remain selectable.
+
+Dedicated VRAM occupancy has its own optional adapter reading (NVML
+or Linux DRM dedicated-memory counters). At least 95% occupancy for
+three consecutive samples on the same adapter produces an amber advisory,
+not a diagnosis of GPU exhaustion. Unsupported readings remain unavailable.
 
 Optional on-air microphone reminders flag muted, enabled and routed global microphone inputs while streaming or unpaused recording. Disabled by default; recording disk thresholds and semantic alert colors are configurable.
 
@@ -513,6 +534,22 @@ switch crash was fixed; a separate staged libobs worker crash before
 the switch was not diagnosed, and the retry passed. These are scoped
 local tests, not cross-platform runtime qualification.
 
+Later graph checkpoints added the rounded typed-node presentation,
+title dragging and searchable node actions, and the minimap with saved node
+accents. At `00ab46f`, the native Filters window passed **38/38** checks
+in each of dark and Colorway light, the existing graph passed **82/82**,
+and CTest passed **55/55**. The diagnostics checkpoint `966d8d6` records
+**57/57** CTests and **11/11** simultaneous production telemetry checks
+with Renderloom, Sight, HyperShaderFX and EmuLensFX, on software OpenGL.
+
+The optional [Qt Commander development probe](docs/ci.md#optional-qt-commander-layout-probe-linux)
+at `32a5db6` independently exercised the installed graph-era module in
+two isolated OBS profiles: responsive Command Center, dock headers, graph
+orientation and narrow floating layouts down to 220 px, actual wire/grip
+reordering, native Undo/Redo, invalid and self-wire rejection, and persisted
+free placement/reset. It is not a runtime dependency or hosted CI gate.
+It does not qualify the newer diagnostics binary.
+
 Recent isolated Linux OBS 32 probes verified titlebar tabs (25 checks each in dark and light themes),
 the consolidated mixer footer (9 checks), and adaptive filter columns
 (4 checks plus 10 existing group-layout checks). These are scoped
@@ -544,6 +581,8 @@ when ready.
 
 - [User guide](docs/user-guide.md) — detailed controls, configuration, runtime behavior, and limitations.
 - [Dock layouts](docs/dock-layouts.md) — saving, switching, rollback, and compatibility.
+- [CI and native development probes](docs/ci.md) — matching SDKs, package checks, local Qt Commander and scoped qualification results.
+- [December 3 graph gallery](docs/screenshots/2026-12-03/README.md) — actual native graph captures.
 - [Verification and development history](ACTIVE_WORK.md) — implementation checkpoints and real runtime evidence.
 
 The primary screenshots were captured November 30, 2026 from the installed Aftermarket module in isolated OBS 32.2.0 using Colorway Neumorphic Rosé Pine Love and Bricolage Grotesque. Demo artwork, audio, notes, presets and cues are local fixtures. Some views are cropped to omit local device names or file-path controls. Earlier native dark/light, grid, synthetic filter and Soft Touch examples remain linked where they demonstrate distinct states. See the [dated gallery](docs/screenshots/2026-11-30/README.md) for additional settings and editors. The project is independent of OBS Studio and does not replace its
