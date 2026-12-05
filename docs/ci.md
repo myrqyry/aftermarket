@@ -2,9 +2,9 @@
 
 ## Current qualification contract
 
-The full shared matrix uses pinned workflow and engine `4f0d20e09f9514ba90c866cc5d47062bf6e51390` with
+The full shared matrix uses pinned workflow and engine `47121f8857ca9eab8db5e9476fc0821f98cfeb73` with
 caller preflight, four engine builds, and verified Linux SDK-only caching.
-Both Linux legs retain the specialized verifier and 49-test minimum.
+Both Linux legs retain the specialized verifier and 50-test minimum.
 The package allowlist requires the module, its adjacent restart helper,
 GPL license and libebur128 notices (plus bundle metadata on macOS).
 Linux verifies both executables' dependencies, rejects embedded runtime
@@ -60,7 +60,7 @@ tests/native/run-filter-graph.sh "$module" --restart
 
 The probes use disposable profiles and do not edit the user's active scene
 collection. Run native GUI checks separately from hosted compile/package
-checks. The workflow minimum remains 49 CTests; every registered test
+checks. The workflow minimum is 50 CTests; every registered test
 must pass.
 
 ## Later local graph and diagnostics checkpoints
@@ -341,3 +341,16 @@ with the original 60-second per-case timeout, and the Rust packer writes
 and reads back the staged archive before the existing extraction checks.
 Standalone `verify-linux.sh` now requires `OBS_CI_ENGINE_ROOT` pointing to
 a built shared engine checkout. Hosted qualification is still required.
+
+### Shared transform inspector portability
+
+The canonical Unscene revision `d108884af7a935454c160c5eb1210451c5c0ef58`
+is vendored using `scripts/sync-shared-inspector.py`; `origin.json` records
+its exact SHA-256. The regression checks 300px and 250px layouts at 30px
+font size, no horizontal overflow, checkbox caption interaction, restore
+to horizontal numeric pairs, precise unchanged values, and locked items.
+All native matrix legs now run this portable test with the full Linux-only
+suite disabled (`-DAFTERMARKET_SHARED_INSPECTOR_TEST=ON`). This is widget
+qualification, not an OBS host runtime claim. The prior candidate passed
+all eight hosted legs in run 47474494196; the synchronized revision needs
+its own hosted run.

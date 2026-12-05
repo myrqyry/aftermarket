@@ -33,6 +33,7 @@ jobs:
         .github/scripts/check_readme_links.py
         LICENSE
         third_party/libebur128/THIRD_PARTY_NOTICES.txt
-      minimum-tests: 49
+      minimum-tests: 50
+      native-minimum-tests: 1
       source-package: false
       upload-artifacts: true
