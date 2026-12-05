@@ -1,4 +1,5 @@
 #pragma once
+#include <QMap>
 #include <obs.hpp>
 #include <QStringList>
 #include <QList>
@@ -210,6 +211,15 @@ inline QString soundInference(proc_handler_t*h,DiagnosticInstance&item,const cha
     item.metrics.append({"Processed hops",ok?std::optional<uint64_t>(hops):std::nullopt,false});
     calldata_free(&c);
     if(recovery)counterLines(h,recovery,"Recovery",{{"automatic_retries","Automatic retries"}},&item.metrics);
+    if(ok&&QString::fromLatin1(proc)=="sound_rvc_native_v1"&&item.status.startsWith("error")){
+        calldata_t fault;calldata_init(&fault);const char* code=nullptr;
+        if(h&&proc_handler_call(h,"sound_rvc_fault_v1",&fault)&&calldata_get_string(&fault,"code",&code)&&code){
+            const QString key=QString::fromLatin1(code);
+            const QMap<QString,QString> labels{{"gpu_headroom","Insufficient CUDA memory headroom"},{"cuda_runtime","CUDA runtime unavailable or query failed"},{"model_initialization","Worker model initialization failed"},{"inference","Worker inference failed"},{"startup_deadline","Startup deadline exceeded"},{"inference_deadline","Inference deadline exceeded"},{"spawn_failed","Could not launch native worker"},{"worker_exit","Worker exited (cause unspecified)"},{"worker_signal","Worker terminated by signal"},{"transport_failed","Worker transport failed"},{"worker_rejected","Worker rejected request"},{"invalid_reply","Invalid worker reply"},{"pipeline_fault","Audio transport fault"},{"configuration","Invalid or legacy model configuration"},{"unknown","Unclassified worker failure"}};
+            if(labels.contains(key))item.status+=" — "+labels.value(key);
+        }
+        calldata_free(&fault);
+    }
     return item.status;
 }
 inline QString generatorInference(proc_handler_t*h,DiagnosticInstance&item){

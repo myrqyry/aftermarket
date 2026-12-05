@@ -1,5 +1,10 @@
 # Active work
 
+## 2026-12-04 — RVC fault diagnostics
+
+- Optional `sound_rvc_fault_v1` translates known current failed-source codes into bounded dashboard labels for memory headroom, CUDA runtime, initialization, inference, deadlines, transport, spawn/exit/signal, rejected/malformed reply and configuration. Missing/unknown fields do not invent a cause. No change to retry policy or other producers.
+- RED real Qt/libobs consumer fixture; GREEN full 57/57 tests. Actual Sound module and new helper distinguish low-headroom and missing-model failures; five isolated spawn/exit tests passed. Positive real recovery under changing GPU load reported pipeline fault, seven hops, one auto retry, failed wet tail; sustained mixed-load reliability remains unresolved. Real producer/consumer GUI pairing for new labels not rerun. Logs `/tmp/am-rvc-fault-full.log`, `/tmp/lll-rvc-fault-tests.PhI1wx/`. No installation/push.
+
 ## 2026-12-04 — Native diffusion recovery coverage and real combined dashboard
 
 - Added live diffusion status rows and enabled optional confirmed recovery for native generator/live filters via the versioned procedure; legacy unavailable remains supported. Extended native consumer fixture to assert real shape and confirmed request policy. Rebuilt module; 57/57 CTests passed.

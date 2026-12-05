@@ -26,6 +26,9 @@ void *counterSource(obs_data_t*,obs_source_t*s){
             [](void*,calldata_t*c){calldata_set_string(c,"status","failed");calldata_set_string(c,"error","Interrupted initialization");calldata_set_string(c,"backend","CUDA0");calldata_set_bool(c,"loaded",false);calldata_set_int(c,"sequence",malformed?-1:0);},nullptr);
         proc_handler_add(h,"void mqr_inference_recovery_v1(in bool execute, in int revision, in bool confirm, out bool available, out bool clear_required, out int current_revision, out bool accepted)",
             [](void*,calldata_t*c){calldata_set_bool(c,"available",true);calldata_set_bool(c,"clear_required",true);calldata_set_int(c,"current_revision",3);calldata_set_bool(c,"accepted",calldata_bool(c,"execute")&&calldata_bool(c,"confirm")&&calldata_int(c,"revision")==3);},nullptr);
+    }else if(id=="lll.sound.stts_rvc_filter"){
+        proc_handler_add(h,"void sound_rvc_native_v1(out string status, out int hops, out float processing_ms, out int delay_ms)",[](void*,calldata_t*c){calldata_set_string(c,"status","error");calldata_set_int(c,"hops",0);calldata_set_float(c,"processing_ms",0);calldata_set_int(c,"delay_ms",1500);},nullptr);
+        proc_handler_add(h,"void sound_rvc_fault_v1(out string code)",[](void*,calldata_t*c){if(!malformed)calldata_set_string(c,"code","gpu_headroom");},nullptr);
     }else if(id=="lll.sound.dac_filter"){
         proc_handler_add(h,"void sound_dac_native_v1(out string status, out int hops, out float processing_ms, out int delay_ms, out int applied_token_mode)",
             [](void*,calldata_t*c){calldata_set_string(c,"status","waiting_gpu");calldata_set_int(c,"hops",0);calldata_set_float(c,"processing_ms",0);calldata_set_int(c,"delay_ms",400);},nullptr);
@@ -74,7 +77,7 @@ int main(int argc,char**argv){
     obs_source_release(f);
     obs_queue_task(OBS_TASK_DESTROY,[](void*){},nullptr,true);
     CHECK(augment::renderloomDiagnostics().rows.isEmpty());
-    const char* ids[]={"lll.sight.unified_tracking_filter","hypershader_filter","emulens","unrelated_filter","lll.sight.u2net_filter","lll.sound.dac_filter","lll.sight.native_sd_live_filter"};
+    const char* ids[]={"lll.sight.unified_tracking_filter","hypershader_filter","emulens","unrelated_filter","lll.sight.u2net_filter","lll.sound.dac_filter","lll.sight.native_sd_live_filter","lll.sound.stts_rvc_filter"};
     std::vector<obs_source_t*> instances;
     for(const auto *id:ids){
         obs_source_info counter=i;counter.id=id;counter.create=counterSource;
@@ -87,7 +90,7 @@ int main(int argc,char**argv){
     CHECK(legacy);
     instances.push_back(legacy);
     const auto snapshot=augment::pluginDiagnosticsSnapshot();
-    CHECK(snapshot.instances.size()==7);
+    CHECK(snapshot.instances.size()==8);
     for(const auto &instance:snapshot.instances){
         CHECK(instance.identity);
         if(instance.plugin=="Sight")CHECK(instance.metrics.size()>=6&&instance.metrics[0].value==120&&instance.metrics[3].value==100);
@@ -105,6 +108,7 @@ int main(int argc,char**argv){
         if(instance.plugin=="EmuLensFX")CHECK(instance.metrics.size()==2&&instance.metrics[0].value==42&&instance.metrics[1].bytes&&instance.metrics[1].value==196608);
     }
     auto report=snapshot.details;
+    CHECK(report.contains("Insufficient CUDA memory headroom"));
     CHECK(report.contains("LiteRT GPU")&&report.contains("12.5 ms")&&report.contains("Waiting for GPU admission"));
     CHECK(report.contains("Sight")&&report.contains("Submitted captures: 120")&&report.contains("Buffer growths: 4"));
     CHECK(report.contains("Shared captures: 100")&&report.contains("Resampled captures: 80"));
@@ -112,6 +116,7 @@ int main(int argc,char**argv){
     CHECK(report.contains("EmuLensFX")&&report.contains("Retained common targets: 42")&&wrongCalls==0);
     malformed=true;
     report=augment::pluginDiagnosticsText();
+    CHECK(!report.contains("Insufficient CUDA memory headroom"));
     CHECK(report.contains("Shared image capture: unavailable")&&!report.contains("Shared captures: 100"));
     CHECK(report.contains("Inference telemetry unavailable")&&!report.contains("LiteRT GPU"));
     CHECK(report.contains("Submitted captures: 120")&&wrongCalls==0);

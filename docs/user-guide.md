@@ -1956,3 +1956,5 @@ The 57/57 CTest and 11/11 production results are checkpoint-specific;
 later graph-only qualification does not substitute for a new
 multi-module run. Streaming load, physical GPU timing, and
 cross-platform behavior remain open. No global GPU budget is enforced.
+
+RVC diagnostic rows optionally show a classified current worker fault when using an updated Sound module and native helper: insufficient CUDA memory headroom, CUDA runtime/query, model initialization, inference, startup/inference deadline, transport or worker failure. Older helpers may only report an unspecified exit. This identifies observed failure conditions, not proof of a GPU contention root cause.
