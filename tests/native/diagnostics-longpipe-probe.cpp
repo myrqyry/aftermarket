@@ -24,6 +24,13 @@ std::array<long long,3> counts(){
     calldata_free(&c);
     return values;
 }
+std::array<long long,3> admission(){
+    std::array<long long,3> values{-1,-1,-1};
+    calldata_t c{};const char* keys[]={"retries","recovered","busy_fallbacks"};
+    if(filter&&proc_handler_call(obs_source_get_proc_handler(filter),"sight_longpipe_warp_admission_v1",&c))
+        for(size_t i=0;i<values.size();++i)if(!calldata_get_int(&c,keys[i],&values[i]))values[i]=-1;
+    calldata_free(&c);return values;
+}
 void check(const char*key,bool ok){blog(ok?LOG_INFO:LOG_ERROR,"WARPDIAG %s=%d",key,ok);}
 void finish(){
     if(dialog)dialog->close();
@@ -73,6 +80,16 @@ void verify(){
         bool match=true;
         for(size_t i=0;i<now.size();++i)match=match&&cell(table,labels[i],3)==QString::number(now[i]);
         check("real_rows",match);
+        if(qEnvironmentVariableIsSet("DIAG_EXPECT_ADMISSION")){
+            const auto actual=admission();
+            const bool retried=qgetenv("DIAG_EXPECT_ADMISSION")=="retry";
+            const QString labels[]={"Warp lease retry attempts","Warps recovered by retry","Busy lease CPU fallbacks"};
+            bool valid=retried?actual[0]>=1&&actual[0]<=8&&actual[1]==1&&actual[2]==0:
+                               actual[0]==0&&actual[1]==0&&actual[2]==0;
+            for(size_t i=0;i<actual.size();++i)valid=valid&&cell(table,labels[i],3)==QString::number(actual[i]);
+            blog(LOG_INFO,"WARPADMISSION retries=%lld recovered=%lld busy=%lld",actual[0],actual[1],actual[2]);
+            check("admission_rows",valid);
+        }
         const auto before=now;
         change();
         QTimer::singleShot(1400,qApp,[table,refresh,before,denied]{

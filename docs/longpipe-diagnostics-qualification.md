@@ -54,3 +54,49 @@ It does not install, download or modify models. It uses the actual frontend
 dashboard rather than a fake Qt table. A matching delta is checked against
 independent source procedure reads; an unusually slow host or concurrent
 worker updates may require rerunning the probe with controlled load.
+
+## Actual lease recovery dashboard — 2026-12-05
+
+The optional Sight producer procedure sight_longpipe_warp_admission_v1
+adds three read-only lifetime counters. Aftermarket collects them in one
+optional group, using the existing missing/negative field handling.
+All three are unavailable on older or malformed producers, not zero.
+Retry attempts count additional calls, recovered warps count successful
+GPU warps after retry, busy fallbacks count completed CPU warps with final
+lease-busy reason. This is historical evidence, not a latency estimate or
+a signal to modify settings.
+
+The new test initially failed because the metrics were not exposed in the
+snapshot; the two focused consumer/dashboard CTests then passed. Actual
+frontend tests in two separate private OBS profiles confirmed the rows
+matched independent real Sight procedure reads, with the original warp
+counter delta check intact.
+
+| Mode | Initial GPU/CPU/denial | Retry/recovered/busy | GUI checks |
+| --- | --- | --- | --- |
+| Actual private lease collision, retry enabled | 1/0/0 | 1/1/0 | 7/7 |
+| Forced advisory VRAM denial | 0/1/1 | 0/0/0 | 7/7 |
+
+Both exited zero and OBS reported zero memory leaks. The first test uses
+Sight's test-only lease-collision source, which induces actual libc flock
+contention on a private fixture inode; it does not emulate a natural
+long-running model load. The second forces a reserve above physical
+VRAM, not actual exhaustion. No installation, default policy change,
+real-desktop GL performance or general deadline claim.
+
+With the earlier reproduction environment, new explicit modes:
+
+```sh
+export DIAG_LEASE_PROBE="$s/tests/warp-lease-contention-probe.cpp"
+tests/native/run-diagnostics-longpipe.sh build/aftermarket.so retry
+DIAG_CHECK_ADMISSION=1 tests/native/run-diagnostics-longpipe.sh build/aftermarket.so 1
+```
+
+Check GPU headroom first. Runner uses a fresh private lease directory
+and isolated OBS profile; test library is never installed. Raw evidence
+and native dashboard captures are preserved on Windows at
+AI-Storage/benchmarks/sight-actual-lease-20261205/dashboard-{retry,1}.
+
+Full configured Aftermarket suite also passed: 57/57 tests, 15.68 s,
+under Xvfb with two CTest jobs. The exact dashboard fixture, compiled
+consumer and documentation are preserved in the same checkpoint.

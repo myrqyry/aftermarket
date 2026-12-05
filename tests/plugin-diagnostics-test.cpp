@@ -58,6 +58,8 @@ void *counterSource(obs_data_t*,obs_source_t*s){
         proc_handler_add(h,"void sight_longpipe_warp_stats_v1(out int gpu_warps, out int cpu_warps, out int memory_denials)",
             [](void*,calldata_t*c){calldata_set_int(c,"gpu_warps",7);calldata_set_int(c,"cpu_warps",12);calldata_set_int(c,"memory_denials",malformed?-1:3);},nullptr);
         proc_handler_add(h,"void sight_longpipe_audio_pressure_v1(out int skips)",[](void*,calldata_t*c){calldata_set_int(c,"skips",malformed?-1:9);},nullptr);
+        proc_handler_add(h,"void sight_longpipe_warp_admission_v1(out int retries, out int recovered, out int busy_fallbacks)",
+            [](void*,calldata_t*c){calldata_set_int(c,"retries",5);calldata_set_int(c,"recovered",malformed?-1:2);calldata_set_int(c,"busy_fallbacks",1);},nullptr);
     }else if(id=="hypershader_filter"){
         proc_handler_add(h,"void hypershader_mp_capture_stats_v1(out int busy_skips, out int staged, out int submitted)",
             [](void*,calldata_t*c){calldata_set_int(c,"busy_skips",90);calldata_set_int(c,"staged",120);calldata_set_int(c,"submitted",119);},nullptr);
@@ -136,6 +138,9 @@ int main(int argc,char**argv){
         if(instance.plugin=="Sight Cutout"){
             CHECK(instance.metrics.size()>=4&&instance.metrics[3].label=="Audio pressure skips");
             CHECK(instance.name=="Legacy cutout"?!instance.metrics[3].value:instance.metrics[3].value==9);
+            CHECK(instance.metrics.size()>=7&&instance.metrics[4].label=="Warp lease retry attempts"&&instance.metrics[5].label=="Warps recovered by retry"&&instance.metrics[6].label=="Busy lease CPU fallbacks");
+            if(instance.name=="Legacy cutout")CHECK(!instance.metrics[4].value&&!instance.metrics[5].value&&!instance.metrics[6].value);
+            else CHECK(instance.metrics[4].value==5&&instance.metrics[5].value==2&&instance.metrics[6].value==1);
         }
         if(instance.plugin=="Sound RVC"){
             CHECK(instance.metrics.size()==6&&instance.metrics[3].label=="Wet underruns");
@@ -183,6 +188,7 @@ int main(int argc,char**argv){
     CHECK(report.contains("Owned color textures: unavailable"));
     CHECK(report.contains("Longpipe warp: unavailable")&&!report.contains("CUDA warps: 7"));
     CHECK(report.contains("Audio pressure: unavailable")&&!report.contains("Audio pressure skips: 9"));
+    CHECK(report.contains("Longpipe admission: unavailable")&&!report.contains("Warp lease retry attempts: 5"));
     CHECK(report.contains("DAC44 pipeline faults: unavailable")&&!report.contains("Wet underruns: 2"));
     CHECK(!report.contains("85.6 ms"));
     CHECK(report.contains("RVC pipeline faults: unavailable")&&!report.contains("Wet underruns: 3")&&!report.contains("Last pipeline fault: Wet underrun"));

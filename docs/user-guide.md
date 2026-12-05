@@ -1854,6 +1854,13 @@ history is unavailable, distinct from no recorded failure. Sight Cutout
 reports lifetime audio-pressure skips and their refresh deltas. These
 count dropped captured frames under the opt-in cadence cap, not current
 pressure state, GPU time saved, or audio deadline protection.
+The optional `sight_longpipe_warp_admission_v1` procedure adds lifetime
+warp lease retry attempts, warps recovered by retry, and busy lease CPU
+fallbacks. They distinguish actual retry events from memory denials and
+are scoped to each producer instance. Values are independent reads, not
+a transactional snapshot; zero means no recorded event, not a guarantee
+of successful CUDA execution. Older or malformed producer data is shown
+as unavailable.
 Reset counters may establish a new baseline; an unseen reload between
 samples can make a delta incomparable even if the new count is larger.
 Select a failed supported model row and click **Retry selected model**

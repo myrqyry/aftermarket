@@ -467,6 +467,8 @@ separately; neither logical bytes nor counters measure total physical GPU
 memory or GPU-time savings. Missing telemetry is unavailable, not zero.
 Updated Sight and DAC44 producers also expose audio-pressure skips,
 pipeline fault counts and classified historical transport errors.
+Compatible Sight Cutout producers also expose warp lease retry attempts,
+recovered CUDA warps and busy-lease CPU fallback counts.
 The dashboard does not change plugin settings, start outputs, or throttle
 allocations. See the [diagnostics guide](docs/user-guide.md#plugin-diagnostics)
 for the exact producer contracts, lifetime-keyed deltas and qualification

@@ -347,6 +347,9 @@ inline DiagnosticSnapshot pluginDiagnosticsSnapshot(){
                 {{"gpu_warps","CUDA warps"},{"cpu_warps","CPU warps"},{"memory_denials","Reported VRAM admission denials"}},&item.metrics));
             lines.append(counterLines(handler,"sight_longpipe_audio_pressure_v1","Audio pressure",
                 {{"skips","Audio pressure skips"}},&item.metrics));
+            lines.append(counterLines(handler,"sight_longpipe_warp_admission_v1","Longpipe admission",
+                {{"retries","Warp lease retry attempts"},{"recovered","Warps recovered by retry"},
+                 {"busy_fallbacks","Busy lease CPU fallbacks"}},&item.metrics));
             lines<<sightInference(handler,item);
             break;
         case CounterPlugin::SightInference:
