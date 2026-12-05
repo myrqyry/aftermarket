@@ -53,6 +53,9 @@ int main(int argc,char**argv){
   CHECK(table->item(0,4)->text()=="—");
   sample.instances[0].enabled=true;sample.instances[0].identity=OBSGetWeakRef(replacement);refresh->click();
   CHECK(table->item(0,4)->text()=="—"); // instance replaced, no reused baseline
+  sample.instances[0].status="Waiting for GPU admission";
+  refresh->click();
+  CHECK(table->item(0,5)&&table->item(0,5)->text()=="Waiting for GPU admission");
   dialog.hide();app.processEvents();
   live->setChecked(true);
   CHECK(!dialog.samplingActive());

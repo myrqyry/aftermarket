@@ -7,6 +7,7 @@
 #include <cstring>
 #include <initializer_list>
 #include <utility>
+#include <cmath>
 namespace augment {
 struct CacheDiagnostic {
     QString name,state,reason;
@@ -99,7 +100,7 @@ inline RenderloomDiagnostics renderloomDiagnostics(){
 
 // The contracts below expose independent cumulative counters. A snapshot
 // can overlap a render; do not derive exact ratios from different calls.
-enum class CounterPlugin {None, Sight, SightCutout, HyperShader, EmuLens};
+enum class CounterPlugin {None, Sight, SightCutout, SightInference, SightGenerator, SoundDac, SoundDac44, SoundDdsp, SoundRvc, HyperShader, EmuLens};
 inline CounterPlugin counterPlugin(obs_source_t *s){
     const char *id=obs_source_get_unversioned_id(s);
     if(!id)return CounterPlugin::None;
@@ -107,9 +108,16 @@ inline CounterPlugin counterPlugin(obs_source_t *s){
     if(type==OBS_SOURCE_TYPE_FILTER){
         if(!std::strcmp(id,"lll.sight.unified_tracking_filter"))return CounterPlugin::Sight;
         if(!std::strcmp(id,"lll.sight.u2net_filter"))return CounterPlugin::SightCutout;
+        for(const auto *known:{"lll.sight.neural_enhance_filter","lll.sight.depth_filter","lll.sight.face_motion_filter","lll.sight.body_motion_filter","lll.sight.hand_motion_filter","lll.sight.holistic_motion_filter","lll.sight.object_tracking_filter","lll.sight.rtmw_tracking_filter"})
+            if(!std::strcmp(id,known))return CounterPlugin::SightInference;
+        if(!std::strcmp(id,"lll.sound.dac_filter"))return CounterPlugin::SoundDac;
+        if(!std::strcmp(id,"lll.sound.dac44_filter"))return CounterPlugin::SoundDac44;
+        if(!std::strcmp(id,"lll.sound.ddsp_filter"))return CounterPlugin::SoundDdsp;
+        if(!std::strcmp(id,"lll.sound.stts_rvc_filter"))return CounterPlugin::SoundRvc;
         if(!std::strcmp(id,"emulens"))return CounterPlugin::EmuLens;
         if(!std::strcmp(id,"hypershader_filter"))return CounterPlugin::HyperShader;
     }
+    if(type==OBS_SOURCE_TYPE_INPUT&&!std::strcmp(id,"lll.sight.generator"))return CounterPlugin::SightGenerator;
     if((type==OBS_SOURCE_TYPE_INPUT&&!std::strcmp(id,"hypershader_source"))||
        (type==OBS_SOURCE_TYPE_TRANSITION&&!std::strcmp(id,"hypershader_transition")))
         return CounterPlugin::HyperShader;
@@ -167,6 +175,48 @@ inline QString ownedTextureLine(proc_handler_t *handler,QList<DiagnosticMetric> 
     return available?"Owned color textures: "+QString::number(bytes)+" B":
                      QStringLiteral("Owned color textures: unavailable");
 }
+inline QString safeStatus(const char*value,int limit=240){
+    return QString::fromUtf8(value?value:"").left(limit).replace('\n',' ').replace('\r',' ');
+}
+inline QString sightInference(proc_handler_t*h,DiagnosticInstance&item){
+    calldata_t c;calldata_init(&c);const char *phase=nullptr,*backend=nullptr,*health=nullptr,*error=nullptr;
+    long long successes=-1,failures=-1;double ms=-1;
+    bool ok=h&&proc_handler_call(h,"sight_inference_status_v1",&c)&&
+        calldata_get_string(&c,"phase",&phase)&&phase&&calldata_get_string(&c,"backend",&backend)&&backend&&
+        calldata_get_string(&c,"health",&health)&&health&&calldata_get_string(&c,"error",&error)&&error&&
+        calldata_get_int(&c,"successes",&successes)&&successes>=0&&calldata_get_int(&c,"failures",&failures)&&failures>=0&&
+        calldata_get_float(&c,"last_ms",&ms)&&std::isfinite(ms)&&ms>=0;
+    if(ok){
+        item.status=safeStatus(phase)+" · "+safeStatus(backend)+" · "+safeStatus(health);
+        if(successes||failures)item.status+=" · "+QString::number(ms,'f',1)+" ms";
+        if(*error)item.status+=" — "+safeStatus(error,768);
+    }else item.status="Inference telemetry unavailable";
+    item.metrics.append({"Model successes",ok?std::optional<uint64_t>(successes):std::nullopt,false});
+    item.metrics.append({"Model failures",ok?std::optional<uint64_t>(failures):std::nullopt,false});
+    calldata_free(&c);return item.status;
+}
+inline QString soundInference(proc_handler_t*h,DiagnosticInstance&item,const char*proc,const char*latency,const char*recovery=nullptr){
+    calldata_t c;calldata_init(&c);const char*status=nullptr;long long hops=-1,delay=-1;double ms=-1;
+    bool ok=h&&proc_handler_call(h,proc,&c)&&calldata_get_string(&c,"status",&status)&&status&&
+        calldata_get_int(&c,"hops",&hops)&&hops>=0&&calldata_get_int(&c,"delay_ms",&delay)&&delay>=0&&
+        calldata_get_float(&c,latency,&ms)&&std::isfinite(ms)&&ms>=0;
+    if(ok){item.status=safeStatus(status)=="waiting_gpu"?QStringLiteral("Waiting for GPU admission"):safeStatus(status);
+        if(hops)item.status+=" · "+QString::number(ms,'f',1)+" ms processing";
+        item.status+=" · "+QString::number(delay)+" ms configured delay";
+    }else item.status="Inference telemetry unavailable";
+    item.metrics.append({"Processed hops",ok?std::optional<uint64_t>(hops):std::nullopt,false});
+    calldata_free(&c);
+    if(recovery)counterLines(h,recovery,"Recovery",{{"automatic_retries","Automatic retries"}},&item.metrics);
+    return item.status;
+}
+inline QString generatorInference(proc_handler_t*h,DiagnosticInstance&item){
+    calldata_t c;calldata_init(&c);const char*status=nullptr;long long frames=-1;bool running=false,loaded=false;
+    bool ok=h&&proc_handler_call(h,"sight_generator_stats_v1",&c)&&calldata_get_string(&c,"status",&status)&&status&&
+        calldata_get_int(&c,"frames",&frames)&&frames>=0&&calldata_get_bool(&c,"running",&running)&&calldata_get_bool(&c,"loaded",&loaded);
+    item.status=ok?(safeStatus(status,768)+(loaded?" · context loaded":" · context unloaded")+(running?" · running":"")):QStringLiteral("Inference telemetry unavailable");
+    item.metrics.append({"Generated frames",ok?std::optional<uint64_t>(frames):std::nullopt,false});
+    calldata_free(&c);return item.status;
+}
 inline DiagnosticSnapshot pluginDiagnosticsSnapshot(){
     const auto cache=renderloomDiagnostics();
     DiagnosticSnapshot result;
@@ -189,7 +239,7 @@ inline DiagnosticSnapshot pluginDiagnosticsSnapshot(){
         if(auto *ref=obs_source_get_ref(s))sel.refs.emplace_back(ref);
         return true;
     },&selected);
-    if(selected.refs.empty())lines<<"No supported tracking or optics instances found.";
+    if(selected.refs.empty())lines<<"No supported inference, tracking or optics instances found.";
     for(const auto &s:selected.refs){
         if(obs_source_removed(s))continue;
         const auto kind=counterPlugin(s);
@@ -205,13 +255,27 @@ inline DiagnosticSnapshot pluginDiagnosticsSnapshot(){
                 {{"captures","Submitted captures"},{"growths","Buffer growths"}},&item.metrics));
             lines.append(counterLines(handler,"sight_tracking_shared_capture_stats_v1","Shared image capture",
                 {{"direct","Direct captures"},{"shared","Shared captures"},{"scaled","Resampled captures"},{"full","Full-resolution renders"}},&item.metrics));
+            lines<<sightInference(handler,item);
             break;
         case CounterPlugin::SightCutout:
             item.plugin="Sight Cutout";
             lines<<""<<"Sight Cutout — "+label;
             lines.append(counterLines(handler,"sight_longpipe_warp_stats_v1","Longpipe warp",
                 {{"gpu_warps","CUDA warps"},{"cpu_warps","CPU warps"},{"memory_denials","Reported VRAM admission denials"}},&item.metrics));
+            lines<<sightInference(handler,item);
             break;
+        case CounterPlugin::SightInference:
+            item.plugin="Sight";lines<<""<<"Sight — "+label<<sightInference(handler,item);break;
+        case CounterPlugin::SightGenerator:
+            item.plugin="Sight Generator";lines<<""<<item.plugin+" — "+label<<generatorInference(handler,item);break;
+        case CounterPlugin::SoundDac:
+            item.plugin="Sound DAC";lines<<""<<item.plugin+" — "+label<<soundInference(handler,item,"sound_dac_native_v1","processing_ms");break;
+        case CounterPlugin::SoundDac44:
+            item.plugin="Sound DAC44";lines<<""<<item.plugin+" — "+label<<soundInference(handler,item,"sound_dac44_native_v1","processing_ms");break;
+        case CounterPlugin::SoundDdsp:
+            item.plugin="Sound DDSP";lines<<""<<item.plugin+" — "+label<<soundInference(handler,item,"sound_ddsp_status_v1","inference_ms","sound_ddsp_recovery_v1");break;
+        case CounterPlugin::SoundRvc:
+            item.plugin="Sound RVC";lines<<""<<item.plugin+" — "+label<<soundInference(handler,item,"sound_rvc_native_v1","processing_ms","sound_rvc_recovery_v1");break;
         case CounterPlugin::HyperShader:
             item.plugin="HyperShaderFX";
             lines<<""<<"HyperShaderFX — "+label;
@@ -230,7 +294,7 @@ inline DiagnosticSnapshot pluginDiagnosticsSnapshot(){
         if(!item.plugin.isEmpty())result.instances.append(item);
     }
     result.truncated=result.truncated||selected.truncated;
-    if(selected.truncated)lines<<"Tracking/optics list limited to 128 instances.";
+    if(selected.truncated)lines<<"Inference/tracking/optics list limited to 128 instances.";
     result.details=lines.join('\n');
     return result;
 }

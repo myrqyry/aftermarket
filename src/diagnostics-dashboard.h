@@ -37,9 +37,9 @@ public:
         auto *explanation=new QLabel("Device VRAM includes other applications. Cache bytes are logical allocations. Changes are work events since the previous refresh, not frame-time savings.",this);
         explanation->setWordWrap(true);
         layout->addWidget(explanation);
-        table_=new QTableWidget(0,5,this);
+        table_=new QTableWidget(0,6,this);
         table_->setObjectName("aftermarket-diagnostics-table");
-        table_->setHorizontalHeaderLabels({"Plugin","Instance","Metric","Lifetime / size","Change"});
+        table_->setHorizontalHeaderLabels({"Plugin","Instance","Metric","Count / size","Change","Status"});
         table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
         table_->setSelectionBehavior(QAbstractItemView::SelectRows);
         table_->setAlternatingRowColors(true);
@@ -48,6 +48,7 @@ public:
         header->setSectionResizeMode(QHeaderView::ResizeToContents);
         header->setSectionResizeMode(1,QHeaderView::Stretch);
         header->setSectionResizeMode(2,QHeaderView::Stretch);
+        header->setSectionResizeMode(5,QHeaderView::Stretch);
         table_->setWordWrap(false);
         layout->addWidget(table_,1);
         interval_=new QLabel(this);
@@ -130,18 +131,18 @@ private:
                 const QString value=metric.value?(metric.bytes?bytes(*metric.value):QString::number(*metric.value)):QStringLiteral("Unavailable");
                 const QString delta=change(instance,metric);
                 const QString label=instance.name+(instance.enabled?"":" (disabled)");
-                const QStringList cells{instance.plugin,label,metric.label,value,delta};
+                const QStringList cells{instance.plugin,label,metric.label,value,delta,instance.status.isEmpty()?QStringLiteral("—"):instance.status};
                 for(int column=0;column<cells.size();++column){
                     auto *item=table_->item(row,column);
                     if(!item){
                         item=new QTableWidgetItem;
-                        if(column>=3)item->setTextAlignment(Qt::AlignRight|Qt::AlignVCenter);
+                        if(column==3||column==4)item->setTextAlignment(Qt::AlignRight|Qt::AlignVCenter);
                         table_->setItem(row,column,item);
                     }
                     if(item->text()!=cells[column])item->setText(cells[column]);
                     if(item->toolTip()!=instance.status)item->setToolTip(instance.status);
                 }
-                copied<<instance.plugin+" / "+label+" / "+metric.label+": "+delta;
+                copied<<instance.plugin+" / "+label+" / "+metric.label+": "+value+" (change "+delta+")";
                 ++row;
             }
         }

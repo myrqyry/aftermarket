@@ -19,6 +19,11 @@ void *counterSource(obs_data_t*,obs_source_t*s){
             [](void*,calldata_t*c){calldata_set_int(c,"captures",120);calldata_set_int(c,"growths",4);},nullptr);
         proc_handler_add(h,"void sight_tracking_shared_capture_stats_v1(out int direct, out int shared, out int scaled, out int full)",
             [](void*,calldata_t*c){calldata_set_int(c,"direct",20);calldata_set_int(c,"shared",malformed?-1:100);calldata_set_int(c,"scaled",80);if(!malformed)calldata_set_int(c,"full",110);},nullptr);
+        proc_handler_add(h,"void sight_inference_status_v1(out string phase, out string backend, out string health, out string error, out int successes, out int failures, out float last_ms)",
+            [](void*,calldata_t*c){calldata_set_string(c,"phase","loaded");calldata_set_string(c,"backend","LiteRT GPU");calldata_set_string(c,"health","recent");calldata_set_string(c,"error","");calldata_set_int(c,"successes",42);calldata_set_int(c,"failures",malformed?-1:1);calldata_set_float(c,"last_ms",12.5);},nullptr);
+    }else if(id=="lll.sound.dac_filter"){
+        proc_handler_add(h,"void sound_dac_native_v1(out string status, out int hops, out float processing_ms, out int delay_ms, out int applied_token_mode)",
+            [](void*,calldata_t*c){calldata_set_string(c,"status","waiting_gpu");calldata_set_int(c,"hops",0);calldata_set_float(c,"processing_ms",0);calldata_set_int(c,"delay_ms",400);},nullptr);
     }else if(id=="lll.sight.u2net_filter"){
         if(std::string(obs_source_get_name(s))=="Legacy cutout")return s;
         proc_handler_add(h,"void sight_longpipe_warp_stats_v1(out int gpu_warps, out int cpu_warps, out int memory_denials)",
@@ -64,7 +69,7 @@ int main(int argc,char**argv){
     obs_source_release(f);
     obs_queue_task(OBS_TASK_DESTROY,[](void*){},nullptr,true);
     CHECK(augment::renderloomDiagnostics().rows.isEmpty());
-    const char* ids[]={"lll.sight.unified_tracking_filter","hypershader_filter","emulens","unrelated_filter","lll.sight.u2net_filter"};
+    const char* ids[]={"lll.sight.unified_tracking_filter","hypershader_filter","emulens","unrelated_filter","lll.sight.u2net_filter","lll.sound.dac_filter"};
     std::vector<obs_source_t*> instances;
     for(const auto *id:ids){
         obs_source_info counter=i;counter.id=id;counter.create=counterSource;
@@ -77,12 +82,12 @@ int main(int argc,char**argv){
     CHECK(legacy);
     instances.push_back(legacy);
     const auto snapshot=augment::pluginDiagnosticsSnapshot();
-    CHECK(snapshot.instances.size()==5);
+    CHECK(snapshot.instances.size()==6);
     for(const auto &instance:snapshot.instances){
         CHECK(instance.identity);
-        if(instance.plugin=="Sight")CHECK(instance.metrics.size()==6&&instance.metrics[0].value==120&&instance.metrics[3].value==100);
+        if(instance.plugin=="Sight")CHECK(instance.metrics.size()>=6&&instance.metrics[0].value==120&&instance.metrics[3].value==100);
         if(instance.plugin=="Sight Cutout"){
-            CHECK(instance.metrics.size()==3&&instance.metrics[2].label=="Reported VRAM admission denials");
+            CHECK(instance.metrics.size()>=3&&instance.metrics[2].label=="Reported VRAM admission denials");
             if(instance.name=="Legacy cutout")CHECK(!instance.metrics[0].value&&!instance.metrics[1].value&&!instance.metrics[2].value);
             else CHECK(instance.metrics[0].value==7&&instance.metrics[1].value==12&&instance.metrics[2].value==3);
         }
@@ -90,6 +95,7 @@ int main(int argc,char**argv){
         if(instance.plugin=="EmuLensFX")CHECK(instance.metrics.size()==2&&instance.metrics[0].value==42&&instance.metrics[1].bytes&&instance.metrics[1].value==196608);
     }
     auto report=snapshot.details;
+    CHECK(report.contains("LiteRT GPU")&&report.contains("12.5 ms")&&report.contains("Waiting for GPU admission"));
     CHECK(report.contains("Sight")&&report.contains("Submitted captures: 120")&&report.contains("Buffer growths: 4"));
     CHECK(report.contains("Shared captures: 100")&&report.contains("Resampled captures: 80"));
     CHECK(report.contains("HyperShaderFX")&&report.contains("Busy capture skips: 90")&&report.contains("(disabled)"));
@@ -97,6 +103,7 @@ int main(int argc,char**argv){
     malformed=true;
     report=augment::pluginDiagnosticsText();
     CHECK(report.contains("Shared image capture: unavailable")&&!report.contains("Shared captures: 100"));
+    CHECK(report.contains("Inference telemetry unavailable")&&!report.contains("LiteRT GPU"));
     CHECK(report.contains("Submitted captures: 120")&&wrongCalls==0);
     const auto invalid=augment::pluginDiagnosticsSnapshot();
     for(const auto &instance:invalid.instances)if(instance.plugin=="EmuLensFX")

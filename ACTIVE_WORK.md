@@ -1,5 +1,10 @@
 # Active work
 
+## 2026-12-04 — Sight and Sound inference diagnostics
+
+- Extended existing modeless diagnostics dashboard with visible Status column, optional Sight worker status (phase, backend, health, last latency, load error, model-epoch successes/failures), generator context status, Sound DAC/DAC44 admission/readiness and hop counts, DDSP/RVC processing and recovery counters. Known versioned read-only procedures only; no required plugin dependency, no new sampling when closed, missing/malformed telemetry unavailable. Copy report includes values and deltas. Does not clear crash markers or retry a source; reset detection is best effort. Native live diffusion and other Sound backends not yet included.
+- RED both libobs fixture and Qt dashboard tests failed; GREEN both passed, actual Aftermarket module rebuilt, full 57/57 CTest passed after final edits. Sight producer 80b933e independently built and passed real unified tracking CPU/GPU/off snapshots in isolated OBS. Combined installed GUI and actual Sound producer not yet qualified together; Sound contracts already exist. No installation or push. Logs /tmp/am-inference-{red,green,final-build,final-ctest}.log. Unrelated generated pycache left untouched.
+
 ## 2026-12-04 — Sight Longpipe admission diagnostics
 
 - Added optional read-only Sight Cutout metrics to the existing plugin diagnostics dashboard: completed CUDA warps, CPU warps, and reported VRAM admission denials. Uses the producer's versioned per-source procedure sight_longpipe_warp_stats_v1; no hard dependency, render-thread calls, or GPU sampling added. Older producers remain unavailable; older sidecars cannot identify specific denials.

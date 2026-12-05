@@ -1815,7 +1815,8 @@ dashboard. The summary separates device-wide VRAM (the existing
 Performance alerts resource sampler, unavailable when disabled or
 stale) from Renderloom's shared logical cache reservation and limit.
 Individual instances show metric names, lifetime event counts or
-logical texture bytes, last Renderloom decision in tooltips, and
+logical texture bytes, a visible Status column (with the full status in
+tooltips), and
 counter changes since the previous refresh. Refresh is manual by
 default; Live (1 s) opts into polling only while the window is shown.
 Copy report copies the current sample and deltas. Closing the window,
@@ -1831,7 +1832,27 @@ table cells are reused on refresh. Inactive filters may have older
 telemetry; the dashboard never alters settings, flushes caches,
 enters graphics or estimates GPU-time savings from counter changes.
 
+Inference status is read-only. Sight reports the applied backend, load
+phase, recent/quiet/running/slow/error health, last measured inference
+latency, successes and failures since the model request, and the reported
+load error (including shared admission or pending-marker failures).
+Sound DAC/DAC44 show waiting for GPU admission, loading, ready, suspended
+or error, processed hops and configured delay; DDSP and RVC also report
+worker recovery counters. The generator exposes its existing running and
+context-loaded status and frame count. These are producer observations,
+not fresh GPU probes. Quiet can mean idle; configured delay is not a
+measured end-to-end latency. An unavailable producer is not a failed model.
+Reset counters may establish a new baseline; an unseen reload between
+samples can make a delta incomparable even if the new count is larger.
+This dashboard does not retry a model or clear persistent markers.
+
 Supported versioned public procedure contracts:
+
+- Sight sketch, depth, cutout and tracking filters: `sight_inference_status_v1`.
+- Sight generator: `sight_generator_stats_v1`.
+- Sound DAC/DAC44: `sound_dac_native_v1`, `sound_dac44_native_v1`.
+- Sound DDSP/RVC: `sound_ddsp_status_v1`, `sound_ddsp_recovery_v1`,
+  `sound_rvc_native_v1`, `sound_rvc_recovery_v1`.
 
 - Renderloom: `renderloom_cache_status_v2` and
   `renderloom_cache_budget_v1`: hits, captures, bypasses, logical
