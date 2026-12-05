@@ -100,7 +100,7 @@ inline RenderloomDiagnostics renderloomDiagnostics(){
 
 // The contracts below expose independent cumulative counters. A snapshot
 // can overlap a render; do not derive exact ratios from different calls.
-enum class CounterPlugin {None, Sight, SightCutout, SightInference, SightGenerator, SoundDac, SoundDac44, SoundDdsp, SoundRvc, HyperShader, EmuLens};
+enum class CounterPlugin {None, Sight, SightCutout, SightInference, SightGenerator, SightLiveDiffusion, SoundDac, SoundDac44, SoundDdsp, SoundRvc, HyperShader, EmuLens};
 inline CounterPlugin counterPlugin(obs_source_t *s){
     const char *id=obs_source_get_unversioned_id(s);
     if(!id)return CounterPlugin::None;
@@ -110,6 +110,7 @@ inline CounterPlugin counterPlugin(obs_source_t *s){
         if(!std::strcmp(id,"lll.sight.u2net_filter"))return CounterPlugin::SightCutout;
         for(const auto *known:{"lll.sight.neural_enhance_filter","lll.sight.depth_filter","lll.sight.face_motion_filter","lll.sight.body_motion_filter","lll.sight.hand_motion_filter","lll.sight.holistic_motion_filter","lll.sight.object_tracking_filter","lll.sight.rtmw_tracking_filter"})
             if(!std::strcmp(id,known))return CounterPlugin::SightInference;
+        if(!std::strcmp(id,"lll.sight.native_sd_live_filter"))return CounterPlugin::SightLiveDiffusion;
         if(!std::strcmp(id,"lll.sound.dac_filter"))return CounterPlugin::SoundDac;
         if(!std::strcmp(id,"lll.sound.dac44_filter"))return CounterPlugin::SoundDac44;
         if(!std::strcmp(id,"lll.sound.ddsp_filter"))return CounterPlugin::SoundDdsp;
@@ -219,9 +220,16 @@ inline QString generatorInference(proc_handler_t*h,DiagnosticInstance&item){
     item.metrics.append({"Generated frames",ok?std::optional<uint64_t>(frames):std::nullopt,false});
     calldata_free(&c);return item.status;
 }
+inline QString liveDiffusionInference(proc_handler_t*h,DiagnosticInstance&item){
+    calldata_t c;calldata_init(&c);const char *phase=nullptr,*error=nullptr,*backend=nullptr;bool loaded=false;long long seq=-1;
+    bool ok=h&&proc_handler_call(h,"sight_native_sd_live_status_v1",&c)&&calldata_get_string(&c,"status",&phase)&&phase&&calldata_get_string(&c,"error",&error)&&error&&calldata_get_string(&c,"backend",&backend)&&backend&&calldata_get_bool(&c,"loaded",&loaded)&&calldata_get_int(&c,"sequence",&seq)&&seq>=0;
+    item.status=ok?safeStatus(phase)+" · "+safeStatus(backend)+(loaded?" · context loaded":" · context unloaded"):QStringLiteral("Inference telemetry unavailable");
+    if(ok&&*error)item.status+=" — "+safeStatus(error,768);
+    item.metrics.append({"Displayed sequence",ok?std::optional<uint64_t>(seq):std::nullopt,false});calldata_free(&c);return item.status;
+}
 inline bool recoverySupported(obs_source_t*s){
     const auto kind=counterPlugin(s);
-    return kind==CounterPlugin::Sight||kind==CounterPlugin::SightInference||kind==CounterPlugin::SoundDac||kind==CounterPlugin::SoundDac44||kind==CounterPlugin::SoundDdsp||kind==CounterPlugin::SoundRvc;
+    return kind==CounterPlugin::Sight||kind==CounterPlugin::SightInference||kind==CounterPlugin::SightGenerator||kind==CounterPlugin::SightLiveDiffusion||kind==CounterPlugin::SoundDac||kind==CounterPlugin::SoundDac44||kind==CounterPlugin::SoundDdsp||kind==CounterPlugin::SoundRvc;
 }
 inline DiagnosticRecovery readRecovery(obs_source_t*s){
     DiagnosticRecovery r;
@@ -292,6 +300,8 @@ inline DiagnosticSnapshot pluginDiagnosticsSnapshot(){
             item.plugin="Sight";lines<<""<<"Sight — "+label<<sightInference(handler,item);break;
         case CounterPlugin::SightGenerator:
             item.plugin="Sight Generator";lines<<""<<item.plugin+" — "+label<<generatorInference(handler,item);break;
+        case CounterPlugin::SightLiveDiffusion:
+            item.plugin="Sight Live Diffusion";lines<<""<<item.plugin+" — "+label<<liveDiffusionInference(handler,item);break;
         case CounterPlugin::SoundDac:
             item.plugin="Sound DAC";lines<<""<<item.plugin+" — "+label<<soundInference(handler,item,"sound_dac_native_v1","processing_ms");break;
         case CounterPlugin::SoundDac44:

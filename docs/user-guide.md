@@ -1845,20 +1845,20 @@ measured end-to-end latency. An unavailable producer is not a failed model.
 Reset counters may establish a new baseline; an unseen reload between
 samples can make a delta incomparable even if the new count is larger.
 Select a failed supported model row and click **Retry selected model**
-for an explicit worker-side retry. This supports tracking and Sound
+for an explicit worker-side retry. This supports tracking, native diffusion generator/live filter, and Sound
 DAC/DAC44/DDSP/RVC. Healthy, loading, suspended, disabled and unavailable
-sources do not offer recovery. An interrupted RTMW initialization needs
+sources do not offer recovery. An interrupted RTMW or native diffusion initialization needs
 separate confirmation; the producer re-arms only the exact blocked model
 identity under its existing exclusive lock, without deleting the marker
 or overriding an active load. A stale revision, changed source, or changed
 confirmation requirement is refused. Accepted means queued, not recovered;
-watch the status for the outcome. Diffusion marker recovery still uses its
-existing manual path. Other plugins remain read-only.
+watch the status for the outcome. Other plugins remain read-only. The older manual marker procedure remains a fallback.
 
 Supported versioned public procedure contracts:
 
 - Sight sketch, depth, cutout and tracking filters: `sight_inference_status_v1`.
 - Sight generator: `sight_generator_stats_v1`.
+- Sight Live Diffusion: `sight_native_sd_live_status_v1` (displayed sequence, requested device, residency and reported failure).
 - Sound DAC/DAC44: `sound_dac_native_v1`, `sound_dac44_native_v1`.
 - Sound DDSP/RVC: `sound_ddsp_status_v1`, `sound_ddsp_recovery_v1`,
   `sound_rvc_native_v1`, `sound_rvc_recovery_v1`.

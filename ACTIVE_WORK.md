@@ -1,5 +1,10 @@
 # Active work
 
+## 2026-12-04 — Native diffusion recovery coverage and real combined dashboard
+
+- Added live diffusion status rows and enabled optional confirmed recovery for native generator/live filters via the versioned procedure; legacy unavailable remains supported. Extended native consumer fixture to assert real shape and confirmed request policy. Rebuilt module; 57/57 CTests passed.
+- Added `tests/native/run-inference-recovery-dashboard.sh` with a real isolated OBS 32.2.0 GUI and actual Sight/Sound/Aftermarket development modules. Missing model aliases fail, actual dashboard displays both errors, repairs private aliases without changing settings, both selected retry buttons schedule recovery, tracker produces actual MediaPipe CPU inference and DDSP ready, healthy retry disabled. Nine checks passed, OBS exit 0, zero reported memory leaks. Screenshot/log `/tmp/am-inference-recovery.N7GU3L/`. Unrelated system module/isolated window-manager warnings existed (backgroundremoval ORT mismatch); not changed. DDSP wet audio verified separately. This is representative combined UI recovery, not all backends simultaneously. RVC wet-tail recovery still failed separate qualification; no claim of release readiness. No install/push.
+
 ## 2026-12-04 — Explicit inference recovery controls
 
 - Existing diagnostics table now offers Retry selected model for eligible failed native tracking and Sound codec/DDSP/RVC instances. Selection follows weak source identity, not row index or source name. Only reviewed IDs and versioned recovery procedure; revalidate enabled/removed state, revision and confirmation requirement immediately before action. Interrupted RTMW requires explicit modal confirmation; cancellation, stale revision and unsupported producer rejected. Accepted is queued, not ready. Read-only sampling remains unchanged; diffusion recovery still manual.

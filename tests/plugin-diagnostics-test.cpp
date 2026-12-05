@@ -21,6 +21,11 @@ void *counterSource(obs_data_t*,obs_source_t*s){
             [](void*,calldata_t*c){calldata_set_int(c,"direct",20);calldata_set_int(c,"shared",malformed?-1:100);calldata_set_int(c,"scaled",80);if(!malformed)calldata_set_int(c,"full",110);},nullptr);
         proc_handler_add(h,"void sight_inference_status_v1(out string phase, out string backend, out string health, out string error, out int successes, out int failures, out float last_ms)",
             [](void*,calldata_t*c){calldata_set_string(c,"phase","loaded");calldata_set_string(c,"backend","LiteRT GPU");calldata_set_string(c,"health","recent");calldata_set_string(c,"error","");calldata_set_int(c,"successes",42);calldata_set_int(c,"failures",malformed?-1:1);calldata_set_float(c,"last_ms",12.5);},nullptr);
+    }else if(id=="lll.sight.native_sd_live_filter"){
+        proc_handler_add(h,"void sight_native_sd_live_status_v1(out string status, out string error, out string backend, out bool loaded, out int sequence)",
+            [](void*,calldata_t*c){calldata_set_string(c,"status","failed");calldata_set_string(c,"error","Interrupted initialization");calldata_set_string(c,"backend","CUDA0");calldata_set_bool(c,"loaded",false);calldata_set_int(c,"sequence",malformed?-1:0);},nullptr);
+        proc_handler_add(h,"void mqr_inference_recovery_v1(in bool execute, in int revision, in bool confirm, out bool available, out bool clear_required, out int current_revision, out bool accepted)",
+            [](void*,calldata_t*c){calldata_set_bool(c,"available",true);calldata_set_bool(c,"clear_required",true);calldata_set_int(c,"current_revision",3);calldata_set_bool(c,"accepted",calldata_bool(c,"execute")&&calldata_bool(c,"confirm")&&calldata_int(c,"revision")==3);},nullptr);
     }else if(id=="lll.sound.dac_filter"){
         proc_handler_add(h,"void sound_dac_native_v1(out string status, out int hops, out float processing_ms, out int delay_ms, out int applied_token_mode)",
             [](void*,calldata_t*c){calldata_set_string(c,"status","waiting_gpu");calldata_set_int(c,"hops",0);calldata_set_float(c,"processing_ms",0);calldata_set_int(c,"delay_ms",400);},nullptr);
@@ -69,7 +74,7 @@ int main(int argc,char**argv){
     obs_source_release(f);
     obs_queue_task(OBS_TASK_DESTROY,[](void*){},nullptr,true);
     CHECK(augment::renderloomDiagnostics().rows.isEmpty());
-    const char* ids[]={"lll.sight.unified_tracking_filter","hypershader_filter","emulens","unrelated_filter","lll.sight.u2net_filter","lll.sound.dac_filter"};
+    const char* ids[]={"lll.sight.unified_tracking_filter","hypershader_filter","emulens","unrelated_filter","lll.sight.u2net_filter","lll.sound.dac_filter","lll.sight.native_sd_live_filter"};
     std::vector<obs_source_t*> instances;
     for(const auto *id:ids){
         obs_source_info counter=i;counter.id=id;counter.create=counterSource;
@@ -82,10 +87,15 @@ int main(int argc,char**argv){
     CHECK(legacy);
     instances.push_back(legacy);
     const auto snapshot=augment::pluginDiagnosticsSnapshot();
-    CHECK(snapshot.instances.size()==6);
+    CHECK(snapshot.instances.size()==7);
     for(const auto &instance:snapshot.instances){
         CHECK(instance.identity);
         if(instance.plugin=="Sight")CHECK(instance.metrics.size()>=6&&instance.metrics[0].value==120&&instance.metrics[3].value==100);
+        if(instance.plugin=="Sight Live Diffusion"){
+            CHECK(instance.status.contains("Interrupted initialization")&&instance.status.contains("CUDA0")&&instance.metrics.size()==1&&instance.metrics[0].value==0);
+            CHECK(instance.recovery.available&&instance.recovery.clearRequired&&instance.recovery.revision==3);
+            CHECK(!augment::requestRecovery(instance,false)&&augment::requestRecovery(instance,true));
+        }
         if(instance.plugin=="Sight Cutout"){
             CHECK(instance.metrics.size()>=3&&instance.metrics[2].label=="Reported VRAM admission denials");
             if(instance.name=="Legacy cutout")CHECK(!instance.metrics[0].value&&!instance.metrics[1].value&&!instance.metrics[2].value);
