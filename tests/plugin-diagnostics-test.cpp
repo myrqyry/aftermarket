@@ -32,6 +32,14 @@ void *counterSource(obs_data_t*,obs_source_t*s){
         proc_handler_add(h,"void sound_rvc_fault_v1(out string code)",[](void*data,calldata_t*c){if(!malformed)calldata_set_string(c,"code",std::string(obs_source_get_name(static_cast<obs_source_t*>(data)))=="Gap RVC"?"timestamp_gap":"gpu_headroom");},s);
         if(label=="Legacy RVC")return s;
         proc_handler_add(h,"void sound_rvc_pipeline_faults_v1(out int input_overflows, out int wet_underruns, out int wet_overflows, out int timestamp_gaps, out string last_fault)",[](void*data,calldata_t*c){const std::string label=obs_source_get_name(static_cast<obs_source_t*>(data));calldata_set_int(c,"input_overflows",0);calldata_set_int(c,"wet_underruns",malformed?-1:label=="Empty RVC"?0:3);calldata_set_int(c,"wet_overflows",0);calldata_set_int(c,"timestamp_gaps",label=="Gap RVC"?1:0);calldata_set_string(c,"last_fault",malformed?"unrecognized":label=="Empty RVC"?"none":label=="Gap RVC"?"timestamp_gap":"wet_underrun");},s);
+    }else if(id=="lll.sound.stts_rvc_streaming_filter"){
+        proc_handler_add(h,"void sound_rvc_streaming_v1(out string status, out int hops, out float processing_ms, out int delay_ms)",[](void*data,calldata_t*c){const std::string label=obs_source_get_name(static_cast<obs_source_t*>(data));calldata_set_string(c,"status",label=="Recovered stream"?"ready":"error");calldata_set_int(c,"hops",42);calldata_set_float(c,"processing_ms",51.5);calldata_set_int(c,"delay_ms",450);},s);
+        proc_handler_add(h,"void sound_rvc_streaming_fault_v1(out string code)",[](void*,calldata_t*c){if(!malformed)calldata_set_string(c,"code","gpu_headroom");},nullptr);
+        proc_handler_add(h,"void sound_rvc_streaming_recovery_v1(out int automatic_retries)",[](void*,calldata_t*c){calldata_set_int(c,"automatic_retries",1);},nullptr);
+        proc_handler_add(h,"void sound_rvc_streaming_pipeline_faults_v1(out int input_overflows, out int wet_underruns, out int wet_overflows, out int timestamp_gaps, out string last_fault)",[](void*,calldata_t*c){calldata_set_int(c,"input_overflows",0);calldata_set_int(c,"wet_underruns",malformed?-1:0);calldata_set_int(c,"wet_overflows",0);calldata_set_int(c,"timestamp_gaps",1);calldata_set_string(c,"last_fault","timestamp_gap");},nullptr);
+        proc_handler_add(h,"void mqr_inference_recovery_v1(in bool execute, in int revision, in bool confirm, out bool available, out bool clear_required, out int current_revision, out bool accepted)",[](void*data,calldata_t*c){bool failed=std::string(obs_source_get_name(static_cast<obs_source_t*>(data)))!="Recovered stream";calldata_set_bool(c,"available",failed);calldata_set_bool(c,"clear_required",false);calldata_set_int(c,"current_revision",7);calldata_set_bool(c,"accepted",failed&&calldata_bool(c,"execute")&&calldata_int(c,"revision")==7);},s);
+        // A streaming producer must never be queried using the legacy contract.
+        proc_handler_add(h,"void sound_rvc_native_v1(out string status)",[](void*,calldata_t*){++wrongCalls;},nullptr);
     }else if(id=="lll.sound.dac_filter"){
         proc_handler_add(h,"void sound_dac_native_v1(out string status, out int hops, out float processing_ms, out int delay_ms, out int applied_token_mode)",
             [](void*,calldata_t*c){calldata_set_string(c,"status","waiting_gpu");calldata_set_int(c,"hops",0);calldata_set_float(c,"processing_ms",0);calldata_set_int(c,"delay_ms",400);},nullptr);
@@ -91,7 +99,7 @@ int main(int argc,char**argv){
     obs_source_release(f);
     obs_queue_task(OBS_TASK_DESTROY,[](void*){},nullptr,true);
     CHECK(augment::renderloomDiagnostics().rows.isEmpty());
-    const char* ids[]={"lll.sight.unified_tracking_filter","hypershader_filter","emulens","unrelated_filter","lll.sight.u2net_filter","lll.sound.dac_filter","lll.sight.native_sd_live_filter","lll.sound.stts_rvc_filter","lll.sound.dac44_filter"};
+    const char* ids[]={"lll.sight.unified_tracking_filter","hypershader_filter","emulens","unrelated_filter","lll.sight.u2net_filter","lll.sound.dac_filter","lll.sight.native_sd_live_filter","lll.sound.stts_rvc_filter","lll.sound.dac44_filter","lll.sound.stts_rvc_streaming_filter"};
     std::vector<obs_source_t*> instances;
     for(const auto *id:ids){
         obs_source_info counter=i;counter.id=id;counter.create=counterSource;
@@ -109,8 +117,9 @@ int main(int argc,char**argv){
     for(const auto*label:{"Legacy RVC","Recovered RVC","Empty RVC","Gap RVC"}){
         auto*extra=obs_source_create_private("lll.sound.stts_rvc_filter",label,nullptr);CHECK(extra);instances.push_back(extra);
     }
+    auto*stream=obs_source_create_private("lll.sound.stts_rvc_streaming_filter","Recovered stream",nullptr);CHECK(stream);instances.push_back(stream);
     const auto snapshot=augment::pluginDiagnosticsSnapshot();
-    CHECK(snapshot.instances.size()==16);
+    CHECK(snapshot.instances.size()==18);
     for(const auto &instance:snapshot.instances){
         CHECK(instance.identity);
         if(instance.plugin=="Sight")CHECK(instance.metrics.size()>=6&&instance.metrics[0].value==120&&instance.metrics[3].value==100);
@@ -135,6 +144,12 @@ int main(int argc,char**argv){
             else if(instance.name=="Gap RVC")CHECK(instance.metrics[5].value==1&&instance.status.contains("Timestamp discontinuity")&&instance.status.contains("Last pipeline fault"));
             else CHECK(instance.metrics[3].value==3&&instance.status.contains("Last pipeline fault: Wet underrun"));
             if(instance.name=="Recovered RVC")CHECK(instance.status.startsWith("ready"));
+        }
+        if(instance.plugin=="Sound RVC Streaming"){
+            CHECK(instance.metrics.size()==6&&instance.metrics[0].value==42&&instance.metrics[1].value==1&&instance.metrics[5].value==1);
+            CHECK(instance.status.contains("450 ms configured delay")&&instance.status.contains("Last pipeline fault: Timestamp discontinuity"));
+            if(instance.name=="Recovered stream")CHECK(instance.status.startsWith("ready")&&!instance.recovery.available&&!instance.status.contains("Insufficient CUDA memory headroom"));
+            else CHECK(instance.status.contains("Insufficient CUDA memory headroom")&&instance.recovery.available&&instance.recovery.revision==7&&augment::requestRecovery(instance,false));
         }
         if(instance.plugin=="Sound DAC44"){
             CHECK(instance.metrics.size()==5&&instance.metrics[2].label=="Wet underruns");

@@ -1976,3 +1976,5 @@ cross-platform behavior remain open. No global GPU budget is enforced.
 RVC diagnostic rows optionally show a classified current worker fault when using an updated Sound module and native helper: insufficient CUDA memory headroom, CUDA runtime/query, model initialization, inference, startup/inference deadline, transport or worker failure. Older helpers may only report an unspecified exit. This identifies observed failure conditions, not proof of a GPU contention root cause.
 
 RVC rows on updated Sound builds show input overflows, wet underruns, wet overflows and timestamp gaps as lifetime counts. A separately labeled last pipeline fault may remain visible after successful recovery; a Ready source is not necessarily currently failing. Legacy or malformed telemetry is unavailable rather than zero.
+
+Experimental Sound RVC Streaming sources appear separately from legacy Sound RVC. Their own versioned status, fault, recovery and pipeline counters show the configured 450 ms delay, processed hops and fault history, with the same explicit retry gate. No conversion between legacy and streaming model settings is implied.

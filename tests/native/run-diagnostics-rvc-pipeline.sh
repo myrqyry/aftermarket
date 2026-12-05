@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 repo="$(cd "$(dirname "$0")/../.." && pwd)"
-: "${DIAG_SOUND_MODULE:?}" "${DIAG_SOUND_DATA:?}" "${DIAG_RVC_HELPER:?}" "${DIAG_RVC_LIBRARY:?}" "${DIAG_RVC_MODEL:?}"
+: "${DIAG_SOUND_MODULE:?}" "${DIAG_SOUND_DATA:?}" "${DIAG_RVC_HELPER:?}" "${DIAG_RVC_MODEL:?}"
+if [[ -z "${DIAG_RVC_STREAMING:-}" ]]; then : "${DIAG_RVC_LIBRARY:?}"; fi
 root=$(mktemp -d /tmp/am-diagnostics-rvc.XXXXXX); echo "Evidence: $root"
 cfg="$root/home/.config/obs-studio"
 stage(){ local name="$1" module="$2" data="${3:-}"; mkdir -p "$cfg/plugins/$name/bin/64bit"; cp "$module" "$cfg/plugins/$name/bin/64bit/$name.so"; if [[ -n "$data" ]]; then ln -s "$(realpath "$data")" "$cfg/plugins/$name/data"; fi; }

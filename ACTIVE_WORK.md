@@ -1,5 +1,10 @@
 # Active work
 
+## 2026-12-04 — Streaming RVC diagnostics
+
+- Recognize `lll.sound.stts_rvc_streaming_filter` separately from legacy RVC; read only its versioned status/fault/recovery/pipeline counters, shared explicit recovery gate, distinct 450 ms configured delay. RED real consumer fixture omitted streaming rows; GREEN 57/57 full CTest; recovered Ready remains Ready, malformed/unavailable metrics not zero, wrong legacy proc never called.
+- Actual isolated OBS frontend with updated Aftermarket and actual experimental Sound filter plus deterministic RVS1 protocol fixture: 10/10 checks, 200 ms gap, one retry, +1 historical gap delta, zero queue faults and healthy retry disabled. OBS exit 0, five remaining allocations reported (not leak-free; cause not established). Evidence `/tmp/am-stream-rvc-full.log`, `/tmp/am-diagnostics-rvc.veURQZ/obs.log` and `dashboard.png`. Actual native CUDA worker crash recovery separately passed in libobs with one retry and wet output. No install or push.
+
 ## 2026-12-04 — RVC pipeline history
 
 - Read optional `sound_rvc_pipeline_faults_v1` only for RVC instances. Show lifetime input overflow/wet underrun/wet overflow/timestamp gap counters, current classified error and separately labeled retained pipeline history. Unknown/malformed/legacy fields do not fabricate zero or a cause; Ready stays Ready.

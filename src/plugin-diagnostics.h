@@ -101,7 +101,7 @@ inline RenderloomDiagnostics renderloomDiagnostics(){
 
 // The contracts below expose independent cumulative counters. A snapshot
 // can overlap a render; do not derive exact ratios from different calls.
-enum class CounterPlugin {None, Sight, SightCutout, SightInference, SightGenerator, SightLiveDiffusion, SoundDac, SoundDac44, SoundDdsp, SoundRvc, HyperShader, EmuLens};
+enum class CounterPlugin {None, Sight, SightCutout, SightInference, SightGenerator, SightLiveDiffusion, SoundDac, SoundDac44, SoundDdsp, SoundRvc, SoundRvcStreaming, HyperShader, EmuLens};
 inline CounterPlugin counterPlugin(obs_source_t *s){
     const char *id=obs_source_get_unversioned_id(s);
     if(!id)return CounterPlugin::None;
@@ -116,6 +116,7 @@ inline CounterPlugin counterPlugin(obs_source_t *s){
         if(!std::strcmp(id,"lll.sound.dac44_filter"))return CounterPlugin::SoundDac44;
         if(!std::strcmp(id,"lll.sound.ddsp_filter"))return CounterPlugin::SoundDdsp;
         if(!std::strcmp(id,"lll.sound.stts_rvc_filter"))return CounterPlugin::SoundRvc;
+        if(!std::strcmp(id,"lll.sound.stts_rvc_streaming_filter"))return CounterPlugin::SoundRvcStreaming;
         if(!std::strcmp(id,"emulens"))return CounterPlugin::EmuLens;
         if(!std::strcmp(id,"hypershader_filter"))return CounterPlugin::HyperShader;
     }
@@ -203,10 +204,10 @@ inline QString rvcPipelineLabel(const QString& key){
     static const QMap<QString,QString> labels{{"input_overflow","Input overflow"},{"wet_underrun","Wet underrun"},{"wet_overflow","Wet overflow"},{"timestamp_gap","Timestamp discontinuity"},{"pipeline_fault","Audio transport fault"}};
     return labels.value(key);
 }
-inline QString rvcPipelineHistory(proc_handler_t*h){
+inline QString rvcPipelineHistory(proc_handler_t*h,const char*proc="sound_rvc_pipeline_faults_v1"){
     calldata_t c{};const char*code=nullptr;
     long long in=-1,under=-1,out=-1,gaps=-1;
-    const bool ok=h&&proc_handler_call(h,"sound_rvc_pipeline_faults_v1",&c)&&calldata_get_string(&c,"last_fault",&code)&&code&&
+    const bool ok=h&&proc_handler_call(h,proc,&c)&&calldata_get_string(&c,"last_fault",&code)&&code&&
         calldata_get_int(&c,"input_overflows",&in)&&in>=0&&calldata_get_int(&c,"wet_underruns",&under)&&under>=0&&calldata_get_int(&c,"wet_overflows",&out)&&out>=0&&calldata_get_int(&c,"timestamp_gaps",&gaps)&&gaps>=0;
     QString result="Pipeline history unavailable";
     if(ok){
@@ -216,7 +217,7 @@ inline QString rvcPipelineHistory(proc_handler_t*h){
     }
     calldata_free(&c);return result;
 }
-inline QString soundInference(proc_handler_t*h,DiagnosticInstance&item,const char*proc,const char*latency,const char*recovery=nullptr){
+inline QString soundInference(proc_handler_t*h,DiagnosticInstance&item,const char*proc,const char*latency,const char*recovery=nullptr,const char*faultProc=nullptr){
     calldata_t c;calldata_init(&c);const char*status=nullptr;long long hops=-1,delay=-1;double ms=-1;
     bool ok=h&&proc_handler_call(h,proc,&c)&&calldata_get_string(&c,"status",&status)&&status&&
         calldata_get_int(&c,"hops",&hops)&&hops>=0&&calldata_get_int(&c,"delay_ms",&delay)&&delay>=0&&
@@ -228,9 +229,9 @@ inline QString soundInference(proc_handler_t*h,DiagnosticInstance&item,const cha
     item.metrics.append({"Processed hops",ok?std::optional<uint64_t>(hops):std::nullopt,false});
     calldata_free(&c);
     if(recovery)counterLines(h,recovery,"Recovery",{{"automatic_retries","Automatic retries"}},&item.metrics);
-    if(ok&&QString::fromLatin1(proc)=="sound_rvc_native_v1"&&item.status.startsWith("error")){
+    if(ok&&faultProc&&item.status.startsWith("error")){
         calldata_t fault;calldata_init(&fault);const char* code=nullptr;
-        if(h&&proc_handler_call(h,"sound_rvc_fault_v1",&fault)&&calldata_get_string(&fault,"code",&code)&&code){
+        if(h&&proc_handler_call(h,faultProc,&fault)&&calldata_get_string(&fault,"code",&code)&&code){
             const QString key=QString::fromLatin1(code);
             const QMap<QString,QString> labels{{"gpu_headroom","Insufficient CUDA memory headroom"},{"cuda_runtime","CUDA runtime unavailable or query failed"},{"model_initialization","Worker model initialization failed"},{"inference","Worker inference failed"},{"startup_deadline","Startup deadline exceeded"},{"inference_deadline","Inference deadline exceeded"},{"spawn_failed","Could not launch native worker"},{"worker_exit","Worker exited (cause unspecified)"},{"worker_signal","Worker terminated by signal"},{"transport_failed","Worker transport failed"},{"worker_rejected","Worker rejected request"},{"invalid_reply","Invalid worker reply"},{"gpu_admission_unavailable","Shared GPU admission unavailable"},{"configuration","Invalid or legacy model configuration"},{"unknown","Unclassified worker failure"}};
             const auto label=labels.value(key,rvcPipelineLabel(key));
@@ -279,7 +280,7 @@ inline QString liveDiffusionInference(proc_handler_t*h,DiagnosticInstance&item){
 }
 inline bool recoverySupported(obs_source_t*s){
     const auto kind=counterPlugin(s);
-    return kind==CounterPlugin::Sight||kind==CounterPlugin::SightInference||kind==CounterPlugin::SightGenerator||kind==CounterPlugin::SightLiveDiffusion||kind==CounterPlugin::SoundDac||kind==CounterPlugin::SoundDac44||kind==CounterPlugin::SoundDdsp||kind==CounterPlugin::SoundRvc;
+    return kind==CounterPlugin::Sight||kind==CounterPlugin::SightInference||kind==CounterPlugin::SightGenerator||kind==CounterPlugin::SightLiveDiffusion||kind==CounterPlugin::SoundDac||kind==CounterPlugin::SoundDac44||kind==CounterPlugin::SoundDdsp||kind==CounterPlugin::SoundRvc||kind==CounterPlugin::SoundRvcStreaming;
 }
 inline DiagnosticRecovery readRecovery(obs_source_t*s){
     DiagnosticRecovery r;
@@ -365,11 +366,16 @@ inline DiagnosticSnapshot pluginDiagnosticsSnapshot(){
         case CounterPlugin::SoundDdsp:
             item.plugin="Sound DDSP";lines<<""<<item.plugin+" — "+label<<soundInference(handler,item,"sound_ddsp_status_v1","inference_ms","sound_ddsp_recovery_v1");break;
         case CounterPlugin::SoundRvc:
-            item.plugin="Sound RVC";lines<<""<<item.plugin+" — "+label<<soundInference(handler,item,"sound_rvc_native_v1","processing_ms","sound_rvc_recovery_v1");
-            lines.append(counterLines(handler,"sound_rvc_pipeline_faults_v1","RVC pipeline faults",
+        case CounterPlugin::SoundRvcStreaming:{
+            const bool stream=kind==CounterPlugin::SoundRvcStreaming;
+            const char* pipeline=stream?"sound_rvc_streaming_pipeline_faults_v1":"sound_rvc_pipeline_faults_v1";
+            item.plugin=stream?"Sound RVC Streaming":"Sound RVC";
+            lines<<""<<item.plugin+" — "+label<<soundInference(handler,item,stream?"sound_rvc_streaming_v1":"sound_rvc_native_v1","processing_ms",stream?"sound_rvc_streaming_recovery_v1":"sound_rvc_recovery_v1",stream?"sound_rvc_streaming_fault_v1":"sound_rvc_fault_v1");
+            lines.append(counterLines(handler,pipeline,"RVC pipeline faults",
                 {{"input_overflows","Input overflows"},{"wet_underruns","Wet underruns"},{"wet_overflows","Wet overflows"},{"timestamp_gaps","Timestamp gaps"}},&item.metrics));
-            {const auto history=rvcPipelineHistory(handler);lines<<history;item.status+=" · "+history;}
+            const auto history=rvcPipelineHistory(handler,pipeline);lines<<history;item.status+=" · "+history;
             break;
+        }
         case CounterPlugin::HyperShader:
             item.plugin="HyperShaderFX";
             lines<<""<<"HyperShaderFX — "+label;
