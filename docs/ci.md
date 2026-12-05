@@ -332,3 +332,12 @@ clipping, hover animation, mixed-media rejection, and restart persistence
 were not qualified by this runner. Earlier C++ probes cover additional
 cases independently. Keep the test script and fixture immutable for the
 duration of each run; do not point it at a live session.
+
+### Shared qualification candidate
+
+Pin `47121f8` retains verified SDK cache behavior and the specialized Linux
+restart-helper and notice checks. Shared CTest runs the actual inventory
+with the original 60-second per-case timeout, and the Rust packer writes
+and reads back the staged archive before the existing extraction checks.
+Standalone `verify-linux.sh` now requires `OBS_CI_ENGINE_ROOT` pointing to
+a built shared engine checkout. Hosted qualification is still required.
