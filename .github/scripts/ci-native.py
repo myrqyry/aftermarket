@@ -7,9 +7,9 @@ import native_sdk as sdk
 MODULE = "aftermarket"
 
 def configure(root, work, target, version):
-    # Build the complete plugin. Linux remains the native UI runtime test
-    # gate; POSIX-specific installer and GUI tests need separate native ports.
-    return ["-DBUILD_TESTING=OFF",
+    # Run the portable inspector regression on every native host. The full
+    # suite retains its Linux-only POSIX installer and GUI test requirements.
+    return ["-DBUILD_TESTING=OFF", "-DAFTERMARKET_SHARED_INSPECTOR_TEST=ON",
             "-DAFTERMARKET_PACKAGE_LAYOUT=" + ("legacy" if version=="32.2.0" else "modern")]
 
 def sign_restart_helper(helper, target, *, run=sdk.run):

@@ -7,10 +7,15 @@
 #include <QSpinBox>
 #include <QComboBox>
 #include <QCheckBox>
+#include <QLabel>
+#include <QPainter>
+#include <QMouseEvent>
 #include <QFormLayout>
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QScrollArea>
+#include <QTimer>
+#include <QEvent>
 #include <QStyleOptionSpinBox>
 #include <QStyle>
 #include <QJsonDocument>
@@ -51,7 +56,7 @@ public:
  QSize minimumSizeHint()const override{
   QStyleOptionSpinBox opt;this->initStyleOption(&opt);
   const auto fm=this->fontMetrics();
-  return this->style()->sizeFromContents(QStyle::CT_SpinBox,&opt,QSize(fm.horizontalAdvance("-000.0"),fm.height()),this);
+  return this->style()->sizeFromContents(QStyle::CT_SpinBox,&opt,QSize(fm.horizontalAdvance("-0.0"),fm.height()),this);
  }
  QSize sizeHint()const override{return minimumSizeHint();}
 };
@@ -67,8 +72,36 @@ protected:
   return text;
  }
 };
+// A single word must not force the form wider than its viewport. Preserve
+// the full label and allow the layout to give it a narrower width.
+class InspectorLabel : public QLabel {
+public:
+ explicit InspectorLabel(const QString&text,QWidget*parent):QLabel(text,parent){setWordWrap(true);setToolTip(text);setAccessibleName(text);setSizePolicy(QSizePolicy::Preferred,QSizePolicy::Preferred);}
+ QSize minimumSizeHint()const override{return QSize(fontMetrics().maxWidth(),fontMetrics().height());}
+ int heightForWidth(int width)const override{
+  return fontMetrics().boundingRect(QRect(0,0,qMax(1,width),QWIDGETSIZE_MAX),Qt::TextWrapAnywhere,text()).height();
+ }
+protected:
+ void paintEvent(QPaintEvent*)override{
+  QPainter p(this);style()->drawItemText(&p,rect(),Qt::AlignLeft|Qt::AlignVCenter|Qt::TextWrapAnywhere,palette(),isEnabled(),text(),QPalette::WindowText);
+ }
+ void mouseReleaseEvent(QMouseEvent*event)override{
+  if(auto*button=qobject_cast<QCheckBox*>(buddy());button&&button->isEnabled()&&event->button()==Qt::LeftButton&&rect().contains(event->position().toPoint())){button->click();event->accept();return;}
+  QLabel::mouseReleaseEvent(event);
+ }
+};
+// The checkbox indicator remains native; its caption is separately wrapped
+// so a large native font cannot impose a single-line minimum on the form.
+class InspectorCheckBox : public QCheckBox {
+public:
+ explicit InspectorCheckBox(QWidget*parent):QCheckBox(parent){setSizePolicy(QSizePolicy::Fixed,QSizePolicy::Fixed);}
+};
 class TransformEditor : public QWidget {
  QWidget *form;
+ QScrollArea *scroll;
+ QWidget *viewport=nullptr;
+ QList<QBoxLayout*> numericPairs;
+ bool reflowPending=false;
  QDoubleSpinBox *posX,*posY,*scaleX,*scaleY,*rot,*boundsX,*boundsY;
  QSpinBox *left,*top,*right,*bottom;
  QComboBox *align,*boundsType,*boundsAlign;
@@ -96,7 +129,7 @@ class TransformEditor : public QWidget {
  }
  QSpinBox*crop(){auto*b=new InspectorNumber<QSpinBox>(form);b->setRange(0,100000000);b->setKeyboardTracking(true);connect(b,&QSpinBox::valueChanged,this,[this]{updateActions();});return b;}
  static void compactCombo(QComboBox*b){
-  b->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);b->setMinimumContentsLength(6);b->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Fixed);
+  b->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);b->setMinimumContentsLength(4);b->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Fixed);
   auto update=[b]{b->setToolTip(b->currentText());};QObject::connect(b,&QComboBox::currentTextChanged,b,update);update();
  }
  static void describe(QWidget*w,const QString&name){w->setAccessibleName(name);w->setToolTip(name);}
@@ -105,23 +138,51 @@ class TransformEditor : public QWidget {
   for(auto p:QList<QPair<QString,int>>{{"Top left",5},{"Top",4},{"Top right",6},{"Left",1},{"Center",0},{"Right",2},{"Bottom left",9},{"Bottom",8},{"Bottom right",10}})b->addItem(p.first,p.second);
   compactCombo(b);connect(b,&QComboBox::currentIndexChanged,this,[this]{updateActions();});return b;
  }
- static QWidget*pair(QWidget*a,QWidget*b){auto*w=new QWidget;auto*l=new QHBoxLayout(w);l->setContentsMargins(0,0,0,0);l->setSpacing(3);l->addWidget(a,1);l->addWidget(b,1);return w;}
+ QWidget*pair(QWidget*a,QWidget*b){
+  auto*w=new QWidget;auto*l=new QHBoxLayout(w);l->setContentsMargins(0,0,0,0);l->setSpacing(3);l->addWidget(a,1);l->addWidget(b,1);numericPairs.append(l);return w;
+ }
+ void reflow(){
+  auto*f=static_cast<QFormLayout*>(form->layout());
+  const int available=scroll->viewport()->width()-f->contentsMargins().left()-f->contentsMargins().right();
+  if(available<=0)return;
+  // Switch paired controls to a vertical layout if the real native font
+  // and style make a horizontal pair wider than the entire viewport.
+  for(auto*l:numericPairs){
+   const int need=l->itemAt(0)->minimumSize().width()+l->spacing()+l->itemAt(1)->minimumSize().width();
+   const auto direction=need>available?QBoxLayout::TopToBottom:QBoxLayout::LeftToRight;
+   if(l->direction()!=direction)l->setDirection(direction);
+  }
+ }
+ void scheduleReflow(){
+  if(reflowPending)return;
+  reflowPending=true;
+  QTimer::singleShot(0,this,[this]{reflowPending=false;reflow();});
+ }
+protected:
+ bool eventFilter(QObject*object,QEvent*event)override{
+  if((object==viewport&&event->type()==QEvent::Resize)||
+     (object==form&&(event->type()==QEvent::FontChange||event->type()==QEvent::StyleChange||event->type()==QEvent::LayoutRequest)))scheduleReflow();
+  return QWidget::eventFilter(object,event);
+ }
+
 public:
  std::function<void()> onChanged;
  explicit TransformEditor(QWidget*parent=nullptr):QWidget(parent){
   auto*tl=new QVBoxLayout(this);tl->setContentsMargins(0,0,0,0);
-  auto*area=new QScrollArea(this);area->setObjectName("transformScroll");area->setWidgetResizable(true);area->setFrameShape(QFrame::NoFrame);form=new QWidget;auto*f=new QFormLayout(form);f->setContentsMargins(2,2,2,2);f->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);f->setRowWrapPolicy(QFormLayout::WrapLongRows);
+  auto*area=scroll=new QScrollArea(this);area->setObjectName("transformScroll");area->setWidgetResizable(true);area->setFrameShape(QFrame::NoFrame);form=new QWidget;auto*f=new QFormLayout(form);f->setContentsMargins(2,2,2,2);f->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);f->setRowWrapPolicy(QFormLayout::WrapLongRows);
   posX=number("positionX");posY=number("positionY");scaleX=number("scaleX");scaleY=number("scaleY");rot=number("rotation");
   boundsX=number("boundsX",0);boundsY=number("boundsY",0);left=crop();top=crop();right=crop();bottom=crop();align=alignment();boundsAlign=alignment();
   boundsType=new QComboBox(form);boundsType->setObjectName("boundsType");for(auto s:{"None","Stretch","Scale inner","Scale outer","Scale to width","Scale to height","Maximum size"})boundsType->addItem(s,boundsType->count());
-  connect(boundsType,&QComboBox::currentIndexChanged,this,[this]{updateActions();});cropBounds=new QCheckBox("Crop to bounds",form);connect(cropBounds,&QCheckBox::toggled,this,[this]{updateActions();});
+  connect(boundsType,&QComboBox::currentIndexChanged,this,[this]{updateActions();});cropBounds=new InspectorCheckBox(form);connect(cropBounds,&QCheckBox::toggled,this,[this]{updateActions();});
   compactCombo(boundsType);
   describe(posX,"Position X");describe(posY,"Position Y");describe(scaleX,"Scale X");describe(scaleY,"Scale Y");
   describe(rot,"Rotation in degrees");describe(align,"Item alignment");describe(boundsType,"Bounding box type");
-  describe(boundsX,"Bounds width");describe(boundsY,"Bounds height");describe(boundsAlign,"Bounds alignment");
+  describe(boundsX,"Bounds width");describe(boundsY,"Bounds height");describe(boundsAlign,"Bounds alignment");describe(cropBounds,"Crop to bounds");
   describe(left,"Crop left");describe(top,"Crop top");describe(right,"Crop right");describe(bottom,"Crop bottom");
-  f->addRow("Position X/Y",pair(posX,posY));f->addRow("Scale X/Y",pair(scaleX,scaleY));f->addRow("Rotation",rot);f->addRow("Alignment",align);f->addRow("Bounds",boundsType);f->addRow("Size W/H",pair(boundsX,boundsY));f->addRow("Bounds align",boundsAlign);f->addRow("",cropBounds);f->addRow("Crop L/T",pair(left,top));f->addRow("Crop R/B",pair(right,bottom));
+  auto add=[&](const QString&text,QWidget*field){auto*label=new InspectorLabel(text,form);label->setBuddy(field);f->addRow(label,field);};
+  add("Position X/Y",pair(posX,posY));add("Scale X/Y",pair(scaleX,scaleY));add("Rotation",rot);add("Alignment",align);add("Bounds",boundsType);add("Size W/H",pair(boundsX,boundsY));add("Bounds align",boundsAlign);add("Crop to bounds",cropBounds);add("Crop L/T",pair(left,top));add("Crop R/B",pair(right,bottom));
   area->setWidget(form);area->setMinimumHeight(84);tl->addWidget(area,1);
+  viewport=area->viewport();form->installEventFilter(this);viewport->installEventFilter(this);
   updateActions();
  }
  TransformState original()const{return base;}

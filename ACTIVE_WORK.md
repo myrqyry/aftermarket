@@ -4746,3 +4746,19 @@ cross-platform qualification in this pass.
   Remaining: extend accounting to Sight and HyperShaderFX;
   qualify physical GPU/streaming overhead and cross-platform
   behavior. No active install or push.
+
+## 2026-12-04 — Synchronize canonical inspector and qualify native UI
+
+Vendor Unscene `d108884af7a935454c160c5eb1210451c5c0ef58` via the existing
+sync script; SHA-256 verified against origin.json. RED old mirror at
+300px/30px font minimum 454px vs 284px viewport; GREEN 150px vs 284px
+and 150px vs 234px at 250px, no horizontal scroll. Offscreen also passed.
+Added portable shared-inspector CTest, including caption/accessibility,
+checkbox click, locked-item and precise unchanged transform checks.
+Native-only configuration builds this test independently of POSIX cases;
+Linux minimum 50, native minimum 1. Clean OBS32 Linux build and final
+caption rebuild passed 58/58 CTests, native-only 1/1, actual isolated OBS
+32.2.0 integration probe 39/39 on final module. Prior hosted candidate
+25fb9b6 completed all 8 legs in run 47474494196; new revision still needs
+hosted confirmation. Original local main (nine unrelated diagnostics
+commits ahead of remote) left untouched. No installation or main merge.

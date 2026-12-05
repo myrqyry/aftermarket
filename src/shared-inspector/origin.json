@@ -1,6 +1,6 @@
 {
   "repository": "https://github.com/myrqyry/unscene",
-  "commit": "7cf66a0d1dfb5425d3b3f1a2bf2e4119536b40b5",
+  "commit": "d108884af7a935454c160c5eb1210451c5c0ef58",
   "path": "src/shared-inspector/transform-editor.hpp",
-  "sha256": "22f577a7f408cbf4e265256c1503214b8d9c7aca1260239c947615be6fb732fc"
+  "sha256": "29cb821e065c9e40546246b5a9528736d12a4031d315812f2d22e7a83ade90c6"
 }
