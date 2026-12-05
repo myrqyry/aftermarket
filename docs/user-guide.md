@@ -1839,6 +1839,11 @@ Supported versioned public procedure contracts:
 - Sight unified tracking: `sight_tracking_capture_stats_v1` and
   `sight_tracking_shared_capture_stats_v1`: submitted captures,
   buffer growths, direct/shared/resampled captures, full-resolution renders.
+- Sight Cutout: `sight_longpipe_warp_stats_v1`: completed CUDA/CPU
+  motion-flow warps and explicitly reported VRAM admission denials.
+  These are lifetime counters, not stationary blends or total GPU
+  memory. Older Sight modules show unavailable; a newer module paired
+  with an older sidecar may not identify specific VRAM denials.
 - HyperShaderFX: `hypershader_mp_capture_stats_v1`: busy capture
   skips, staging requests and submissions.
 - EmuLensFX: `emulens_resource_stats_v1`: retained common targets.

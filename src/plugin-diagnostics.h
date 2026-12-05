@@ -99,13 +99,14 @@ inline RenderloomDiagnostics renderloomDiagnostics(){
 
 // The contracts below expose independent cumulative counters. A snapshot
 // can overlap a render; do not derive exact ratios from different calls.
-enum class CounterPlugin {None, Sight, HyperShader, EmuLens};
+enum class CounterPlugin {None, Sight, SightCutout, HyperShader, EmuLens};
 inline CounterPlugin counterPlugin(obs_source_t *s){
     const char *id=obs_source_get_unversioned_id(s);
     if(!id)return CounterPlugin::None;
     const auto type=obs_source_get_type(s);
     if(type==OBS_SOURCE_TYPE_FILTER){
         if(!std::strcmp(id,"lll.sight.unified_tracking_filter"))return CounterPlugin::Sight;
+        if(!std::strcmp(id,"lll.sight.u2net_filter"))return CounterPlugin::SightCutout;
         if(!std::strcmp(id,"emulens"))return CounterPlugin::EmuLens;
         if(!std::strcmp(id,"hypershader_filter"))return CounterPlugin::HyperShader;
     }
@@ -204,6 +205,12 @@ inline DiagnosticSnapshot pluginDiagnosticsSnapshot(){
                 {{"captures","Submitted captures"},{"growths","Buffer growths"}},&item.metrics));
             lines.append(counterLines(handler,"sight_tracking_shared_capture_stats_v1","Shared image capture",
                 {{"direct","Direct captures"},{"shared","Shared captures"},{"scaled","Resampled captures"},{"full","Full-resolution renders"}},&item.metrics));
+            break;
+        case CounterPlugin::SightCutout:
+            item.plugin="Sight Cutout";
+            lines<<""<<"Sight Cutout — "+label;
+            lines.append(counterLines(handler,"sight_longpipe_warp_stats_v1","Longpipe warp",
+                {{"gpu_warps","CUDA warps"},{"cpu_warps","CPU warps"},{"memory_denials","Reported VRAM admission denials"}},&item.metrics));
             break;
         case CounterPlugin::HyperShader:
             item.plugin="HyperShaderFX";

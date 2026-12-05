@@ -1,5 +1,10 @@
 # Active work
 
+## 2026-12-04 — Sight Longpipe admission diagnostics
+
+- Added optional read-only Sight Cutout metrics to the existing plugin diagnostics dashboard: completed CUDA warps, CPU warps, and reported VRAM admission denials. Uses the producer's versioned per-source procedure sight_longpipe_warp_stats_v1; no hard dependency, render-thread calls, or GPU sampling added. Older producers remain unavailable; older sidecars cannot identify specific denials.
+- RED consumer fixture failed because the known cutout source was omitted; GREEN native libobs consumer fixture verifies valid, missing, and malformed counters; rebuilt actual Aftermarket module; full 57/57 CTest passed after final edit. Sight producer commit 1cd3114 independently passed actual CUDA dual-filter OBS normal/forced-pressure probes with precise counters. Combined actual GUI + updated producer not yet exercised. Logs /tmp/am-warp-telemetry-final-{build,ctest}.log. No installation or push.
+
 ## 2026-12-04 — Documentation and synchronization checkpoint
 
 - Reconciled README, user guide, CI guide and project summary with the

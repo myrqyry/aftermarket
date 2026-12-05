@@ -19,6 +19,10 @@ void *counterSource(obs_data_t*,obs_source_t*s){
             [](void*,calldata_t*c){calldata_set_int(c,"captures",120);calldata_set_int(c,"growths",4);},nullptr);
         proc_handler_add(h,"void sight_tracking_shared_capture_stats_v1(out int direct, out int shared, out int scaled, out int full)",
             [](void*,calldata_t*c){calldata_set_int(c,"direct",20);calldata_set_int(c,"shared",malformed?-1:100);calldata_set_int(c,"scaled",80);if(!malformed)calldata_set_int(c,"full",110);},nullptr);
+    }else if(id=="lll.sight.u2net_filter"){
+        if(std::string(obs_source_get_name(s))=="Legacy cutout")return s;
+        proc_handler_add(h,"void sight_longpipe_warp_stats_v1(out int gpu_warps, out int cpu_warps, out int memory_denials)",
+            [](void*,calldata_t*c){calldata_set_int(c,"gpu_warps",7);calldata_set_int(c,"cpu_warps",12);calldata_set_int(c,"memory_denials",malformed?-1:3);},nullptr);
     }else if(id=="hypershader_filter"){
         proc_handler_add(h,"void hypershader_mp_capture_stats_v1(out int busy_skips, out int staged, out int submitted)",
             [](void*,calldata_t*c){calldata_set_int(c,"busy_skips",90);calldata_set_int(c,"staged",120);calldata_set_int(c,"submitted",119);},nullptr);
@@ -60,7 +64,7 @@ int main(int argc,char**argv){
     obs_source_release(f);
     obs_queue_task(OBS_TASK_DESTROY,[](void*){},nullptr,true);
     CHECK(augment::renderloomDiagnostics().rows.isEmpty());
-    const char* ids[]={"lll.sight.unified_tracking_filter","hypershader_filter","emulens","unrelated_filter"};
+    const char* ids[]={"lll.sight.unified_tracking_filter","hypershader_filter","emulens","unrelated_filter","lll.sight.u2net_filter"};
     std::vector<obs_source_t*> instances;
     for(const auto *id:ids){
         obs_source_info counter=i;counter.id=id;counter.create=counterSource;
@@ -69,11 +73,19 @@ int main(int argc,char**argv){
         instances.push_back(instance);
     }
     obs_source_set_enabled(instances[1],false);
+    auto *legacy=obs_source_create_private("lll.sight.u2net_filter","Legacy cutout",nullptr);
+    CHECK(legacy);
+    instances.push_back(legacy);
     const auto snapshot=augment::pluginDiagnosticsSnapshot();
-    CHECK(snapshot.instances.size()==3);
+    CHECK(snapshot.instances.size()==5);
     for(const auto &instance:snapshot.instances){
         CHECK(instance.identity);
         if(instance.plugin=="Sight")CHECK(instance.metrics.size()==6&&instance.metrics[0].value==120&&instance.metrics[3].value==100);
+        if(instance.plugin=="Sight Cutout"){
+            CHECK(instance.metrics.size()==3&&instance.metrics[2].label=="Reported VRAM admission denials");
+            if(instance.name=="Legacy cutout")CHECK(!instance.metrics[0].value&&!instance.metrics[1].value&&!instance.metrics[2].value);
+            else CHECK(instance.metrics[0].value==7&&instance.metrics[1].value==12&&instance.metrics[2].value==3);
+        }
         if(instance.plugin=="HyperShaderFX")CHECK(instance.metrics.size()==3&&instance.metrics[0].value==90&&!instance.enabled);
         if(instance.plugin=="EmuLensFX")CHECK(instance.metrics.size()==2&&instance.metrics[0].value==42&&instance.metrics[1].bytes&&instance.metrics[1].value==196608);
     }
@@ -90,6 +102,7 @@ int main(int argc,char**argv){
     for(const auto &instance:invalid.instances)if(instance.plugin=="EmuLensFX")
         CHECK(instance.metrics.size()==2&&instance.metrics[1].bytes&&!instance.metrics[1].value);
     CHECK(report.contains("Owned color textures: unavailable"));
+    CHECK(report.contains("Longpipe warp: unavailable")&&!report.contains("CUDA warps: 7"));
     for(auto *instance:instances)obs_source_release(instance);
     obs_queue_task(OBS_TASK_DESTROY,[](void*){},nullptr,true);
     CHECK(!augment::pluginDiagnosticsText().contains("Submitted captures: 120"));

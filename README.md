@@ -458,7 +458,8 @@ modeless dashboard of compatible plugin instances. Manual refresh is the
 default; **Live (1 s)** samples only while the dashboard is open. Copy a
 report to inspect lifetime counters and changes since the previous sample.
 
-Renderloom cache hits and logical budget, Sight capture work, HyperShaderFX
+Renderloom cache hits and logical budget, Sight capture work and Longpipe
+CPU/CUDA warps and reported VRAM admission denials, HyperShaderFX
 staging/submission counters and EmuLensFX retained targets are optional
 producer metrics. EmuLensFX also reports its owned color-texture byte
 gauge when supported. Device-wide dedicated VRAM occupancy is displayed
