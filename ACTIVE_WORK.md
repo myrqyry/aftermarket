@@ -1,5 +1,11 @@
 # Active work
 
+## 2026-12-04 — RVC pipeline history
+
+- Read optional `sound_rvc_pipeline_faults_v1` only for RVC instances. Show lifetime input overflow/wet underrun/wet overflow/timestamp gap counters, current classified error and separately labeled retained pipeline history. Unknown/malformed/legacy fields do not fabricate zero or a cause; Ready stays Ready.
+- RED consumer test missing metrics; GREEN 57/57. Actual isolated OBS GUI with actual Sound filter and protocol-only worker: 10/10 functional checks including initial zero, injected 200 ms gap, recovered Ready, `+1` delta, zero queue faults and healthy retry disabled. GUI exited 0 but reported 2 remaining allocations in both runs, including after explicit fixture teardown; cause not established, not leak-free qualification. Actual CUDA gap test separately passed in libobs, not in GUI. Evidence `/tmp/am-rvc-pipeline-full.log`, `/tmp/am-diagnostics-rvc.iyqLfb/obs.log` and `dashboard.png`.
+- Real RVC/Sight mixed CUDA stress exposed one wet underrun, one auto retry and failed strict wet continuity; standalone passed. No deployment or push.
+
 ## 2026-12-04 — DAC44 transport history and Longpipe audio pressure diagnostics
 
 - Dashboard consumes three optional read-only procedures: DAC44 four pipeline fault counters and historical classified transport failure (revision, stage, elapsed, bytes, errno, sequence, warm/live), Sight Cutout lifetime audio-pressure skips and per-refresh delta. Historical error remains labeled after recovery; empty/malformed/legacy distinct; no inference or scheduling changes.

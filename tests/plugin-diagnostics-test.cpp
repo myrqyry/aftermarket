@@ -27,8 +27,11 @@ void *counterSource(obs_data_t*,obs_source_t*s){
         proc_handler_add(h,"void mqr_inference_recovery_v1(in bool execute, in int revision, in bool confirm, out bool available, out bool clear_required, out int current_revision, out bool accepted)",
             [](void*,calldata_t*c){calldata_set_bool(c,"available",true);calldata_set_bool(c,"clear_required",true);calldata_set_int(c,"current_revision",3);calldata_set_bool(c,"accepted",calldata_bool(c,"execute")&&calldata_bool(c,"confirm")&&calldata_int(c,"revision")==3);},nullptr);
     }else if(id=="lll.sound.stts_rvc_filter"){
-        proc_handler_add(h,"void sound_rvc_native_v1(out string status, out int hops, out float processing_ms, out int delay_ms)",[](void*,calldata_t*c){calldata_set_string(c,"status","error");calldata_set_int(c,"hops",0);calldata_set_float(c,"processing_ms",0);calldata_set_int(c,"delay_ms",1500);},nullptr);
-        proc_handler_add(h,"void sound_rvc_fault_v1(out string code)",[](void*,calldata_t*c){if(!malformed)calldata_set_string(c,"code","gpu_headroom");},nullptr);
+        const std::string label=obs_source_get_name(s);
+        proc_handler_add(h,"void sound_rvc_native_v1(out string status, out int hops, out float processing_ms, out int delay_ms)",[](void*data,calldata_t*c){const std::string label=obs_source_get_name(static_cast<obs_source_t*>(data));calldata_set_string(c,"status",label=="Recovered RVC"||label=="Empty RVC"?"ready":"error");calldata_set_int(c,"hops",0);calldata_set_float(c,"processing_ms",0);calldata_set_int(c,"delay_ms",1500);},s);
+        proc_handler_add(h,"void sound_rvc_fault_v1(out string code)",[](void*data,calldata_t*c){if(!malformed)calldata_set_string(c,"code",std::string(obs_source_get_name(static_cast<obs_source_t*>(data)))=="Gap RVC"?"timestamp_gap":"gpu_headroom");},s);
+        if(label=="Legacy RVC")return s;
+        proc_handler_add(h,"void sound_rvc_pipeline_faults_v1(out int input_overflows, out int wet_underruns, out int wet_overflows, out int timestamp_gaps, out string last_fault)",[](void*data,calldata_t*c){const std::string label=obs_source_get_name(static_cast<obs_source_t*>(data));calldata_set_int(c,"input_overflows",0);calldata_set_int(c,"wet_underruns",malformed?-1:label=="Empty RVC"?0:3);calldata_set_int(c,"wet_overflows",0);calldata_set_int(c,"timestamp_gaps",label=="Gap RVC"?1:0);calldata_set_string(c,"last_fault",malformed?"unrecognized":label=="Empty RVC"?"none":label=="Gap RVC"?"timestamp_gap":"wet_underrun");},s);
     }else if(id=="lll.sound.dac_filter"){
         proc_handler_add(h,"void sound_dac_native_v1(out string status, out int hops, out float processing_ms, out int delay_ms, out int applied_token_mode)",
             [](void*,calldata_t*c){calldata_set_string(c,"status","waiting_gpu");calldata_set_int(c,"hops",0);calldata_set_float(c,"processing_ms",0);calldata_set_int(c,"delay_ms",400);},nullptr);
@@ -103,8 +106,11 @@ int main(int argc,char**argv){
     for(const auto*label:{"Legacy DAC44","Recovered DAC44","Empty DAC44"}){
         auto*extra=obs_source_create_private("lll.sound.dac44_filter",label,nullptr);CHECK(extra);instances.push_back(extra);
     }
+    for(const auto*label:{"Legacy RVC","Recovered RVC","Empty RVC","Gap RVC"}){
+        auto*extra=obs_source_create_private("lll.sound.stts_rvc_filter",label,nullptr);CHECK(extra);instances.push_back(extra);
+    }
     const auto snapshot=augment::pluginDiagnosticsSnapshot();
-    CHECK(snapshot.instances.size()==12);
+    CHECK(snapshot.instances.size()==16);
     for(const auto &instance:snapshot.instances){
         CHECK(instance.identity);
         if(instance.plugin=="Sight")CHECK(instance.metrics.size()>=6&&instance.metrics[0].value==120&&instance.metrics[3].value==100);
@@ -121,6 +127,14 @@ int main(int argc,char**argv){
         if(instance.plugin=="Sight Cutout"){
             CHECK(instance.metrics.size()>=4&&instance.metrics[3].label=="Audio pressure skips");
             CHECK(instance.name=="Legacy cutout"?!instance.metrics[3].value:instance.metrics[3].value==9);
+        }
+        if(instance.plugin=="Sound RVC"){
+            CHECK(instance.metrics.size()==6&&instance.metrics[3].label=="Wet underruns");
+            if(instance.name=="Legacy RVC")CHECK(!instance.metrics[3].value&&instance.status.contains("Pipeline history unavailable"));
+            else if(instance.name=="Empty RVC")CHECK(instance.metrics[3].value==0&&instance.status.contains("No recorded pipeline fault"));
+            else if(instance.name=="Gap RVC")CHECK(instance.metrics[5].value==1&&instance.status.contains("Timestamp discontinuity")&&instance.status.contains("Last pipeline fault"));
+            else CHECK(instance.metrics[3].value==3&&instance.status.contains("Last pipeline fault: Wet underrun"));
+            if(instance.name=="Recovered RVC")CHECK(instance.status.startsWith("ready"));
         }
         if(instance.plugin=="Sound DAC44"){
             CHECK(instance.metrics.size()==5&&instance.metrics[2].label=="Wet underruns");
@@ -156,6 +170,7 @@ int main(int argc,char**argv){
     CHECK(report.contains("Audio pressure: unavailable")&&!report.contains("Audio pressure skips: 9"));
     CHECK(report.contains("DAC44 pipeline faults: unavailable")&&!report.contains("Wet underruns: 2"));
     CHECK(!report.contains("85.6 ms"));
+    CHECK(report.contains("RVC pipeline faults: unavailable")&&!report.contains("Wet underruns: 3")&&!report.contains("Last pipeline fault: Wet underrun"));
     for(auto *instance:instances)obs_source_release(instance);
     obs_queue_task(OBS_TASK_DESTROY,[](void*){},nullptr,true);
     CHECK(!augment::pluginDiagnosticsText().contains("Submitted captures: 120"));
