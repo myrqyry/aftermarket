@@ -32,10 +32,21 @@ void *counterSource(obs_data_t*,obs_source_t*s){
     }else if(id=="lll.sound.dac_filter"){
         proc_handler_add(h,"void sound_dac_native_v1(out string status, out int hops, out float processing_ms, out int delay_ms, out int applied_token_mode)",
             [](void*,calldata_t*c){calldata_set_string(c,"status","waiting_gpu");calldata_set_int(c,"hops",0);calldata_set_float(c,"processing_ms",0);calldata_set_int(c,"delay_ms",400);},nullptr);
+    }else if(id=="lll.sound.dac44_filter"){
+        const std::string label=obs_source_get_name(s);
+        proc_handler_add(h,"void sound_dac44_native_v1(out string status, out int hops, out float processing_ms, out int delay_ms)",
+            [](void*data,calldata_t*c){calldata_set_string(c,"status",static_cast<obs_source_t*>(data)&&std::string(obs_source_get_name(static_cast<obs_source_t*>(data)))=="Recovered DAC44"?"ready":"error");calldata_set_int(c,"hops",23);calldata_set_float(c,"processing_ms",54.);calldata_set_int(c,"delay_ms",480);},s);
+        if(label=="Legacy DAC44")return s;
+        proc_handler_add(h,"void sound_dac44_pipeline_faults_v1(out int input_overflows, out int wet_underruns, out int wet_overflows, out int timestamp_gaps)",
+            [](void*,calldata_t*c){calldata_set_int(c,"input_overflows",0);calldata_set_int(c,"wet_underruns",malformed?-1:2);calldata_set_int(c,"wet_overflows",0);calldata_set_int(c,"timestamp_gaps",1);},nullptr);
+        proc_handler_add(h,"void sound_dac44_transport_failure_v1(out string reason, out string stage, out int sequence, out int bytes, out int errno_value, out float elapsed_ms, out bool warm, out int revision)",
+            [](void*data,calldata_t*c){const auto label=std::string(obs_source_get_name(static_cast<obs_source_t*>(data)));
+                calldata_set_string(c,"reason",label=="Empty DAC44"?"":"deadline");calldata_set_string(c,"stage",label=="Empty DAC44"?"":"reply_header");calldata_set_int(c,"sequence",label=="Empty DAC44"?0:24);calldata_set_int(c,"bytes",0);calldata_set_int(c,"errno_value",0);calldata_set_float(c,"elapsed_ms",malformed?-1.:85.587);calldata_set_bool(c,"warm",false);calldata_set_int(c,"revision",label=="Empty DAC44"?0:1);},s);
     }else if(id=="lll.sight.u2net_filter"){
         if(std::string(obs_source_get_name(s))=="Legacy cutout")return s;
         proc_handler_add(h,"void sight_longpipe_warp_stats_v1(out int gpu_warps, out int cpu_warps, out int memory_denials)",
             [](void*,calldata_t*c){calldata_set_int(c,"gpu_warps",7);calldata_set_int(c,"cpu_warps",12);calldata_set_int(c,"memory_denials",malformed?-1:3);},nullptr);
+        proc_handler_add(h,"void sight_longpipe_audio_pressure_v1(out int skips)",[](void*,calldata_t*c){calldata_set_int(c,"skips",malformed?-1:9);},nullptr);
     }else if(id=="hypershader_filter"){
         proc_handler_add(h,"void hypershader_mp_capture_stats_v1(out int busy_skips, out int staged, out int submitted)",
             [](void*,calldata_t*c){calldata_set_int(c,"busy_skips",90);calldata_set_int(c,"staged",120);calldata_set_int(c,"submitted",119);},nullptr);
@@ -77,7 +88,7 @@ int main(int argc,char**argv){
     obs_source_release(f);
     obs_queue_task(OBS_TASK_DESTROY,[](void*){},nullptr,true);
     CHECK(augment::renderloomDiagnostics().rows.isEmpty());
-    const char* ids[]={"lll.sight.unified_tracking_filter","hypershader_filter","emulens","unrelated_filter","lll.sight.u2net_filter","lll.sound.dac_filter","lll.sight.native_sd_live_filter","lll.sound.stts_rvc_filter"};
+    const char* ids[]={"lll.sight.unified_tracking_filter","hypershader_filter","emulens","unrelated_filter","lll.sight.u2net_filter","lll.sound.dac_filter","lll.sight.native_sd_live_filter","lll.sound.stts_rvc_filter","lll.sound.dac44_filter"};
     std::vector<obs_source_t*> instances;
     for(const auto *id:ids){
         obs_source_info counter=i;counter.id=id;counter.create=counterSource;
@@ -89,8 +100,11 @@ int main(int argc,char**argv){
     auto *legacy=obs_source_create_private("lll.sight.u2net_filter","Legacy cutout",nullptr);
     CHECK(legacy);
     instances.push_back(legacy);
+    for(const auto*label:{"Legacy DAC44","Recovered DAC44","Empty DAC44"}){
+        auto*extra=obs_source_create_private("lll.sound.dac44_filter",label,nullptr);CHECK(extra);instances.push_back(extra);
+    }
     const auto snapshot=augment::pluginDiagnosticsSnapshot();
-    CHECK(snapshot.instances.size()==8);
+    CHECK(snapshot.instances.size()==12);
     for(const auto &instance:snapshot.instances){
         CHECK(instance.identity);
         if(instance.plugin=="Sight")CHECK(instance.metrics.size()>=6&&instance.metrics[0].value==120&&instance.metrics[3].value==100);
@@ -103,6 +117,20 @@ int main(int argc,char**argv){
             CHECK(instance.metrics.size()>=3&&instance.metrics[2].label=="Reported VRAM admission denials");
             if(instance.name=="Legacy cutout")CHECK(!instance.metrics[0].value&&!instance.metrics[1].value&&!instance.metrics[2].value);
             else CHECK(instance.metrics[0].value==7&&instance.metrics[1].value==12&&instance.metrics[2].value==3);
+        }
+        if(instance.plugin=="Sight Cutout"){
+            CHECK(instance.metrics.size()>=4&&instance.metrics[3].label=="Audio pressure skips");
+            CHECK(instance.name=="Legacy cutout"?!instance.metrics[3].value:instance.metrics[3].value==9);
+        }
+        if(instance.plugin=="Sound DAC44"){
+            CHECK(instance.metrics.size()==5&&instance.metrics[2].label=="Wet underruns");
+            if(instance.name=="Legacy DAC44")CHECK(!instance.metrics[2].value&&instance.status.contains("Transport history unavailable"));
+            else {
+                CHECK(instance.metrics[2].value==2);
+                if(instance.name=="Empty DAC44")CHECK(instance.status.contains("No recorded transport failure"));
+                else CHECK(instance.status.contains("Last transport failure")&&instance.status.contains("Deadline")&&instance.status.contains("reply header")&&instance.status.contains("85.6 ms")&&instance.status.contains("revision 1"));
+                if(instance.name=="Recovered DAC44")CHECK(instance.status.startsWith("ready"));
+            }
         }
         if(instance.plugin=="HyperShaderFX")CHECK(instance.metrics.size()==3&&instance.metrics[0].value==90&&!instance.enabled);
         if(instance.plugin=="EmuLensFX")CHECK(instance.metrics.size()==2&&instance.metrics[0].value==42&&instance.metrics[1].bytes&&instance.metrics[1].value==196608);
@@ -125,6 +153,9 @@ int main(int argc,char**argv){
         CHECK(instance.metrics.size()==2&&instance.metrics[1].bytes&&!instance.metrics[1].value);
     CHECK(report.contains("Owned color textures: unavailable"));
     CHECK(report.contains("Longpipe warp: unavailable")&&!report.contains("CUDA warps: 7"));
+    CHECK(report.contains("Audio pressure: unavailable")&&!report.contains("Audio pressure skips: 9"));
+    CHECK(report.contains("DAC44 pipeline faults: unavailable")&&!report.contains("Wet underruns: 2"));
+    CHECK(!report.contains("85.6 ms"));
     for(auto *instance:instances)obs_source_release(instance);
     obs_queue_task(OBS_TASK_DESTROY,[](void*){},nullptr,true);
     CHECK(!augment::pluginDiagnosticsText().contains("Submitted captures: 120"));

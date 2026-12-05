@@ -1,5 +1,10 @@
 # Active work
 
+## 2026-12-04 — DAC44 transport history and Longpipe audio pressure diagnostics
+
+- Dashboard consumes three optional read-only procedures: DAC44 four pipeline fault counters and historical classified transport failure (revision, stage, elapsed, bytes, errno, sequence, warm/live), Sight Cutout lifetime audio-pressure skips and per-refresh delta. Historical error remains labeled after recovery; empty/malformed/legacy distinct; no inference or scheduling changes.
+- RED actual libobs consumer fixture missing new metrics; GREEN legacy/malformed/empty/recovered cases and full CTest 57/57. Same-process actual OBS frontend with rebuilt Aftermarket, Sound and Sight, real CUDA DAC44 and Longpipe models: confirmed child exit, peer-closure history and four counters shown, deterministic pressure lease produces real skips/delta, release resumes normal cadence. All 13 checks passed twice, OBS exit 0, zero reported leaks; first runner miscounted expected markers and returned failure, fixed and repeated successfully. Logs /tmp/am-diagnostics-pressure.s5uQaK/obs.log and dashboard.png, /tmp/am-pressure-ctest.log. No physical GL performance, sustained naturally triggered pressure with wet audio in same process, installation or push. Reproduction in docs/audio-pressure-diagnostics-qualification.md.
+
 ## 2026-12-04 — RVC fault diagnostics
 
 - Optional `sound_rvc_fault_v1` translates known current failed-source codes into bounded dashboard labels for memory headroom, CUDA runtime, initialization, inference, deadlines, transport, spawn/exit/signal, rejected/malformed reply and configuration. Missing/unknown fields do not invent a cause. No change to retry policy or other producers.

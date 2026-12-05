@@ -1842,6 +1842,18 @@ worker recovery counters. The generator exposes its existing running and
 context-loaded status and frame count. These are producer observations,
 not fresh GPU probes. Quiet can mean idle; configured delay is not a
 measured end-to-end latency. An unavailable producer is not a failed model.
+
+DAC44 also exposes lifetime input overflows, wet underruns, wet
+overflows and timestamp gaps. The Status column includes the last
+classified transport failure, stage, elapsed time, request sequence,
+transferred bytes, errno, warm/live phase and model revision when
+available. This is historical evidence: a ready source can retain a
+previous failure after retry. Hover over Status for the complete text.
+A deadline observation does not prove GPU saturation. Missing or invalid
+history is unavailable, distinct from no recorded failure. Sight Cutout
+reports lifetime audio-pressure skips and their refresh deltas. These
+count dropped captured frames under the opt-in cadence cap, not current
+pressure state, GPU time saved, or audio deadline protection.
 Reset counters may establish a new baseline; an unseen reload between
 samples can make a delta incomparable even if the new count is larger.
 Select a failed supported model row and click **Retry selected model**
@@ -1860,6 +1872,9 @@ Supported versioned public procedure contracts:
 - Sight generator: `sight_generator_stats_v1`.
 - Sight Live Diffusion: `sight_native_sd_live_status_v1` (displayed sequence, requested device, residency and reported failure).
 - Sound DAC/DAC44: `sound_dac_native_v1`, `sound_dac44_native_v1`.
+  DAC44 optional `sound_dac44_pipeline_faults_v1` and
+  `sound_dac44_transport_failure_v1` expose counters and retained
+  failure history.
 - Sound DDSP/RVC: `sound_ddsp_status_v1`, `sound_ddsp_recovery_v1`,
   `sound_rvc_native_v1`, `sound_rvc_recovery_v1`.
 
@@ -1874,6 +1889,7 @@ Supported versioned public procedure contracts:
   These are lifetime counters, not stationary blends or total GPU
   memory. Older Sight modules show unavailable; a newer module paired
   with an older sidecar may not identify specific VRAM denials.
+  Optional `sight_longpipe_audio_pressure_v1` counts cadence skips.
 - HyperShaderFX: `hypershader_mp_capture_stats_v1`: busy capture
   skips, staging requests and submissions.
 - EmuLensFX: `emulens_resource_stats_v1`: retained common targets.

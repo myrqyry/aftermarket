@@ -465,6 +465,8 @@ producer metrics. EmuLensFX also reports its owned color-texture byte
 gauge when supported. Device-wide dedicated VRAM occupancy is displayed
 separately; neither logical bytes nor counters measure total physical GPU
 memory or GPU-time savings. Missing telemetry is unavailable, not zero.
+Updated Sight and DAC44 producers also expose audio-pressure skips,
+pipeline fault counts and classified historical transport errors.
 The dashboard does not change plugin settings, start outputs, or throttle
 allocations. See the [diagnostics guide](docs/user-guide.md#plugin-diagnostics)
 for the exact producer contracts, lifetime-keyed deltas and qualification

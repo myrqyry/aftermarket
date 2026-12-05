@@ -222,6 +222,28 @@ inline QString soundInference(proc_handler_t*h,DiagnosticInstance&item,const cha
     }
     return item.status;
 }
+// A retained failure is historical, not necessarily the current fault.
+inline QString dac44TransportHistory(proc_handler_t*h){
+    calldata_t c{};
+    const char *reason=nullptr,*stage=nullptr;
+    long long seq=-1,bytes=-1,err=-1,rev=-1;double ms=-1;bool warm=false;
+    const bool ok=h&&proc_handler_call(h,"sound_dac44_transport_failure_v1",&c)&&
+        calldata_get_string(&c,"reason",&reason)&&reason&&calldata_get_string(&c,"stage",&stage)&&stage&&
+        calldata_get_int(&c,"sequence",&seq)&&seq>=0&&calldata_get_int(&c,"bytes",&bytes)&&bytes>=0&&
+        calldata_get_int(&c,"errno_value",&err)&&err>=0&&calldata_get_int(&c,"revision",&rev)&&rev>=0&&
+        calldata_get_float(&c,"elapsed_ms",&ms)&&std::isfinite(ms)&&ms>=0&&calldata_get_bool(&c,"warm",&warm);
+    QString result="Transport history unavailable";
+    if(ok){
+        const QMap<QString,QString> reasons{{"deadline","Deadline exceeded"},{"peer_closed","Peer closed"},{"io_error","System I/O failure"},{"pipeline_failed","Audio pipeline interrupted transfer"},{"reply_magic","Invalid reply magic"},{"reply_sequence","Invalid reply sequence"},{"reply_status","Worker rejected request"},{"reply_frames","Invalid reply frame count"},{"invalid_pcm","Invalid PCM"}};
+        const QMap<QString,QString> stages{{"request_header","request header"},{"request_pcm","request PCM"},{"reply_header","reply header"},{"reply_pcm","reply PCM"}};
+        const auto r=safeStatus(reason),t=safeStatus(stage);
+        if(r.isEmpty()&&t.isEmpty()&&seq==0&&rev==0)result="No recorded transport failure";
+        else if(seq>0&&rev>0&&reasons.contains(r)&&stages.contains(t))
+            result=QString("Last transport failure: %1 · %2 · %3 ms · seq %4 · %5 B · errno %6 · %7 · revision %8")
+                .arg(reasons.value(r),stages.value(t),QString::number(ms,'f',1)).arg(seq).arg(bytes).arg(err).arg(warm?"warmup":"live").arg(rev);
+    }
+    calldata_free(&c);return result;
+}
 inline QString generatorInference(proc_handler_t*h,DiagnosticInstance&item){
     calldata_t c;calldata_init(&c);const char*status=nullptr;long long frames=-1;bool running=false,loaded=false;
     bool ok=h&&proc_handler_call(h,"sight_generator_stats_v1",&c)&&calldata_get_string(&c,"status",&status)&&status&&
@@ -304,6 +326,8 @@ inline DiagnosticSnapshot pluginDiagnosticsSnapshot(){
             lines<<""<<"Sight Cutout — "+label;
             lines.append(counterLines(handler,"sight_longpipe_warp_stats_v1","Longpipe warp",
                 {{"gpu_warps","CUDA warps"},{"cpu_warps","CPU warps"},{"memory_denials","Reported VRAM admission denials"}},&item.metrics));
+            lines.append(counterLines(handler,"sight_longpipe_audio_pressure_v1","Audio pressure",
+                {{"skips","Audio pressure skips"}},&item.metrics));
             lines<<sightInference(handler,item);
             break;
         case CounterPlugin::SightInference:
@@ -315,7 +339,11 @@ inline DiagnosticSnapshot pluginDiagnosticsSnapshot(){
         case CounterPlugin::SoundDac:
             item.plugin="Sound DAC";lines<<""<<item.plugin+" — "+label<<soundInference(handler,item,"sound_dac_native_v1","processing_ms");break;
         case CounterPlugin::SoundDac44:
-            item.plugin="Sound DAC44";lines<<""<<item.plugin+" — "+label<<soundInference(handler,item,"sound_dac44_native_v1","processing_ms");break;
+            item.plugin="Sound DAC44";lines<<""<<item.plugin+" — "+label<<soundInference(handler,item,"sound_dac44_native_v1","processing_ms");
+            lines.append(counterLines(handler,"sound_dac44_pipeline_faults_v1","DAC44 pipeline faults",
+                {{"input_overflows","Input overflows"},{"wet_underruns","Wet underruns"},{"wet_overflows","Wet overflows"},{"timestamp_gaps","Timestamp gaps"}},&item.metrics));
+            {const auto history=dac44TransportHistory(handler);lines<<history;item.status+=" · "+history;}
+            break;
         case CounterPlugin::SoundDdsp:
             item.plugin="Sound DDSP";lines<<""<<item.plugin+" — "+label<<soundInference(handler,item,"sound_ddsp_status_v1","inference_ms","sound_ddsp_recovery_v1");break;
         case CounterPlugin::SoundRvc:
