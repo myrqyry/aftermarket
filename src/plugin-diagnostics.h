@@ -128,12 +128,14 @@ struct DiagnosticMetric {
     std::optional<uint64_t> value;
     bool bytes=false;
 };
+struct DiagnosticRecovery {bool available=false,clearRequired=false;long long revision=0;};
 struct DiagnosticInstance {
     OBSWeakSource identity;
     QString plugin,name;
     bool enabled=false;
     QList<DiagnosticMetric> metrics;
     QString status;
+    DiagnosticRecovery recovery;
 };
 struct DiagnosticSnapshot {
     QList<DiagnosticInstance> instances;
@@ -217,6 +219,28 @@ inline QString generatorInference(proc_handler_t*h,DiagnosticInstance&item){
     item.metrics.append({"Generated frames",ok?std::optional<uint64_t>(frames):std::nullopt,false});
     calldata_free(&c);return item.status;
 }
+inline bool recoverySupported(obs_source_t*s){
+    const auto kind=counterPlugin(s);
+    return kind==CounterPlugin::Sight||kind==CounterPlugin::SightInference||kind==CounterPlugin::SoundDac||kind==CounterPlugin::SoundDac44||kind==CounterPlugin::SoundDdsp||kind==CounterPlugin::SoundRvc;
+}
+inline DiagnosticRecovery readRecovery(obs_source_t*s){
+    DiagnosticRecovery r;
+    if(!s||obs_source_removed(s)||!obs_source_enabled(s)||!recoverySupported(s))return r;
+    auto*h=obs_source_get_proc_handler(s);calldata_t c;calldata_init(&c);
+    calldata_set_bool(&c,"execute",false);calldata_set_int(&c,"revision",0);calldata_set_bool(&c,"confirm",false);
+    if(!(h&&proc_handler_call(h,"mqr_inference_recovery_v1",&c)&&calldata_get_bool(&c,"available",&r.available)&&calldata_get_bool(&c,"clear_required",&r.clearRequired)&&calldata_get_int(&c,"current_revision",&r.revision)&&r.revision>=0))r={};
+    calldata_free(&c);return r;
+}
+inline bool requestRecovery(const DiagnosticInstance&item,bool confirmed){
+    if(!item.identity||!item.recovery.available||!item.enabled)return false;
+    OBSSourceAutoRelease source(obs_weak_source_get_source(item.identity));
+    const auto current=readRecovery(source);
+    if(!current.available||current.revision!=item.recovery.revision||current.clearRequired!=item.recovery.clearRequired||(current.clearRequired&&!confirmed))return false;
+    calldata_t c;calldata_init(&c);calldata_set_bool(&c,"execute",true);calldata_set_int(&c,"revision",current.revision);calldata_set_bool(&c,"confirm",confirmed);
+    auto*h=obs_source_get_proc_handler(source);bool accepted=false;
+    const bool ok=h&&proc_handler_call(h,"mqr_inference_recovery_v1",&c)&&calldata_get_bool(&c,"accepted",&accepted)&&accepted;
+    calldata_free(&c);return ok;
+}
 inline DiagnosticSnapshot pluginDiagnosticsSnapshot(){
     const auto cache=renderloomDiagnostics();
     DiagnosticSnapshot result;
@@ -291,6 +315,7 @@ inline DiagnosticSnapshot pluginDiagnosticsSnapshot(){
             break;
         default:break;
         }
+        item.recovery=readRecovery(s);
         if(!item.plugin.isEmpty())result.instances.append(item);
     }
     result.truncated=result.truncated||selected.truncated;

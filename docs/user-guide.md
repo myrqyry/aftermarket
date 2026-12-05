@@ -1829,7 +1829,7 @@ disabled-instance transitions have no comparable delta. Logical bytes
 are not counters and show no delta. The interval is actual elapsed
 time between refreshes, not a guarantee of fixed scheduling. Existing
 table cells are reused on refresh. Inactive filters may have older
-telemetry; the dashboard never alters settings, flushes caches,
+telemetry; automatic sampling never alters settings, flushes caches,
 enters graphics or estimates GPU-time savings from counter changes.
 
 Inference status is read-only. Sight reports the applied backend, load
@@ -1844,7 +1844,16 @@ not fresh GPU probes. Quiet can mean idle; configured delay is not a
 measured end-to-end latency. An unavailable producer is not a failed model.
 Reset counters may establish a new baseline; an unseen reload between
 samples can make a delta incomparable even if the new count is larger.
-This dashboard does not retry a model or clear persistent markers.
+Select a failed supported model row and click **Retry selected model**
+for an explicit worker-side retry. This supports tracking and Sound
+DAC/DAC44/DDSP/RVC. Healthy, loading, suspended, disabled and unavailable
+sources do not offer recovery. An interrupted RTMW initialization needs
+separate confirmation; the producer re-arms only the exact blocked model
+identity under its existing exclusive lock, without deleting the marker
+or overriding an active load. A stale revision, changed source, or changed
+confirmation requirement is refused. Accepted means queued, not recovered;
+watch the status for the outcome. Diffusion marker recovery still uses its
+existing manual path. Other plugins remain read-only.
 
 Supported versioned public procedure contracts:
 

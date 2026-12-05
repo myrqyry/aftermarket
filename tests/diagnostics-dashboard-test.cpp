@@ -8,7 +8,16 @@
 #define CHECK(x) do{if(!(x)){std::cerr<<__LINE__<<" "<<#x<<"\n";return 1;}}while(0)
 using namespace augment;
 static const char *name(void*){return "Fixture";}
-static void *create(obs_data_t*,obs_source_t*s){return s;}
+static int invoked=0;
+static long long revision=7;
+static bool clearRequired=false;
+static void *create(obs_data_t*,obs_source_t*s){
+    proc_handler_add(obs_source_get_proc_handler(s),"void mqr_inference_recovery_v1(in bool execute, in int revision, in bool confirm, out bool available, out bool clear_required, out int current_revision, out bool accepted)",[](void*,calldata_t*c){
+        calldata_set_bool(c,"available",true);calldata_set_bool(c,"clear_required",clearRequired);calldata_set_int(c,"current_revision",revision);
+        const bool ok=calldata_bool(c,"execute")&&calldata_int(c,"revision")==revision&&(!clearRequired||calldata_bool(c,"confirm"));
+        if(ok)++invoked;calldata_set_bool(c,"accepted",ok);
+    },nullptr);return s;
+}
 static void destroy(void*){}
 int main(int argc,char**argv){
  QApplication app(argc,argv);
@@ -19,7 +28,9 @@ int main(int argc,char**argv){
  auto *source=obs_source_create_private(info.id,"Duplicate name",nullptr);
  auto *second=obs_source_create_private(info.id,"Duplicate name",nullptr);
  auto *replacement=obs_source_create_private(info.id,"Duplicate name",nullptr);
- CHECK(source&&second&&replacement);
+ obs_source_info known=info;known.id="lll.sound.dac_filter";known.type=OBS_SOURCE_TYPE_FILTER;obs_register_source(&known);
+ auto *codec=obs_source_create_private(known.id,"Codec",nullptr);
+ CHECK(source&&second&&replacement&&codec);
  {
   DiagnosticSnapshot sample;
   sample.budget=RenderloomDiagnostics::Budget{16384,268435456};
@@ -56,13 +67,30 @@ int main(int argc,char**argv){
   sample.instances[0].status="Waiting for GPU admission";
   refresh->click();
   CHECK(table->item(0,5)&&table->item(0,5)->text()=="Waiting for GPU admission");
+  sample.instances[0].recovery={true,false,7};refresh->click();
+  auto *retry=dialog.findChild<QPushButton*>("aftermarket-diagnostics-retry");
+  CHECK(retry);table->selectRow(0);CHECK(retry->isEnabled());
+  // Fixture source ID is intentionally not a supported producer. It must
+  // never receive a recovery call even if a snapshot advertises one.
+  retry->click();CHECK(invoked==0);
+  sample.instances[0].identity=OBSGetWeakRef(codec);refresh->click();table->selectRow(0);
+  retry->click();CHECK(invoked==1);
+  revision=8;retry->click();CHECK(invoked==1); // stale revision refused
+  sample.instances[0].recovery={true,true,8};clearRequired=true;
+  CHECK(!requestRecovery(sample.instances[0],false)&&invoked==1);
+  CHECK(requestRecovery(sample.instances[0],true)&&invoked==2);
+  refresh->click();table->selectRow(0);
+  QTimer::singleShot(0,[]{if(auto*box=qobject_cast<QMessageBox*>(QApplication::activeModalWidget()))box->button(QMessageBox::Cancel)->click();});
+  retry->click();CHECK(invoked==2);
+  QTimer::singleShot(0,[]{if(auto*box=qobject_cast<QMessageBox*>(QApplication::activeModalWidget()))box->button(QMessageBox::Yes)->click();});
+  retry->click();CHECK(invoked==3);
   dialog.hide();app.processEvents();
   live->setChecked(true);
   CHECK(!dialog.samplingActive());
   dialog.show();app.processEvents();CHECK(dialog.samplingActive());
   dialog.hide();app.processEvents();CHECK(!dialog.samplingActive());
  }
- obs_source_release(replacement);obs_source_release(second);obs_source_release(source);
+ obs_source_release(codec);obs_source_release(replacement);obs_source_release(second);obs_source_release(source);
  obs_queue_task(OBS_TASK_DESTROY,[](void*){},nullptr,true);
  obs_shutdown();
  std::cout<<"DIAGNOSTICS_DASHBOARD_PASS\n";

@@ -16,6 +16,9 @@
 #include <QHideEvent>
 #include <QClipboard>
 #include <QApplication>
+#include <QMessageBox>
+#include <QSignalBlocker>
+#include <QPointer>
 #include <functional>
 
 namespace augment {
@@ -42,6 +45,7 @@ public:
         table_->setHorizontalHeaderLabels({"Plugin","Instance","Metric","Count / size","Change","Status"});
         table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
         table_->setSelectionBehavior(QAbstractItemView::SelectRows);
+        table_->setSelectionMode(QAbstractItemView::SingleSelection);
         table_->setAlternatingRowColors(true);
         table_->verticalHeader()->hide();
         auto *header=table_->horizontalHeader();
@@ -60,11 +64,28 @@ public:
         auto *copy=new QPushButton("Copy report",this);
         live_=new QCheckBox("Live (1 s)",this);
         live_->setObjectName("aftermarket-diagnostics-live");
-        actions->addWidget(refresh);actions->addWidget(copy);actions->addWidget(live_);actions->addStretch();
+        retry_=new QPushButton("Retry selected model",this);retry_->setObjectName("aftermarket-diagnostics-retry");retry_->setEnabled(false);
+        actions->addWidget(refresh);actions->addWidget(retry_);actions->addWidget(copy);actions->addWidget(live_);actions->addStretch();
         auto *close=new QPushButton("Close",this);actions->addWidget(close);
         layout->addLayout(actions);
         timer_.setInterval(1000);
         connect(&timer_,&QTimer::timeout,this,[this]{if(isVisible())refreshNow();});
+        connect(table_,&QTableWidget::itemSelectionChanged,this,[this]{updateRetry();});
+        connect(retry_,&QPushButton::clicked,this,[this]{
+            const auto selected=selectedInstance();if(!selected)return;
+            // Copy the weak identity and revision before the confirmation dialog
+            // runs its nested event loop; never retarget based on a row number.
+            const auto target=*selected;
+            QPointer<DiagnosticsDashboard> alive(this);
+            bool confirmed=false;
+            if(target.recovery.clearRequired){
+                confirmed=QMessageBox::question(this,"Retry interrupted initialization", "Retry this exact model configuration? OBS previously exited during initialization. This can crash again. A live initialization lock cannot be overridden.",QMessageBox::Yes|QMessageBox::Cancel,QMessageBox::Cancel)==QMessageBox::Yes;
+                if(!alive||!confirmed)return;
+            }
+            const bool accepted=requestRecovery(target,confirmed);
+            refreshNow();
+            interval_->setText((accepted?QStringLiteral("Retry requested; watch model status. "):QStringLiteral("Retry not accepted; source or status may have changed. "))+interval_->text());
+        });
         connect(refresh,&QPushButton::clicked,this,[this]{refreshNow();});
         connect(copy,&QPushButton::clicked,this,[this]{QApplication::clipboard()->setText(report_);});
         connect(close,&QPushButton::clicked,this,&QDialog::close);
@@ -86,6 +107,13 @@ protected:
         QDialog::hideEvent(e);
     }
 private:
+    const DiagnosticInstance* selectedInstance()const{
+        const auto selected=table_->selectedItems();if(selected.isEmpty())return nullptr;
+        const int row=selected.first()->row();
+        if(row<0||row>=rowInstances_.size())return nullptr;
+        const int index=rowInstances_[row];return index>=0&&index<previous_.instances.size()?&previous_.instances[index]:nullptr;
+    }
+    void updateRetry(){const auto*item=selectedInstance();retry_->setEnabled(item&&item->enabled&&item->recovery.available);}
     static QString bytes(uint64_t n){
         if(n<1024)return QString::number(n)+" B";
         if(n<1024*1024)return QString::number(double(n)/1024.,'f',1)+" KiB";
@@ -121,11 +149,16 @@ private:
         const auto ms=hadPrevious?elapsed_.restart():0;
         if(!hadPrevious)elapsed_.start();
         const auto scroll=table_->verticalScrollBar()->value();
+        OBSWeakSource selectedIdentity;
+        if(const auto*selected=selectedInstance())selectedIdentity=selected->identity;
+        const QSignalBlocker block(table_);
+        table_->clearSelection();rowInstances_.clear();
         table_->setUpdatesEnabled(false);
         int count=0;for(const auto &instance:current.instances)count+=int(instance.metrics.size());
         table_->setRowCount(count);
         int row=0;
         QStringList copied{vram,budget,current.details,"","Changes since previous refresh:"};
+        int selectedRow=-1,index=0;
         for(const auto &instance:current.instances){
             for(const auto &metric:instance.metrics){
                 const QString value=metric.value?(metric.bytes?bytes(*metric.value):QString::number(*metric.value)):QStringLiteral("Unavailable");
@@ -143,8 +176,11 @@ private:
                     if(item->toolTip()!=instance.status)item->setToolTip(instance.status);
                 }
                 copied<<instance.plugin+" / "+label+" / "+metric.label+": "+value+" (change "+delta+")";
+                rowInstances_.append(index);
+                if(selectedRow<0&&selectedIdentity&&instance.identity&&static_cast<obs_weak_source_t*>(selectedIdentity)==static_cast<obs_weak_source_t*>(instance.identity))selectedRow=row;
                 ++row;
             }
+            ++index;
         }
         table_->setUpdatesEnabled(true);
         table_->verticalScrollBar()->setValue(scroll);
@@ -154,6 +190,8 @@ private:
             "— means no comparable sample; disabled or reset counters establish a new baseline.");
         report_=copied.join('\n');
         previous_=std::move(current);
+        if(selectedRow>=0)table_->selectRow(selectedRow);
+        updateRetry();
     }
     Provider provider_;
     MemoryProvider memory_;
@@ -163,6 +201,8 @@ private:
     QLabel *memoryLabel_=nullptr,*interval_=nullptr;
     QTableWidget *table_=nullptr;
     QCheckBox *live_=nullptr;
+    QPushButton *retry_=nullptr;
+    QList<int> rowInstances_;
     QString report_;
 };
 }

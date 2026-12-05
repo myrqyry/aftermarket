@@ -1,5 +1,10 @@
 # Active work
 
+## 2026-12-04 — Explicit inference recovery controls
+
+- Existing diagnostics table now offers Retry selected model for eligible failed native tracking and Sound codec/DDSP/RVC instances. Selection follows weak source identity, not row index or source name. Only reviewed IDs and versioned recovery procedure; revalidate enabled/removed state, revision and confirmation requirement immediately before action. Interrupted RTMW requires explicit modal confirmation; cancellation, stale revision and unsupported producer rejected. Accepted is queued, not ready. Read-only sampling remains unchanged; diffusion recovery still manual.
+- RED dashboard fixture compile failed before recovery capability; GREEN native Qt tests cover actual button, allowed/unknown ID, stale revision, confirm/cancel. Rebuilt module; full 57/57 tests passed. Sight commit 30b8475 passed both real GPU tracker tests and seeded-marker isolated OBS actual 133-point retry; Sound commit e028b84 passed real DAC/DAC44 native helper termination/recovery and aligned dry timing. DDSP/RVC compile only. No combined installed GUI/producer test or full Sight/Sound suite. No install/push. Logs /tmp/am-recovery-{red,final-build,final-focused,full}.log. Unrelated generated cache preserved.
+
 ## 2026-12-04 — Sight and Sound inference diagnostics
 
 - Extended existing modeless diagnostics dashboard with visible Status column, optional Sight worker status (phase, backend, health, last latency, load error, model-epoch successes/failures), generator context status, Sound DAC/DAC44 admission/readiness and hop counts, DDSP/RVC processing and recovery counters. Known versioned read-only procedures only; no required plugin dependency, no new sampling when closed, missing/malformed telemetry unavailable. Copy report includes values and deltas. Does not clear crash markers or retry a source; reset detection is best effort. Native live diffusion and other Sound backends not yet included.
