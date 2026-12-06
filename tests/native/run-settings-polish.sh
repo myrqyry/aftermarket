@@ -18,5 +18,5 @@ set -e
 echo "OBS_EXIT=$rc"
 grep -E 'SETTINGSCHECK|SETTINGSDETAIL' "$root/obs.log" || true
 [[ "$rc" == 0 ]]
-[[ $(grep -c 'SETTINGSCHECK .*=[1]$' "$root/obs.log") == 8 ]]
+[[ $(grep -c 'SETTINGSCHECK .*=[1]$' "$root/obs.log") == 11 ]]
 ! grep -q 'SETTINGSCHECK .*=[0]$' "$root/obs.log"

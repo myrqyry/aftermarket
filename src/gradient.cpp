@@ -61,6 +61,13 @@ QString GradientSpec::patternDescription(const QString &id){
     if(id=="static")return "Stationary gradient.";
     return "Continuous forward travel.";
 }
+QStringList GradientSpec::ditherPatterns(){return {"bayer8","bayer4","bayer2","noise"};}
+QString GradientSpec::ditherPatternLabel(const QString &id){
+    if(id=="bayer4")return "Ordered 4 × 4";
+    if(id=="bayer2")return "Ordered 2 × 2";
+    if(id=="noise")return "Static noise";
+    return "Ordered 8 × 8";
+}
 bool GradientSpec::parse(const QJsonValue &value,GradientSpec &out) {
     GradientSpec next;
     if(value.isUndefined()) {out=next;return true;}
@@ -71,6 +78,15 @@ bool GradientSpec::parse(const QJsonValue &value,GradientSpec &out) {
     next.titlebars=o.value("titlebars").toBool(false);
     next.titlebarFill=o.value("titlebarFill").toBool(false);
     next.dither=o.value("dither").toBool(false);
+    if(o.contains("ditherStrength")){
+        const auto d=o.value("ditherStrength").toDouble(-1);
+        if(!std::isfinite(d)||d<0||d>100||std::floor(d)!=d)return false;
+        next.ditherStrength=int(d);
+    }
+    if(o.contains("ditherPattern")){
+        if(!o.value("ditherPattern").isString()||!ditherPatterns().contains(o.value("ditherPattern").toString()))return false;
+        next.ditherPattern=o.value("ditherPattern").toString();
+    }
     if(o.contains("pattern")){
         if(!o.value("pattern").isString()||!patterns().contains(o.value("pattern").toString()))return false;
         next.pattern=o.value("pattern").toString();
@@ -451,18 +467,31 @@ QBrush spatialGradientBrush(const QVector<QColor>& colors,const QString &pattern
     brush.setTransform(transform);return brush;
 }
 namespace {
-QImage orderedQuantize(const QImage &precise){
+QImage orderedQuantize(const QImage &precise,int strength,const QString &pattern){
     QImage quantized(precise.size(),QImage::Format_ARGB32_Premultiplied);
     if(quantized.isNull())return {};
     quantized.setDevicePixelRatio(precise.devicePixelRatio());
     const auto size=precise.size();
     static constexpr int bayer[8][8]={{0,32,8,40,2,34,10,42},{48,16,56,24,50,18,58,26},{12,44,4,36,14,46,6,38},{60,28,52,20,62,30,54,22},{3,35,11,43,1,33,9,41},{51,19,59,27,49,17,57,25},{15,47,7,39,13,45,5,37},{63,31,55,23,61,29,53,21}};
+    const int dimension=pattern=="bayer2"?2:pattern=="bayer4"?4:8;
+    const bool noise=pattern=="noise";
+    strength=qBound(0,strength,100);
     for(int y=0;y<size.height();++y){
         const auto *src=reinterpret_cast<const QRgba64*>(precise.constScanLine(y));
         auto *dst=reinterpret_cast<QRgb*>(quantized.scanLine(y));
         for(int x=0;x<size.width();++x){
-            const int threshold=bayer[y&7][x&7];
-            auto channel=[threshold](quint16 v){return int(v/257)+((int(v%257)*128>(2*threshold+1)*257)?1:0);};
+            // Center the threshold range on ordinary nearest rounding.
+            // At 100% the original Bayer 8 rule is exactly preserved.
+            int threshold=2*(bayer[y&(dimension-1)][x&(dimension-1)]/(64/(dimension*dimension)))+1;
+            threshold*=64/(dimension*dimension);
+            if(noise){
+                // Coordinate hash, not an RNG or a frame-dependent seed.
+                quint32 h=quint32(x)*0x9e3779b9u+quint32(y)*0x85ebca6bu+0x27d4eb2du;
+                h^=h>>16;h*=0x7feb352du;h^=h>>15;h*=0x846ca68bu;h^=h>>16;
+                threshold=2*int(h&63u)+1;
+            }
+            const int cutoff=(6400+(threshold-64)*strength)*257;
+            auto channel=[cutoff](quint16 v){return int(v/257)+((int(v%257)*12800>cutoff)?1:0);};
             const auto alpha=src[x].alpha8();
             dst[x]=qRgba(qMin(int(alpha),channel(src[x].red())),qMin(int(alpha),channel(src[x].green())),qMin(int(alpha),channel(src[x].blue())),alpha);
         }
@@ -473,20 +502,20 @@ QImage orderedQuantize(const QImage &precise){
 // Rasterize only the painted surface, at physical-pixel resolution, into
 // 16-bit channels. Ordered rounding spreads fractional 8-bit levels without
 // adding grain to exact colors or changing alpha. Stable across animation.
-QBrush ditheredGradientBrush(const QBrush &brush,const QRectF &rect,qreal dpr){
-    if(rect.isEmpty()||!std::isfinite(dpr)||dpr<=0||rect.width()*dpr>8192||rect.height()*dpr>8192)return brush;
+QBrush ditheredGradientBrush(const QBrush &brush,const QRectF &rect,qreal dpr,int strength,const QString &pattern){
+    if(strength<=0||rect.isEmpty()||!std::isfinite(dpr)||dpr<=0||rect.width()*dpr>8192||rect.height()*dpr>8192)return brush;
     const QSize size(qCeil(rect.width()*dpr),qCeil(rect.height()*dpr));
     if(size.isEmpty()||qint64(size.width())*size.height()>524288)return brush;
     QImage precise(size,QImage::Format_RGBX64);
     if(precise.isNull())return brush;
     precise.fill(Qt::black);
     {QPainter p(&precise);p.setRenderHint(QPainter::SmoothPixmapTransform);p.scale(size.width()/rect.width(),size.height()/rect.height());p.translate(-rect.topLeft());p.fillRect(rect,brush);}
-    const auto quantized=orderedQuantize(precise);
+    const auto quantized=orderedQuantize(precise,strength,pattern);
     if(quantized.isNull())return brush;
     QBrush result(quantized);QTransform transform;transform.translate(rect.x(),rect.y());transform.scale(rect.width()/size.width(),rect.height()/size.height());result.setTransform(transform);return result;
 }
 namespace {
-QBrush paintGradient(const QBrush& brush,const QRectF& rect,const GradientSpec& spec,qreal dpr){return spec.dither?ditheredGradientBrush(brush,rect,dpr):brush;}
+QBrush paintGradient(const QBrush& brush,const QRectF& rect,const GradientSpec& spec,qreal dpr){return spec.dithering()?ditheredGradientBrush(brush,rect,dpr,spec.ditherStrength,spec.ditherPattern):brush;}
 void setPatternStops(QGradient &g,const QVector<QColor>&colors,const QString &pattern,double phase){
     g.setStops(gradientPatternStops(colors,pattern,phase));
 }
@@ -811,7 +840,7 @@ public:
         p.setRenderHint(QPainter::SmoothPixmapTransform);
         const bool gradientActive=spec.enabled&&spec.sliders&&spec.accentStrength>0;
         const auto area=arc.adjusted(-2,-2,2,2);
-        auto brush=gradientActive&&isSpatialGradient(spec.pattern)?spatialGradientBrush(colors,spec.pattern,phase,area,spec.scale,spec.dither):QBrush(g);
+        auto brush=gradientActive&&isSpatialGradient(spec.pattern)?spatialGradientBrush(colors,spec.pattern,phase,area,spec.scale,spec.dithering()):QBrush(g);
         if(gradientActive)brush=paintGradient(brush,area,spec,devicePixelRatioF());
         paintRotaryFace(p,arc,face,pal,group,brush,225,-270,225,-270*f,225-270*f,1.0,false,true,s->isSliderDown(),s);
         if(s->hasFocus()) {
@@ -913,16 +942,16 @@ public:
         const qreal offset=patternOffset(spec.pattern,phase)*wavelength;
         QLinearGradient linear(QPointF(-offset,0),QPointF(wavelength-offset,0));
         linear.setSpread(QGradient::RepeatSpread);setPatternStops(linear,colors,spec.pattern,phase);
-        const auto brush=isSpatialGradient(spec.pattern)?spatialGradientBrush(colors,spec.pattern,phase,rect(),spec.scale,spec.dither):QBrush(linear);
+        const auto brush=isSpatialGradient(spec.pattern)?spatialGradientBrush(colors,spec.pattern,phase,rect(),spec.scale,spec.dithering()):QBrush(linear);
         // For translucent header tint, dither after blending, before
         // reconstructing native label coverage. Otherwise opacity can
         // erase the fractional levels we distributed in the brush.
         QImage composed=titleBackdrop.copy();composed.setDevicePixelRatio(dpr);
-        if(spec.dither&&qint64(composed.width())*composed.height()<=524288){
+        if(spec.dithering()&&qint64(composed.width())*composed.height()<=524288){
             auto precise=composed.convertToFormat(QImage::Format_RGBA64_Premultiplied);
             if(!precise.isNull()){
                 {QPainter layer(&precise);layer.setRenderHint(QPainter::SmoothPixmapTransform);layer.setOpacity(alpha);layer.fillRect(rect(),brush);}
-                auto result=orderedQuantize(precise);
+                auto result=orderedQuantize(precise,spec.ditherStrength,spec.ditherPattern);
                 if(!result.isNull())composed=std::move(result);
                 else {QPainter layer(&composed);layer.setRenderHint(QPainter::SmoothPixmapTransform);layer.setOpacity(alpha);layer.fillRect(rect(),brush);}
             }else {QPainter layer(&composed);layer.setRenderHint(QPainter::SmoothPixmapTransform);layer.setOpacity(alpha);layer.fillRect(rect(),brush);}
@@ -1119,7 +1148,7 @@ public:
             const auto radius=qMin(track.groove.width(),track.groove.height())/2.;
             path.addRoundedRect(QRectF(track.groove),radius,radius);
             gradient.setStart(gradient.start()+pos());gradient.setFinalStop(gradient.finalStop()+pos());
-            painter.fillPath(path,paintGradient(spatial?spatialGradientBrush(colors,spec.pattern,phase,track.groove,spec.scale,spec.dither):QBrush(gradient),track.groove,spec,devicePixelRatioF()));
+            painter.fillPath(path,paintGradient(spatial?spatialGradientBrush(colors,spec.pattern,phase,track.groove,spec.scale,spec.dithering()):QBrush(gradient),track.groove,spec,devicePixelRatioF()));
             if(!thumbPage.edge.isNull()) {
                 painter.setClipPath(path,Qt::IntersectClip);
                 painter.drawImage(patch.topLeft(),thumbPage.edge);
@@ -1130,7 +1159,7 @@ public:
         QPainterPath path;
         const auto radius=qMin(width(),height())/2.;
         path.addRoundedRect(QRectF(rect()),radius,radius);
-        painter.fillPath(path,paintGradient(spatial?spatialGradientBrush(colors,spec.pattern,phase,qobject_cast<QDockWidget*>(parentWidget())?QRectF(rect()):QRectF(parentWidget()->rect().translated(-pos())),spec.scale,spec.dither):QBrush(gradient),rect(),spec,devicePixelRatioF()));
+        painter.fillPath(path,paintGradient(spatial?spatialGradientBrush(colors,spec.pattern,phase,qobject_cast<QDockWidget*>(parentWidget())?QRectF(rect()):QRectF(parentWidget()->rect().translated(-pos())),spec.scale,spec.dithering()):QBrush(gradient),rect(),spec,devicePixelRatioF()));
     }
 };
 }
@@ -1191,7 +1220,7 @@ void GradientController::setAudioProvider(AudioProvider provider,AudioReset rese
 void GradientController::configure(const GradientSpec &spec,bool motion) {
     const auto &old=state->spec;
     if(old.enabled==spec.enabled&&old.sliders==spec.sliders&&old.progress==spec.progress&&
-       old.period==spec.period&&old.scale==spec.scale&&old.titlebarStrength==spec.titlebarStrength&&old.accentStrength==spec.accentStrength&&old.pattern==spec.pattern&&old.titlebars==spec.titlebars&&old.titlebarFill==spec.titlebarFill&&old.dither==spec.dither&&old.colors==spec.colors&&old.audioReactive==spec.audioReactive&&old.meters==spec.meters&&old.knobs==spec.knobs&&old.knobMeters==spec.knobMeters&&old.knobSources==spec.knobSources&&state->motion==motion)return;
+       old.period==spec.period&&old.scale==spec.scale&&old.titlebarStrength==spec.titlebarStrength&&old.accentStrength==spec.accentStrength&&old.pattern==spec.pattern&&old.titlebars==spec.titlebars&&old.titlebarFill==spec.titlebarFill&&old.dither==spec.dither&&old.ditherStrength==spec.ditherStrength&&old.ditherPattern==spec.ditherPattern&&old.colors==spec.colors&&old.audioReactive==spec.audioReactive&&old.meters==spec.meters&&old.knobs==spec.knobs&&old.knobMeters==spec.knobMeters&&old.knobSources==spec.knobSources&&state->motion==motion)return;
     state->spec=spec;state->motion=motion;
     if((!motion||!spec.enabled||!spec.audioReactive)&&!(spec.knobs&&spec.knobMeters))if(state->reset)state->reset();
     for(auto *w:state->meters.keys())if(!motion||!eligibleMeter(w,spec))removeMeter(w);

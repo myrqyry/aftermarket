@@ -94,6 +94,10 @@ int main(int argc,char **argv) {
     REQUIRE(!augment::GradientSpec::parse(QJsonObject{{"dither", 1}},parsed));
     REQUIRE(augment::GradientSpec::parse(QJsonObject{},parsed)&&!parsed.dither);
     REQUIRE(augment::GradientSpec::parse(QJsonObject{{"dither",true}},parsed)&&parsed.dither);
+    for(auto invalid:{QJsonValue(-1),QJsonValue(101),QJsonValue(50.5),QJsonValue("50"),QJsonValue(true)})
+        REQUIRE(!augment::GradientSpec::parse(QJsonObject{{"ditherStrength",invalid}},parsed));
+    REQUIRE(!augment::GradientSpec::parse(QJsonObject{{"ditherPattern","unknown"}},parsed));
+    REQUIRE(augment::GradientSpec::parse(QJsonObject{{"ditherStrength",50},{"ditherPattern","bayer4"}},parsed));
     // A one-code-value ramp should distribute fractional levels across
     // physical pixels rather than switch the whole column at once.
     QLinearGradient faint(0,0,64,0);faint.setColorAt(0,QColor(40,80,120));faint.setColorAt(1,QColor(41,81,121));
@@ -114,6 +118,20 @@ int main(int argc,char **argv) {
     for(int x=0;x<64;x+=8){
         int high=0;for(int y=0;y<16;++y)for(int xx=x;xx<x+8;++xx)high+=dithered.pixelColor(xx,y).red()==41;
         REQUIRE(qAbs(high/128.-(x+4.)/64.)<.035);
+    }
+    REQUIRE(augment::GradientSpec::parse(QJsonObject{{"dither",true}},parsed)&&parsed.ditherStrength==100&&parsed.ditherPattern=="bayer8");
+    REQUIRE(augment::ditheredGradientBrush(QBrush(faint),area,1.,0)==QBrush(faint));
+    auto countMixed=[](const QImage &image){int mixed=0;for(int x=0;x<image.width();++x){int n=0;for(int y=0;y<image.height();++y)n+=image.pixelColor(x,y).red()==41;mixed+=n>0&&n<image.height();}return mixed;};
+    const auto reduced=augment::ditheredGradientBrush(QBrush(faint),area,1.,35,"bayer8").textureImage();
+    REQUIRE(reduced!=dithered&&countMixed(reduced)<countMixed(dithered)&&countMixed(reduced)>0);
+    QVector<QImage> patterns;
+    for(const auto &mode:augment::GradientSpec::ditherPatterns()){
+        const auto result=augment::ditheredGradientBrush(QBrush(faint),area,1.,100,mode).textureImage();
+        REQUIRE(result==augment::ditheredGradientBrush(QBrush(faint),area,1.,100,mode).textureImage());
+        REQUIRE(!patterns.contains(result));patterns.append(result);
+        const auto flat=augment::ditheredGradientBrush(QBrush(QColor(40,80,120)),area,2.,100,mode).textureImage();
+        for(int y=0;y<flat.height();++y)for(int x=0;x<flat.width();++x)REQUIRE(flat.pixelColor(x,y)==QColor(40,80,120));
+        for(int y=0;y<result.height();++y)for(int x=0;x<result.width();++x){auto c=result.pixelColor(x,y);REQUIRE(c.red()==40||c.red()==41);REQUIRE(c.green()==c.red()+40&&c.blue()==c.red()+80);}
     }
     auto solid=augment::ditheredGradientBrush(QBrush(QColor(40,80,120)),area,2.).textureImage();
     REQUIRE(solid.size()==QSize(128,32));
@@ -282,7 +300,14 @@ int main(int argc,char **argv) {
     REQUIRE(ditherHeader!=decorated&&slider->grab().toImage()!=defaultSlider&&progress->grab().toImage()!=defaultProgress);
     wait(100);REQUIRE(ditherHeader==dock->grab().toImage());
     REQUIRE(difference(ditherHeader,decorated,QRect(0,native->geometry().top(),dock->width(),dock->height()-native->geometry().top()))==0);
+    spec["ditherPattern"]="noise";REQUIRE(controller.setGradientSettings(spec));wait(60);
+    const auto noiseHeader=dock->grab().toImage();REQUIRE(noiseHeader!=ditherHeader);
+    wait(100);REQUIRE(noiseHeader==dock->grab().toImage());
+    spec["ditherStrength"]=35;REQUIRE(controller.setGradientSettings(spec));wait(60);REQUIRE(dock->grab().toImage()!=noiseHeader);
+    spec["ditherStrength"]=0;REQUIRE(controller.setGradientSettings(spec));wait(60);
+    REQUIRE(dock->grab().toImage()==decorated&&slider->grab().toImage()==defaultSlider&&progress->grab().toImage()==defaultProgress);
     spec["dither"]=false;REQUIRE(controller.setGradientSettings(spec));wait(60);
+    spec.remove("ditherStrength");spec.remove("ditherPattern");
     REQUIRE(dock->grab().toImage()==decorated&&slider->grab().toImage()==defaultSlider&&progress->grab().toImage()==defaultProgress);
 
     spec["titlebarStrength"]=0;REQUIRE(controller.setGradientSettings(spec));wait(60);

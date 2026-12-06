@@ -221,6 +221,11 @@ int main(int argc,char **argv){
         REQUIRE(headerFill&&!headerFill->isChecked());headerFill->setChecked(true);
         auto *dither=dialog->findChild<QCheckBox*>("aftermarket-setting-gradient-dither");
         REQUIRE(dither&&!dither->isChecked());dither->setChecked(true);
+        auto *ds=dialog->findChild<QSpinBox*>("aftermarket-setting-dither-strength");
+        auto *dp=dialog->findChild<QComboBox*>("aftermarket-setting-dither-pattern");
+        REQUIRE(ds&&dp&&ds->value()==100&&dp->currentData().toString()=="bayer8");
+        ds->setValue(65);dp->setCurrentIndex(dp->findData("bayer4"));
+
         titleGrad->setChecked(true);pattern->setCurrentIndex(pattern->findData("nebula"));
         REQUIRE(pattern->currentData().toString()=="nebula");
         auto *period=dialog->findChild<QSpinBox*>("aftermarket-setting-gradient-period");REQUIRE(period&&period->maximum()==60000);period->setValue(24000);
@@ -249,6 +254,7 @@ int main(int argc,char **argv){
         REQUIRE(controller.gradientSettings().value("titlebars").toBool());
         REQUIRE(controller.gradientSettings().value("titlebarFill").toBool());
         REQUIRE(controller.gradientSettings().value("dither").toBool());
+        REQUIRE(controller.gradientSettings().value("ditherStrength").toInt()==65&&controller.gradientSettings().value("ditherPattern").toString()=="bayer4");
         REQUIRE(controller.gradientSettings().value("titlebarStrength").toInt()==170&&controller.gradientSettings().value("accentStrength").toInt()==40);
         REQUIRE(controller.gradientSettings().value("pattern").toString()=="nebula"&&controller.gradientSettings().value("period").toInt()==24000&&controller.gradientSettings().value("scale").toInt()==275);
         REQUIRE(titles.ellipsisMode()==Qt::ElideMiddle);
@@ -272,6 +278,7 @@ int main(int argc,char **argv){
         REQUIRE(dialog->findChild<QCheckBox*>("aftermarket-setting-knobs")->isChecked());
         REQUIRE(dialog->findChild<QCheckBox*>("aftermarket-setting-title-gradients")->isChecked());
         REQUIRE(dialog->findChild<QCheckBox*>("aftermarket-setting-gradient-dither")->isChecked());
+        REQUIRE(dialog->findChild<QSpinBox*>("aftermarket-setting-dither-strength")->value()==65&&dialog->findChild<QComboBox*>("aftermarket-setting-dither-pattern")->currentData().toString()=="bayer4");
         REQUIRE(dialog->findChild<QComboBox*>("aftermarket-setting-gradient-pattern")->currentData().toString()=="nebula");
         REQUIRE(dialog->findChild<QSpinBox*>("aftermarket-setting-gradient-scale")->value()==275);
         REQUIRE(dialog->findChild<QCheckBox*>("aftermarket-setting-action-strip")->isChecked());

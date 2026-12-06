@@ -1,5 +1,10 @@
 # Active work
 
+## 2026-12-06 — Adjustable gradient dithering
+
+- Dedicated Dithering group in native OBS settings and Workspace: enable, 0–100 strength, ordered Bayer 8/4/2 or deterministic static noise. Defaults preserve prior output exactly; zero bypasses precision path. Shared draft palette preview, strict persisted validation and controller invalidation. No meter/output changes.
+- RED 3 focused tests; GREEN all 58 serial CTests, including exact zero/off restoration, bounded one-code rounding, pattern distinction, stable animation-independent pixels, strength response, both editors persistence/reload. Native OBS Neumorphic Venusaur 11/11 settings checks, 1040/780 widths, preview and persisted Apply. Evidence /tmp/am-dither-controls-full.log and /tmp/am-settings-polish.Ws8EUC (logs and screenshots retained, disposable profile removed). Live OBS running; stage only, do not interrupt session.
+
 ## 2026-12-06 — Native settings family organization
 
 - Aftermarket dedicated palette-aware navigation glyph, six category glyphs, native spacing, no duplicate heading, separate gradient surface/intensity/palette groups. Shared LLL settings row labeled Live Latent Lab; independent Sight and Sound tabs with model/runtime and resource groups. Palette watcher owned by extension page, local module vtable, no custom icon engine. No preference schema changes.

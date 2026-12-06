@@ -55,7 +55,8 @@ struct ObsSettingsPage::Entry {
     QHash<QString,QPointer<QCheckBox>> flags;
     QHash<QString,bool> baseline;
     QPointer<QLineEdit> gradientColors,knobSources;
-    QPointer<QSpinBox> gradientPeriod,gradientScale,titlebarStrength,accentStrength;
+    QPointer<QSpinBox> gradientPeriod,gradientScale,titlebarStrength,accentStrength,ditherStrength;
+    QPointer<QComboBox> ditherPattern;
     QPointer<QSlider> stripeStrength;
     QPointer<SurfaceTextureEditor> textures;
     QJsonObject gradientBaseline,listRowsBaseline;
@@ -313,7 +314,17 @@ void ObsSettingsPage::attach(QDialog *dialog){
     checkbox("title-gradients","Dock titlebar accents",surfaceGroup.second,surfaceGroup.first,spec.titlebars);
     checkbox("titlebar-fill","Gradient dock headers",surfaceGroup.second,surfaceGroup.first,spec.titlebarFill)
         ->setToolTip("Tint the entire dock header; takes precedence over the underline.");
-    checkbox("gradient-dither","Dither gradients",surfaceGroup.second,surfaceGroup.first,spec.dither)->setToolTip("Reduce 8-bit color banding with a stable, fine ordered pattern. Does not change the theme palette.");
+    auto ditherGroup=section(gradients,"Dithering");
+    auto *dither=checkbox("gradient-dither","Dither gradients",ditherGroup.second,ditherGroup.first,spec.dither);
+    dither->setToolTip("Reduce 8-bit color banding with a stable physical-pixel pattern.");
+    auto *ditherForm=formLayout();
+    entry->ditherStrength=new QSpinBox(ditherGroup.first);entry->ditherStrength->setObjectName("aftermarket-setting-dither-strength");
+    entry->ditherStrength->setRange(0,100);entry->ditherStrength->setSingleStep(5);entry->ditherStrength->setSuffix(" %");entry->ditherStrength->setValue(spec.ditherStrength);
+    entry->ditherStrength->setToolTip("0% bypasses dithering; 100% distributes the full fractional 8-bit level. Does not add noise to solid colors.");
+    entry->ditherPattern=new QComboBox(ditherGroup.first);entry->ditherPattern->setObjectName("aftermarket-setting-dither-pattern");
+    for(const auto &id:GradientSpec::ditherPatterns())entry->ditherPattern->addItem(GradientSpec::ditherPatternLabel(id),id);
+    entry->ditherPattern->setCurrentIndex(entry->ditherPattern->findData(spec.ditherPattern));
+    ditherForm->addRow("Strength",entry->ditherStrength);ditherForm->addRow("Pattern",entry->ditherPattern);ditherGroup.second->addLayout(ditherForm);
     auto intensityGroup=section(gradients,"Intensity");
     auto *strengthForm=formLayout();
     auto strength=[&](const char *name,const char *label,int maximum,int value,const char *tip){
@@ -360,6 +371,10 @@ void ObsSettingsPage::attach(QDialog *dialog){
     mixerForm->addRow("Colors",entry->gradientColors);
     paletteGroup.second->addLayout(mixerForm);
     auto *preview=new PalettePreview(paletteGroup.first);
+    auto updateDither=[entry,dither,preview]{entry->ditherStrength->setEnabled(dither->isChecked());entry->ditherPattern->setEnabled(dither->isChecked());preview->setDither(dither->isChecked(),entry->ditherStrength->value(),entry->ditherPattern->currentData().toString());};
+    QObject::connect(dither,&QCheckBox::toggled,preview,updateDither);
+    QObject::connect(entry->ditherStrength,&QSpinBox::valueChanged,preview,updateDither);
+    QObject::connect(entry->ditherPattern,&QComboBox::currentIndexChanged,preview,updateDither);updateDither();
     paletteGroup.second->addWidget(preview);
     QObject::connect(entry->gradientPattern,&QComboBox::currentIndexChanged,preview,[entry,preview](int){preview->setPattern(entry->gradientPattern->currentData().toString());});
     preview->setPattern(entry->gradientPattern->currentData().toString());
@@ -469,6 +484,7 @@ void ObsSettingsPage::attach(QDialog *dialog){
         if(entry->gradientScale&&entry->gradientScale->value()!=spec.scale)changed=true;
         if(entry->titlebarStrength&&entry->titlebarStrength->value()!=spec.titlebarStrength)changed=true;
         if(entry->accentStrength&&entry->accentStrength->value()!=spec.accentStrength)changed=true;
+        if(entry->ditherStrength->value()!=spec.ditherStrength||entry->ditherPattern->currentData().toString()!=spec.ditherPattern)changed=true;
         if(entry->gradientColors&&entry->gradientColors->text()!=originalColors.join(", "))
             changed=true;
         if(entry->knobSources&&entry->knobSources->text()!=spec.knobSources.join(", "))
@@ -513,6 +529,8 @@ void ObsSettingsPage::attach(QDialog *dialog){
     QObject::connect(entry->gradientScale,&QSpinBox::valueChanged,page,[updateDirty](int){updateDirty();});
     QObject::connect(entry->titlebarStrength,&QSpinBox::valueChanged,page,[updateDirty](int){updateDirty();});
     QObject::connect(entry->accentStrength,&QSpinBox::valueChanged,page,[updateDirty](int){updateDirty();});
+    QObject::connect(entry->ditherStrength,&QSpinBox::valueChanged,page,[updateDirty](int){updateDirty();});
+    QObject::connect(entry->ditherPattern,&QComboBox::currentIndexChanged,page,[updateDirty](int){updateDirty();});
     QObject::connect(entry->gradientColors,&QLineEdit::textChanged,
                      page,[updateDirty](const QString &){updateDirty();});
     QObject::connect(entry->knobSources,&QLineEdit::textChanged,
@@ -703,6 +721,8 @@ bool ObsSettingsPage::commit(const std::shared_ptr<Entry> &entry){
     if(entry->gradientScale->value()!=originalSpec.scale)updatedGradient["scale"]=entry->gradientScale->value();
     if(entry->titlebarStrength->value()!=originalSpec.titlebarStrength)updatedGradient["titlebarStrength"]=entry->titlebarStrength->value();
     if(entry->accentStrength->value()!=originalSpec.accentStrength)updatedGradient["accentStrength"]=entry->accentStrength->value();
+    if(entry->ditherStrength->value()!=originalSpec.ditherStrength)updatedGradient["ditherStrength"]=entry->ditherStrength->value();
+    if(entry->ditherPattern->currentData().toString()!=originalSpec.ditherPattern)updatedGradient["ditherPattern"]=entry->ditherPattern->currentData().toString();
     const QStringList sources=entry->knobSources->text()
         .split(',',Qt::SkipEmptyParts);
     QStringList cleanSources;

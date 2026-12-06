@@ -369,8 +369,16 @@ std::shared_ptr<SettingsPages> buildSettings(Controller &controller,QTabWidget *
     auto *titlebars=check("Dock titlebar accents","augment-gradient-titlebars",surfaces,surfaceParent);
     auto *titlebarFill=check("Gradient dock headers","augment-gradient-titlebar-fill",surfaces,surfaceParent);
     titlebarFill->setToolTip("Tint the whole native dock header instead of only its underline.");
-    auto *dither=check("Dither gradients","augment-gradient-dither",surfaces,surfaceParent);
-    dither->setToolTip("Reduce 8-bit color banding with stable ordered dithering.");
+    auto *ditherGroup=compactSection(gradient,gl,"Dithering");
+    auto *dither=check("Dither gradients","augment-gradient-dither",ditherGroup,ditherGroup->parentWidget());
+    dither->setToolTip("Reduce 8-bit color banding with a stable physical-pixel pattern.");
+    auto *ditherForm=compactForm();
+    auto *ditherStrength=new QSpinBox(ditherGroup->parentWidget());ditherStrength->setObjectName("augment-gradient-dither-strength");
+    ditherStrength->setRange(0,100);ditherStrength->setSingleStep(5);ditherStrength->setSuffix(" %");ditherStrength->setValue(100);
+    ditherStrength->setToolTip("0% bypasses dithering; 100% distributes the full fractional 8-bit level. Does not add noise to solid colors.");
+    auto *ditherPattern=new QComboBox(ditherGroup->parentWidget());ditherPattern->setObjectName("augment-gradient-dither-pattern");
+    for(const auto &id:GradientSpec::ditherPatterns())ditherPattern->addItem(GradientSpec::ditherPatternLabel(id),id);
+    ditherForm->addRow("Strength",ditherStrength);ditherForm->addRow("Pattern",ditherPattern);ditherGroup->addLayout(ditherForm);
     auto *strengthForm=compactForm();
     auto strength=[&](const char *name,const char *label,int maximum,const char *tip){
         auto *spin=new QSpinBox(surfaceParent);
@@ -401,6 +409,10 @@ std::shared_ptr<SettingsPages> buildSettings(Controller &controller,QTabWidget *
     paletteGroup->addWidget(preview);paletteGroup->addLayout(colorRow);
     QObject::connect(pattern,&QComboBox::currentIndexChanged,preview,[pattern,preview](int){preview->setPattern(pattern->currentData().toString());});
     preview->setPattern(pattern->currentData().toString());
+    auto updateDither=[=]{ditherStrength->setEnabled(dither->isChecked());ditherPattern->setEnabled(dither->isChecked());preview->setDither(dither->isChecked(),ditherStrength->value(),ditherPattern->currentData().toString());};
+    QObject::connect(dither,&QCheckBox::toggled,preview,updateDither);
+    QObject::connect(ditherStrength,&QSpinBox::valueChanged,preview,updateDither);
+    QObject::connect(ditherPattern,&QComboBox::currentIndexChanged,preview,updateDither);updateDither();
     QObject::connect(scale,&QSpinBox::valueChanged,preview,&PalettePreview::setScale);
     auto *colorHint=new QLabel(paletteGroup->parentWidget());colorHint->setWordWrap(true);paletteGroup->addWidget(colorHint);
     auto *selection=compactSection(gradient,gl,"Preview selection");
@@ -463,7 +475,7 @@ std::shared_ptr<SettingsPages> buildSettings(Controller &controller,QTabWidget *
     auto draft=[=]{
         auto next=state->baseline;
         QJsonArray palette;const auto text=colors->text().trimmed();if(!text.isEmpty())for(const auto &c:text.split(','))palette.append(c.trimmed());
-        next["enabled"]=enable->isChecked();next["sliders"]=sliders->isChecked();next["progress"]=progress->isChecked();next["titlebars"]=titlebars->isChecked();next["titlebarFill"]=titlebarFill->isChecked();next["dither"]=dither->isChecked();next["pattern"]=pattern->currentData().toString();
+        next["enabled"]=enable->isChecked();next["sliders"]=sliders->isChecked();next["progress"]=progress->isChecked();next["titlebars"]=titlebars->isChecked();next["titlebarFill"]=titlebarFill->isChecked();next["dither"]=dither->isChecked();next["ditherStrength"]=ditherStrength->value();next["ditherPattern"]=ditherPattern->currentData().toString();next["pattern"]=pattern->currentData().toString();
         next["knobs"]=knobs->isChecked();next["knobSources"]=QJsonArray::fromStringList(all->isChecked()?QStringList{}:checkedNames());next["knobMeters"]=knobMeters->isChecked();
         next["audioReactive"]=reactive->isChecked();next["meters"]=meters->isChecked();next["colors"]=palette;next["period"]=period->value();next["scale"]=scale->value();next["titlebarStrength"]=titlebarStrength->value();next["accentStrength"]=accentStrength->value();
         return next;
@@ -478,7 +490,7 @@ std::shared_ptr<SettingsPages> buildSettings(Controller &controller,QTabWidget *
         state->baseline=controller.gradientSettings();GradientSpec spec;GradientSpec::parse(state->baseline,spec);
         {const QSignalBlocker blocker(modernTransforms);modernTransforms->setChecked(controller.modernTransformFrame());}
         knobs->setChecked(spec.knobs);knobMeters->setChecked(spec.knobMeters);all->setChecked(spec.knobSources.isEmpty());populate(spec.knobSources);
-        reactive->setChecked(spec.audioReactive);meters->setChecked(spec.meters);enable->setChecked(spec.enabled);sliders->setChecked(spec.sliders);progress->setChecked(spec.progress);titlebars->setChecked(spec.titlebars);titlebarFill->setChecked(spec.titlebarFill);dither->setChecked(spec.dither);pattern->setCurrentIndex(pattern->findData(spec.pattern));
+        reactive->setChecked(spec.audioReactive);meters->setChecked(spec.meters);enable->setChecked(spec.enabled);sliders->setChecked(spec.sliders);progress->setChecked(spec.progress);titlebars->setChecked(spec.titlebars);titlebarFill->setChecked(spec.titlebarFill);dither->setChecked(spec.dither);ditherStrength->setValue(spec.ditherStrength);ditherPattern->setCurrentIndex(ditherPattern->findData(spec.ditherPattern));updateDither();pattern->setCurrentIndex(pattern->findData(spec.pattern));
         QStringList hex;for(const auto &c:spec.colors)hex.append(c.name());colors->setText(hex.join(", "));period->setValue(spec.period);scale->setValue(spec.scale);titlebarStrength->setValue(spec.titlebarStrength);accentStrength->setValue(spec.accentStrength);
         enablement();updatePreview();*normalized=draft();changed();
     };
@@ -491,6 +503,8 @@ std::shared_ptr<SettingsPages> buildSettings(Controller &controller,QTabWidget *
     QObject::connect(titlebarStrength,&QSpinBox::valueChanged,footer,changed);
     QObject::connect(accentStrength,&QSpinBox::valueChanged,footer,changed);
     QObject::connect(pattern,&QComboBox::currentIndexChanged,footer,changed);
+    QObject::connect(ditherStrength,&QSpinBox::valueChanged,footer,changed);
+    QObject::connect(ditherPattern,&QComboBox::currentIndexChanged,footer,changed);
     QObject::connect(knobs,&QCheckBox::toggled,mixer,enablement);QObject::connect(all,&QCheckBox::toggled,mixer,enablement);QObject::connect(reactive,&QCheckBox::toggled,mixer,enablement);
     QObject::connect(refresh,&QPushButton::clicked,mixer,[=]{state->refreshSources();changed();});
     QObject::connect(sources,&QListWidget::itemDoubleClicked,mixer,[](QListWidgetItem *item){if(item)item->setCheckState(item->checkState()==Qt::Checked?Qt::Unchecked:Qt::Checked);});

@@ -1,3 +1,6 @@
+#include <QSpinBox>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <obs-module.h>
 #include <obs-frontend-api.h>
 #include <QApplication>
@@ -71,13 +74,24 @@ static void next(){
  check("live_draft_preview",preview->property("validPalette").toBool()&&preview->grab().toImage()!=before&&apply->isEnabled());
  theme->click();QApplication::processEvents();
  check("restore_theme",colors->text().isEmpty()&&preview->property("validPalette").toBool());
+ auto *dither=dialog->findChild<QCheckBox*>("aftermarket-setting-gradient-dither");
+ auto *ds=dialog->findChild<QSpinBox*>("aftermarket-setting-dither-strength");
+ auto *dp=dialog->findChild<QComboBox*>("aftermarket-setting-dither-pattern");
+ check("dither_controls",dither&&ds&&dp&&ds->value()==100&&!ds->isEnabled()&&!dp->isEnabled()&&dp->count()==4);
+ if(!dither||!ds||!dp){dialog->reject();mainWindow->close();return;}
  colors->setText("#ff0000, #00ff00");QApplication::processEvents();
+ auto plain=preview->grab().toImage();dither->setChecked(true);dp->setCurrentIndex(dp->findData("noise"));ds->setValue(65);QApplication::processEvents();
+ auto noisy=preview->grab().toImage();ds->setValue(0);QApplication::processEvents();
+ check("dither_preview",noisy!=plain&&preview->grab().toImage()==plain&&ds->isEnabled()&&dp->isEnabled());
+ ds->setValue(65);
  apply->click();
  QTimer::singleShot(150,qApp,[]{
     QFile file(QDir::homePath()+"/.config/obs-studio/plugin_config/aftermarket/rules.json");
     file.open(QIODevice::ReadOnly);
     auto data=file.readAll();
     check("native_apply_persists",data.contains("#ff0000")&&data.contains("#00ff00"));
+    const auto gradient=QJsonDocument::fromJson(data).object().value("gradient").toObject();
+    check("native_dither_persists",gradient.value("dither").toBool()&&gradient.value("ditherStrength").toInt()==65&&gradient.value("ditherPattern").toString()=="noise");
     dialog->reject();
     QTimer::singleShot(200,qApp,[]{mainWindow->close();});
  });
