@@ -4807,3 +4807,24 @@ cross-platform qualification in this pass.
 - Add Tools → Aftermarket → MIDI Control: explicit one-controller ALSA subscription, unique name-pair discovery/reconnection, note/CC MIDI Learn for native registered hotkeys, native logarithmic mixer volume and mute; unmapped channel-voice routing to one existing HyperDSP MIDI instrument. Source UUID/registered-hotkey identity validated on dispatch. Per-collection bounded atomic JSON; default disabled; duplicate controls rejected, learning consumes queued and triggering events; disconnect/disable/overflow/collection switch/emergency suspend resets edge state and requests panic. Linux ALSA required, other platforms report unavailable. No changes to HyperDSP or existing user profile.
 - RED missing mapping API; GREEN core persistence, malformed input, edge, and actual menu tests. Full rebuilt CTest 58/58, native isolated OBS with actual installed HyperDSP chip engine and real ALSA virtual sender 28/28 plus persisted mapping check. First native probe incorrectly began the next Learn while previous button messages were queued, causing three failures; separated event steps and additionally drain pending messages on Learn. Verified native mixer volume/mute/hotkey, generated audio, reconnect, emergency panic and resume. OBS exit 0, 2 remaining allocations reported (not leak-free qualification, cause not established). Evidence /tmp/am-midi-all.log, /tmp/am-midi-all.xml, /tmp/am-midi-native.LY3hgb/obs.log and /tmp/am-midi-native-safety.log. Staged package and dependency check; no live installation or push.
 - Follow-up: multiple controller/instrument routes, declared filter scalar/property controls and advertised source actions, soft takeover/relative encoders, feedback, right-click learning, Windows/macOS, physical MIDI controller and actual scene-switch integration probe. Absolute volume jumps and GUI-timer MIDI latency are explicit limitations.
+
+## 2026-12-06 — Native portable avatar actions
+- Sight exposes loaded Greet/Bow/Cheer/Dance through the existing
+  source-action contract and source-scoped hotkeys. No new Aftermarket
+  runtime feature or dependency needed: the command catalog, Action
+  Strip and MIDI Learn already consume these interfaces. Timeline
+  already supports persisted source UUID/type/action bindings.
+- New isolated production-consumer probe
+  `tests/native/run-avatar-actions.sh SIGHT_REPO GENERATED_MODEL OLD_MODEL`
+  links real Action Strip/NativeActionBridge, SourceActionCatalog and
+  Timeline's production source-action header against actual Sight module.
+  RTX 2070 SUPER 21/21 checks: two distinct sources, inert discovery,
+  wrong collection, actual rendered motions, neutral release, rename
+  retaining UUID hotkey, serialized Timeline binding, hidden rejection,
+  model replacement by older TML and removed source rejection. First
+  run caught asynchronous OBS source update assumption; wait now requires
+  different visible model frame and matching new catalog. No live
+  desktop UI, physical MIDI or Timeline scheduler qualification.
+  Evidence on Windows volume
+  loam-external/psd2live-qualification/articulation-repair/
+  avatar-actions-integration-final.log.
