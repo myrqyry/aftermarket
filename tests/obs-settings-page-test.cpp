@@ -107,13 +107,18 @@ int main(int argc,char **argv){
         auto *nav=dialog->findChild<QListWidget*>("listWidget");
         auto *pages=dialog->findChild<QStackedWidget*>("settingsPages");
         REQUIRE(nav&&pages&&nav->count()==10&&pages->count()==10);
-        REQUIRE(nav->item(9)->text()=="Aftermarket");
+        REQUIRE(nav->item(9)->text()=="Aftermarket"&&!nav->item(9)->icon().isNull());
         bridge->scan();
         REQUIRE(nav->count()==10&&pages->count()==10);
         nav->setCurrentRow(9);
         REQUIRE(pages->currentWidget()->objectName()=="aftermarket-native-settings");
         auto *tabs=pages->currentWidget()->findChild<QTabWidget*>("aftermarket-settings-tabs");
         REQUIRE(tabs&&tabs->count()==6);
+        for(int i=0;i<tabs->count();++i)REQUIRE(!tabs->tabIcon(i).isNull());
+        const auto originalIcon=nav->item(9)->icon().pixmap(16,16).toImage();
+        auto iconPalette=nav->palette();iconPalette.setColor(QPalette::Text,QColor("#d02777"));nav->setPalette(iconPalette);
+        app.processEvents();REQUIRE(nav->item(9)->icon().pixmap(16,16).toImage()!=originalIcon);
+
         REQUIRE(tabs->tabText(2)=="Mixer"&&tabs->tabText(3)=="Gradients");
         auto *gradientPage=tabs->widget(3);
         auto *mixerPage=tabs->widget(2);

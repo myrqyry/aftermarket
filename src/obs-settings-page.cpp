@@ -5,6 +5,7 @@
 #include "gradient.h"
 #include "surface-texture-editor.h"
 #include "palette-preview.h"
+#include "settings-glyphs.h"
 #include <QGroupBox>
 #include <QColorDialog>
 #include <QPainter>
@@ -114,18 +115,12 @@ void ObsSettingsPage::attach(QDialog *dialog){
     entry->page->setObjectName("aftermarket-native-settings");
     auto *page=entry->page.data();
     auto *root=new QVBoxLayout(page);
-    root->setContentsMargins(4,4,4,4);
-    root->setSpacing(6);
-    auto *heading=new QLabel("Aftermarket",page);
-    QFont title=heading->font();
-    title.setWeight(QFont::DemiBold);
-    if(title.pointSizeF()>0)title.setPointSizeF(title.pointSizeF()+2);
-    heading->setFont(title);
-    heading->setObjectName("aftermarket-settings-heading");
-    root->addWidget(heading);
+    root->setContentsMargins(9,0,0,0);
+    root->setSpacing(-1);
     auto *tabs=new QTabWidget(page);
     tabs->setObjectName("aftermarket-settings-tabs");
     tabs->setUsesScrollButtons(true);
+    tabs->setIconSize(QSize(16,16));
     tabs->tabBar()->setExpanding(false);
     root->addWidget(tabs,1);
     auto makeTab=[tabs](const QString &name){
@@ -134,24 +129,24 @@ void ObsSettingsPage::attach(QDialog *dialog){
         scroller->setWidgetResizable(true);
         auto *contents=new QWidget(scroller);
         auto *layout=new QVBoxLayout(contents);
-        layout->setContentsMargins(6,5,6,6);
-        layout->setSpacing(6);
+        layout->setContentsMargins(6,6,6,6);
+        layout->setSpacing(-1);
         scroller->setWidget(contents);
-        tabs->addTab(scroller,name);
+        tabs->addTab(scroller,settings_glyphs::icon(tabs,name),name);
         return qMakePair(contents,layout);
     };
     auto section=[](const auto &tab,const QString &title){
         auto *group=new QGroupBox(title,tab.first);
         group->setSizePolicy(QSizePolicy::Preferred,QSizePolicy::Maximum);
         auto *layout=new QVBoxLayout(group);
-        layout->setContentsMargins(6,4,6,4);layout->setSpacing(3);
+        layout->setSpacing(-1);
         tab.second->addWidget(group);
         return qMakePair(static_cast<QWidget*>(group),layout);
     };
     auto formLayout=[]{
         auto *form=new QFormLayout;
         form->setContentsMargins(0,0,0,0);
-        form->setHorizontalSpacing(8);form->setVerticalSpacing(4);
+        form->setHorizontalSpacing(-1);form->setVerticalSpacing(-1);
         form->setLabelAlignment(Qt::AlignRight|Qt::AlignVCenter);
         form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
         form->setRowWrapPolicy(QFormLayout::WrapLongRows);
@@ -311,7 +306,7 @@ void ObsSettingsPage::attach(QDialog *dialog){
     mixer.second->addStretch(1);
 
     auto gradients=makeTab("Gradients");
-    auto surfaceGroup=section(gradients,"Surfaces");
+    auto surfaceGroup=section(gradients,"Gradient surfaces");
     checkbox("gradients","Enable gradient tracks",surfaceGroup.second,surfaceGroup.first,spec.enabled);
     checkbox("slider-gradients","Sliders and rotary rings",surfaceGroup.second,surfaceGroup.first,spec.sliders);
     checkbox("progress-gradients","Progress bars",surfaceGroup.second,surfaceGroup.first,spec.progress);
@@ -319,9 +314,10 @@ void ObsSettingsPage::attach(QDialog *dialog){
     checkbox("titlebar-fill","Gradient dock headers",surfaceGroup.second,surfaceGroup.first,spec.titlebarFill)
         ->setToolTip("Tint the entire dock header; takes precedence over the underline.");
     checkbox("gradient-dither","Dither gradients",surfaceGroup.second,surfaceGroup.first,spec.dither)->setToolTip("Reduce 8-bit color banding with a stable, fine ordered pattern. Does not change the theme palette.");
+    auto intensityGroup=section(gradients,"Intensity");
     auto *strengthForm=formLayout();
     auto strength=[&](const char *name,const char *label,int maximum,int value,const char *tip){
-        auto *spin=new QSpinBox(surfaceGroup.first);
+        auto *spin=new QSpinBox(intensityGroup.first);
         spin->setObjectName(name);spin->setRange(0,maximum);spin->setSingleStep(10);
         spin->setSuffix(" %");spin->setValue(value);spin->setToolTip(tip);
         strengthForm->addRow(label,spin);return spin;
@@ -330,8 +326,8 @@ void ObsSettingsPage::attach(QDialog *dialog){
         "Full dock header and active-tab gradient. 200% is full color; 300% boosts color intensity; 0% restores native background.");
     entry->accentStrength=strength("aftermarket-setting-accent-strength","Accent strength",100,spec.accentStrength,
         "Gradient underlines, slider tracks, progress and gain rings. 0% retains native value cues; meter colors are unchanged.");
-    surfaceGroup.second->addLayout(strengthForm);
-    auto paletteGroup=section(gradients,"Palette and motion");
+    intensityGroup.second->addLayout(strengthForm);
+    auto paletteGroup=section(gradients,"Palette and animation");
     auto *mixerForm=formLayout();
     entry->gradientPattern=new QComboBox(paletteGroup.first);
     entry->gradientPattern->setObjectName("aftermarket-setting-gradient-pattern");
@@ -525,7 +521,18 @@ void ObsSettingsPage::attach(QDialog *dialog){
     stack->addWidget(page);
     auto *item=new QListWidgetItem("Aftermarket",nav);
     item->setData(Qt::UserRole,QStringLiteral("aftermarket"));
-    item->setIcon(QIcon::fromTheme("preferences-system"));
+    item->setIcon(settings_glyphs::icon(nav,"aftermarket",true));
+    new settings_glyphs::PaletteWatch(nav,page,[entry]{
+        if(!entry->navigation||!entry->pages||!entry->page)return;
+        const int row=entry->pages->indexOf(entry->page);
+        if(row>=0&&row<entry->navigation->count()){
+            auto *item=entry->navigation->item(row);
+            if(item->data(Qt::UserRole)==QStringLiteral("aftermarket"))item->setIcon(settings_glyphs::icon(entry->navigation,"aftermarket",true));
+        }
+    });
+    new settings_glyphs::PaletteWatch(tabs,page,[tabs]{
+        for(int i=0;i<tabs->count();++i)tabs->setTabIcon(i,settings_glyphs::icon(tabs,tabs->tabText(i)));
+    });
     entries_.insert(dialog,entry);
     QObject::connect(dialog,&QObject::destroyed,this,[this,dialog]{
         entries_.remove(dialog);

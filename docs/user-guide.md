@@ -89,7 +89,7 @@ three-dot menu.
 
 The options are staged until you click OBS's existing **Apply** or **OK**
 button. **Cancel discards unapplied Aftermarket changes**, using the same
-native Settings controls as other OBS pages. Native grouped sections, aligned form fields, and separate Mixer and Gradients tabs reduce scrolling. The Gradients tab provides a static draft palette preview, **Add color…**, and **Use theme**; editing it does not change the live mixer until Apply or OK. The first picked custom color is paired with the active theme accent to make a valid two-color palette. Source names, mixer routing,
+native Settings controls as other OBS pages, with a dedicated control-panel glyph and palette-aware category icons. Native grouped sections, aligned form fields, and separate Mixer and Gradients tabs reduce scrolling. The Gradients tab provides a static draft palette preview, **Add color…**, and **Use theme**; editing it does not change the live mixer until Apply or OK. The first picked custom color is paired with the active theme accent to make a valid two-color palette. Source names, mixer routing,
 and unrelated OBS settings are preserved. Advanced target-specific tools
 remain in the Workspace; the regular preferences now have their own home.
 

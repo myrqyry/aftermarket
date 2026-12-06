@@ -494,7 +494,7 @@ Optional Restart OBS command (Tools → Aftermarket, configurable native hotkey,
 
 Open **OBS → Settings → Aftermarket** for normal preferences.
 Use the native Apply, OK, and Cancel buttons. The six pages are
-Appearance, Menus, Mixer, Gradients, Panels, and Action strip. Compact native sections keep related controls together; Gradients includes an editable theme-aware palette preview and color picker.
+Appearance, Menus, Mixer, Gradients, Panels, and Action strip. Native palette-aware icons, OBS-style spacing and grouped form controls keep related options together; Gradients separates surfaces, intensity, and palette/animation with an editable preview and color picker.
 
 ![Native Appearance settings with performance alerts and textures](docs/screenshots/2026-11-30/settings-appearance.png)
 

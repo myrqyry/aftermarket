@@ -1,5 +1,10 @@
 # Active work
 
+## 2026-12-06 — Native settings family organization
+
+- Aftermarket dedicated palette-aware navigation glyph, six category glyphs, native spacing, no duplicate heading, separate gradient surface/intensity/palette groups. Shared LLL settings row labeled Live Latent Lab; independent Sight and Sound tabs with model/runtime and resource groups. Palette watcher owned by extension page, local module vtable, no custom icon engine. No preference schema changes.
+- RED generic missing icon and Plugins row; GREEN focused tests in all three repos including palette retint. Aftermarket full suite 57/57 serial; earlier parallel surround-controls segfault passed three isolated retries, cause not established. Native Aftermarket 8/8 and combined final modules 9/9 at 1040/780 widths on Neumorphic Venusaur. Native combined exit 0, two remaining allocations reported (not leak-free qualification). Evidence /tmp/am-settings-family.FRoigp, /tmp/am-settings-polish.hlUGk7, /tmp/am-settings-final-serial.log. LLL settings-only qualification does not qualify unrelated current-branch inference changes for desktop installation.
+
 ## 2026-12-06 — Clean dock title tabs and stronger gradients
 
 - Remove theme selection underline only on recognized dock title tabs, suppress gradient stripe there (standalone title accents unaffected), replace moving underline animation with fading selected-face illumination. Full active-tab gradient, glyphs, hover menu, reorder and restore remain native. Title strength now 0–300; preserve old 0–200 alpha mapping, above 200 enhance palette saturation and value contrast with existing readable title ink policy. Both settings editors use shared max.
