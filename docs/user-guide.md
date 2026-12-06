@@ -697,6 +697,70 @@ source or scene files.
 
 ![Compact Add new and Add existing views in real OBS](screenshots/readme/embedded-source-picker.webp)
 
+### OBS-wide MIDI control
+
+On Linux, connect a USB MIDI keyboard, control surface or other ALSA
+sequencer source. Open **Tools → Aftermarket → MIDI Control…**, select
+its input port, then check **Enable selected controller**. Aftermarket
+connects it directly without requiring a separate patchbay. The feature
+is initially disabled. The selected client's and port's names are
+persisted rather than their transient ALSA numbers; ambiguous identical
+name pairs are not automatically connected. Discovery and reconnection
+are checked approximately once per second. If the sequencer itself is
+unavailable when OBS starts, restart OBS after restoring it.
+
+To map an OBS control:
+
+1. Choose a registered native OBS hotkey, a public audio source's
+   **Volume**, or **Mute toggle** from the target list.
+2. Click **Learn / replace mapping**, then move a CC control or press a
+   MIDI note within 15 seconds. The learning message is consumed rather
+   than activating the action. A volume mapping requires a CC.
+3. Move the learned fader or press/release the learned button again.
+   Volume uses OBS's native logarithmic fader curve. Buttons fire on
+   note-on edges or CC transitions from below 64 to at least 64.
+   A CC must first be seen below 64 before its first rising edge.
+4. Select a mapping and click **Remove selected mapping** to remove it.
+   Learning a previously mapped channel/number/type explicitly replaces
+   that mapping.
+
+The optional **Unmapped MIDI → instrument** selector routes note-on/off,
+CC, pitch bend, program changes and pressure messages to an existing
+HyperDSP MIDI Instrument / Chip Lab source via its native MIDI procedure.
+The provider determines which messages it supports and whether it can
+admit them. Disable the instrument's separate ALSA input if you use
+Aftermarket routing, to avoid playing each note twice. Mapped messages
+are consumed by Aftermarket instead of also being sent to the instrument.
+One controller and one instrument destination are supported in this
+first version, with up to 128 mappings per scene collection.
+
+Mappings are persisted atomically in per-collection versioned JSON files
+in Aftermarket's own config folder. Invalid/oversized files load disabled.
+Native hotkey identity and source UUIDs are resolved again at invocation;
+a missing destination is ignored. Collection switching suspends the
+previous input before activating the new collection. Controller loss,
+changing the route, disabling input and Aftermarket emergency restore
+request instrument panic and clear edge state. The recovery action
+stops MIDI dispatch, and Resume restores the configured connection.
+MIDI processing uses the OBS GUI thread with nonblocking ALSA reads
+and a bounded 256-event poll; overload drops the batch and requests
+panic. This is controller routing, not sample-accurate audio scheduling.
+
+Linux builds require ALSA development headers (e.g. libasound2-dev).
+Windows/macOS currently show MIDI input unavailable; their native
+backends are not implemented. Controller feedback, multiple simultaneous
+controllers/instrument destinations, relative encoders, soft takeover,
+right-click learning and general filter-property/action mappings remain
+follow-up work. Absolute faders currently jump to the received value.
+Use explicit mappings for stream or record hotkeys only if intended.
+
+Qualification: `tests/native/run-midi-control.sh` exercises real OBS,
+the actual HyperDSP chip instrument, and an ephemeral ALSA sender in
+an isolated profile. It covers learn-without-dispatch, volume, mute,
+registered hotkeys, persisted mappings, real audio, simulated unplug /
+replug, emergency restore/panic and resume. Physical USB controller
+behavior and cross-platform operation have not yet been qualified.
+
 ### Command Center and Source Inspector
 
 Click the centered **Search or run a command…** field in the OBS menu strip.

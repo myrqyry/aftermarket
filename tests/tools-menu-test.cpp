@@ -25,13 +25,13 @@ int main(int argc,char **argv){
   auto *resume=menu.action(Cmd::Resume);
   int invoked=0;QObject::connect(find,&QAction::triggered,[&]{++invoked;});
   menu.setState(true,false);
-  REQUIRE(!menu.action(Cmd::Restart)->isEnabled()&&!find->isEnabled()&&!resume->isVisible()&&!menu.action(Cmd::CommandCenter)->isEnabled()&&!menu.action(Cmd::Diagnostics)->isEnabled());
+  REQUIRE(!menu.action(Cmd::Restart)->isEnabled()&&!find->isEnabled()&&!resume->isVisible()&&!menu.action(Cmd::CommandCenter)->isEnabled()&&!menu.action(Cmd::Diagnostics)->isEnabled()&&!menu.action(Cmd::Midi)->isEnabled());
   menu.setState(true,true);
   REQUIRE(find->isEnabled()&&find->isVisible());
   REQUIRE(menu.action(Cmd::Workspace)->isEnabled()&&menu.action(Cmd::Restart)->isEnabled());
   QStringList labels;
   for(auto *a:anchor->menu()->actions())if(a->isVisible()&&!a->isSeparator())labels<<a->text();
-  REQUIRE(labels==QStringList({"Workspace","Find Sources…","Command Center…","Emergency restore (Ctrl+Alt+Shift+F12)","Restart OBS…","Plugin diagnostics…"}));
+  REQUIRE(labels==QStringList({"Workspace","Find Sources…","Command Center…","Emergency restore (Ctrl+Alt+Shift+F12)","Restart OBS…","Plugin diagnostics…","MIDI Control…"}));
   find->trigger();REQUIRE(invoked==1);
   augment::MenuBarCompact compact;
   REQUIRE(compact.setEnabled(bar,true));app.processEvents();

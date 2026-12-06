@@ -231,6 +231,16 @@ remains available in Settings.
 | :---: | :---: |
 | ![Compact frameless native source type picker](docs/screenshots/2026-11-30/add-new.png) | ![Existing source picker with type and name filters](docs/screenshots/2026-11-30/add-existing.png) |
 
+### OBS-wide MIDI control (Linux)
+
+Open **Tools → Aftermarket → MIDI Control…** to select an ALSA sequencer
+controller, learn native OBS hotkeys and mixer volume/mute controls, and
+optionally route unmapped musical MIDI to a HyperDSP MIDI Instrument /
+Chip Lab source. No separate MIDI patchbay or MIDI-NG installation is
+required. Device connections recover by unique client/port names;
+mappings are saved per scene collection. See the
+[MIDI control guide](docs/user-guide.md#obs-wide-midi-control).
+
 ### Command Center and Source Inspector
 
 The centered menu-strip field opens a keyboard-navigable command palette.

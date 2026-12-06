@@ -20,6 +20,7 @@ ToolsMenu::ToolsMenu(QAction *anchor):anchor_(anchor){
     add("Resume UI customizations","resume");
     add("Restart OBS…","restart");
     add("Plugin diagnostics…","diagnostics");
+    add("MIDI Control…","midi");
     setState(false,false);
 }
 ToolsMenu::~ToolsMenu(){
@@ -35,7 +36,7 @@ void ToolsMenu::setState(bool active,bool frontendReady){
     for(int i=0;i<actions_.size();++i){
         auto *a=actions_[i].data();if(!a)continue;
         const bool resume=i==static_cast<int>(Command::Resume);
-        const bool needsReady=i==static_cast<int>(Command::Find)||i==static_cast<int>(Command::Workspace)||i==static_cast<int>(Command::CommandCenter)||i==static_cast<int>(Command::Restart)||i==static_cast<int>(Command::Diagnostics);
+        const bool needsReady=i==static_cast<int>(Command::Find)||i==static_cast<int>(Command::Workspace)||i==static_cast<int>(Command::CommandCenter)||i==static_cast<int>(Command::Restart)||i==static_cast<int>(Command::Diagnostics)||i==static_cast<int>(Command::Midi);
         a->setVisible(resume?!active:active);
         a->setEnabled(resume?!active:active&&(!needsReady||frontendReady));
     }

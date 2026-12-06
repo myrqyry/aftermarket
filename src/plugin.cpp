@@ -30,6 +30,7 @@
 #include "cue-deck.h"
 #include "rhythm-triggers.h"
 #include "native-action-bridge.h"
+#include "midi-manager.h"
 #include "dock-attach-retry.h"
 #include "emergency-recovery.h"
 #include "dock-faces.h"
@@ -112,6 +113,7 @@ static std::unique_ptr<augment::DockLayouts> dockLayouts;
 static std::unique_ptr<augment::CueDeck> cueDeck;
 static std::unique_ptr<mqr::RhythmTriggers> rhythmTriggers;
 static std::unique_ptr<augment::NativeActionBridge> nativeActions;
+static std::unique_ptr<augment::MidiManager> midiManager;
 static std::unique_ptr<augment::DockAttachRetry> mixerRetry;
 static QString stripConfigPath;
 static std::unique_ptr<augment::DockFaces> dockFaces;
@@ -648,6 +650,7 @@ static bool showSourceInspector(const augment::QuickFindEntry *entry=nullptr){
     dock->show();dock->raise();sourceInspector->refresh();return true;
 }
 static void stopCustomUi(){
+    if(midiManager)midiManager->suspend();
     // The recovery marker is written before this runs. Do not touch the OBS
     // scene collection, audio state, saved dock layout, or rules.json.
     if(controller)controller->setRuntimeSafeMode(true);
@@ -928,6 +931,7 @@ static bool startCustomUi(){
             });
     if(healthStats&&commandCenter)healthStats->setCommandField(commandCenter->launcher());
     if(toolsMenu)toolsMenu->setState(true,frontendReady);
+    if(midiManager&&frontendReady)midiManager->setContext(actionCollection(),true);
     return true;
 }
 static void cleanupUi(){
@@ -938,6 +942,10 @@ static void cleanupUi(){
     dockLayouts.reset();
 }
 static void frontendEvent(enum obs_frontend_event event, void *) {
+    if(midiManager){
+        if(event==OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGING||event==OBS_FRONTEND_EVENT_SCENE_COLLECTION_CLEANUP||event==OBS_FRONTEND_EVENT_EXIT)midiManager->suspend();
+        if(event==OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGED&&frontendReady&&uiActive)midiManager->setContext(actionCollection(),true);
+    }
     if(event==OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGING||
        event==OBS_FRONTEND_EVENT_SCENE_COLLECTION_CLEANUP)
         delete diagnosticsDashboard.data();
@@ -973,6 +981,7 @@ static void frontendEvent(enum obs_frontend_event event, void *) {
     if(event==OBS_FRONTEND_EVENT_THEME_CHANGED&&controller)controller->refreshTextures();
     if(event==OBS_FRONTEND_EVENT_FINISHED_LOADING){
         frontendReady=true;
+        if(midiManager&&uiActive)midiManager->setContext(actionCollection(),true);
         if(toolsMenu)toolsMenu->setState(uiActive,frontendReady);
         if(actionStrip)actionStrip->refresh();
         if(uiActive&&controller&&controller->mixerBacksideEnabled()&&mixerRetry)
@@ -990,6 +999,7 @@ static void frontendEvent(enum obs_frontend_event event, void *) {
         cleanupUi();
         if(controller){controller->setMeterProvider({});controller->setAudioProvider({});}
         audio.reset();
+        midiManager.reset();
         nativeActions.reset();
     }
 }
@@ -1021,6 +1031,7 @@ MODULE_EXPORT bool obs_module_load(void) {
     dockLayouts=std::make_unique<augment::DockLayouts>(
         QDir(folder).filePath("dock-layouts.json"),mainWindow);
     nativeActions=std::make_unique<augment::NativeActionBridge>();
+    midiManager=std::make_unique<augment::MidiManager>(folder,*nativeActions);
     cueDeck=std::make_unique<augment::CueDeck>(
         QDir(folder).filePath("cue-deck.json"),
         []{
@@ -1095,6 +1106,10 @@ MODULE_EXPORT bool obs_module_load(void) {
         QObject::connect(commandAction,&QAction::triggered,controller,[]{
             QTimer::singleShot(0,[]{if(frontendReady&&uiActive&&commandCenter)commandCenter->open();});
         });
+    if(auto *midi=toolsMenu->action(Command::Midi))
+        QObject::connect(midi,&QAction::triggered,controller,[]{
+            if(frontendReady&&uiActive&&midiManager)midiManager->show(static_cast<QWidget*>(obs_frontend_get_main_window()));
+        });
     auto *findAction=toolsMenu->action(Command::Find);
     blog(LOG_INFO,"[aftermarket] AFTERMARKET_QUICK_FIND_20261123 registered=%d",findAction?1:0);
     if(findAction)QObject::connect(findAction,&QAction::triggered,controller,[]{
@@ -1158,5 +1173,6 @@ MODULE_EXPORT void obs_module_unload(void) {
     cleanupUi();
     delete controller; controller = nullptr;
     audio.reset();
+    midiManager.reset();
     nativeActions.reset();
 }
