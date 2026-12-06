@@ -14,7 +14,7 @@ if [[ "${CURRENT_HEADER_STYLE:-0}" == 1 ]]; then
 import json,sys
 from pathlib import Path
 p=Path(sys.argv[1]);d=json.loads(p.read_text())
-d['gradient'].update(pattern='vortex',period=4000,scale=125,colors=[],titlebars=False,titlebarFill=True,titlebarStrength=200)
+d['gradient'].update(pattern='vortex',period=4000,scale=125,colors=[],titlebars=False,titlebarFill=True,titlebarStrength=300)
 p.write_text(json.dumps(d))
 PY2
 fi

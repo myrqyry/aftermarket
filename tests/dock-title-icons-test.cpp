@@ -503,7 +503,7 @@ int main(int argc,char **argv){
    a->setObjectName("scenesDock");b->setObjectName("sourcesDock");
    a->setWidget(new QLabel("Scene content"));b->setWidget(new QLabel("Source content"));
    window.addDockWidget(Qt::LeftDockWidgetArea,a);window.addDockWidget(Qt::LeftDockWidgetArea,b);
-   window.setStyleSheet("QDockWidget { font-size: 16px; } QDockWidget::title { font-size: 16px; font-weight: bold; } QTabBar { font-size: 10px; }");
+   window.setStyleSheet("QDockWidget { font-size: 16px; } QDockWidget::title { font-size: 16px; font-weight: bold; } QTabBar { font-size: 10px; } QTabBar::tab { background:#333333; } QTabBar::tab:selected { background:#555555; border-bottom:2px solid #ff00ff; }");
    window.tabifyDockWidget(a,b);window.resize(800,550);window.show();b->raise();
    auto settle=[&]{for(int i=0;i<10;++i)app.processEvents();};
    settle();const auto original=window.tabPosition(Qt::LeftDockWidgetArea);
@@ -515,6 +515,9 @@ int main(int argc,char **argv){
     REQUIRE(bar&&bar->count()==2&&bar->isVisible()&&bar->isMovable());
     REQUIRE(bar->property("aftermarket-title-tabs").toBool());
     REQUIRE(bar->styleSheet().contains("border-top-left-radius: 3px;")&&bar->styleSheet().contains("border-bottom-left-radius: 0px;"));
+    {const auto image=bar->grab().toImage();int underline=0;
+     for(int y=0;y<image.height();++y)for(int x=0;x<image.width();++x)underline+=image.pixelColor(x,y)==QColor("#ff00ff");
+     REQUIRE(underline==0);}
     REQUIRE(bar->tabText(0)=="Scenes"&&bar->tabText(1)=="Sources");
     REQUIRE(bar->tabToolTip(0)=="Scenes");
     REQUIRE(bar->tabRect(0).width()<bar->tabRect(1).width());

@@ -61,10 +61,10 @@ static void verify(){
  blog(LOG_INFO,"TABDETAIL font tab=%f dock=%f pixel=%d/%d weight=%d layer=%d",t->font().pointSizeF(),b->font().pointSizeF(),t->font().pixelSize(),b->font().pixelSize(),int(t->font().weight()),bool(layer));
  check("native_tab_glyphs",!t->tabIcon(idx(t,a)).isNull()&&!t->tabIcon(idx(t,b)).isNull()&&t->iconSize()==QSize(14,14));
  check("matching_title_font",t->font().pixelSize()==b->font().pixelSize()&&qAbs(t->font().pointSizeF()-b->font().pointSizeF())<.1&&t->font().bold());
- check("gradient_title_layer",layer&&layer->isVisible()&&layer->testAttribute(Qt::WA_TransparentForMouseEvents)&&(fill?layer->geometry()==t->rect():layer->height()==2));
+ check("gradient_title_layer",fill?(layer&&layer->isVisible()&&layer->testAttribute(Qt::WA_TransparentForMouseEvents)&&layer->geometry()==t->rect()):!layer);
  bool animated=false;
  if(layer){const auto initial=layer->grab().toImage();for(int i=0;i<4&&!animated;++i){QTest::qWait(100);animated=initial!=layer->grab().toImage();}}
- check("gradient_motion",animated);
+ check("gradient_motion",fill?animated:!layer);
  auto *moreB=qobject_cast<QToolButton*>(t->tabButton(idx(t,b),QTabBar::RightSide));
  check("tab_overflow_slots",!t->tabButton(idx(t,a),QTabBar::RightSide)&&moreB&&moreB->objectName()=="aftermarket-tab-more");
  bool reveal=false,conceal=false,correct=false,stable=false,inactiveClean=false;
@@ -132,7 +132,7 @@ static void verify(){
  b->setFloating(false);mainWindow->tabifyDockWidget(a,b);b->raise();QTest::qWait(400);
  check("retabify",collapsed(a)&&collapsed(b)&&bar());
  auto *restoredBar=bar();auto *restoredLayer=restoredBar?restoredBar->findChild<QWidget*>("aftermarket-title-gradient"):nullptr;
- check("retabify_gradient",restoredLayer&&restoredLayer->isVisible());
+ check("retabify_gradient",fill?(restoredLayer&&restoredLayer->isVisible()):!restoredLayer);
  verifyBuiltins();
 }
 static void start(){

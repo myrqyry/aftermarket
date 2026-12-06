@@ -378,7 +378,7 @@ std::shared_ptr<SettingsPages> buildSettings(Controller &controller,QTabWidget *
         spin->setSuffix(" %");spin->setValue(100);spin->setToolTip(tip);
         strengthForm->addRow(label,spin);return spin;
     };
-    auto *titlebarStrength=strength("augment-gradient-titlebar-strength","Titlebar strength",200,"Full-header tint. 100% is a light tint; 200% is full color with readable title ink.");
+    auto *titlebarStrength=strength("augment-gradient-titlebar-strength","Titlebar strength",GradientSpec::maxTitlebarStrength,"Full-header tint. 100% is a light tint; 200% is full color; up to 300% boosts color intensity.");
     auto *accentStrength=strength("augment-gradient-accent-strength","Accent strength",100,"Gradient underlines, tracks and gain rings; 0% retains native value cues.");
     surfaces->addLayout(strengthForm);
     auto *paletteGroup=compactSection(gradient,gl,"Palette and motion");

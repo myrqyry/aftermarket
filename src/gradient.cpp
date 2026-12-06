@@ -103,7 +103,7 @@ bool GradientSpec::parse(const QJsonValue &value,GradientSpec &out) {
     for(const auto &key:QStringList{"titlebarStrength","accentStrength"}){
         if(!o.contains(key))continue;
         const auto d=o.value(key).toDouble(-1);
-        const int max=key=="titlebarStrength"?200:100;
+        const int max=key=="titlebarStrength"?GradientSpec::maxTitlebarStrength:100;
         if(!std::isfinite(d)||d<0||d>max||std::floor(d)!=d)return false;
         if(key=="titlebarStrength")next.titlebarStrength=int(d);
         else next.accentStrength=int(d);
@@ -155,7 +155,7 @@ bool eligible(const QWidget *w,const GradientSpec &spec) {
     for(auto *p=w;p;p=p->parentWidget())
         if(p->objectName()=="aftermarket-overlay"||p->objectName()=="aftermarket-gradient"||
            p->objectName()=="aftermarket-inspector"||p->objectName()=="aftermarket-panels")return false;
-    return knobTarget(w,spec)||(spec.enabled&&((titleSurface(w)&&(spec.titlebarFill?spec.titlebarStrength>0:spec.titlebars&&spec.accentStrength>0))||(spec.accentStrength>0&&((spec.sliders&&qobject_cast<const QSlider*>(w))||(spec.progress&&qobject_cast<const QProgressBar*>(w))))));
+    return knobTarget(w,spec)||(spec.enabled&&((titleSurface(w)&&(spec.titlebarFill?spec.titlebarStrength>0:!titleTabs(w)&&spec.titlebars&&spec.accentStrength>0))||(spec.accentStrength>0&&((spec.sliders&&qobject_cast<const QSlider*>(w))||(spec.progress&&qobject_cast<const QProgressBar*>(w))))));
 }
 }
 namespace {
@@ -521,7 +521,7 @@ void setScaledRingStops(QConicalGradient &g,const QVector<QColor>&colors,const Q
 QRect gradientFill(const QWidget *w) {
     if(!w||!w->isEnabled())return {};
     if(auto *dock=qobject_cast<const QDockWidget*>(w))return titleAccent(dock);
-    if(titleTabs(w))return QRect(0,qMax(0,w->height()-2),w->width(),2).intersected(w->rect());
+    if(titleTabs(w))return {}; // dock tabs use face fill only
     if(auto *s=qobject_cast<const QSlider*>(w))return sliderTrack(s).fill;
     if(auto *p=qobject_cast<const QProgressBar*>(w)) {
         if(p->maximum()<=p->minimum()||p->value()<=p->minimum())return {};
@@ -876,7 +876,14 @@ public:
     }
     void compositeTitle(QPainter &p,QVector<QColor> colors,QRect area,const QPalette &palette){
         if(titleBackdrop.isNull()||titleMask.isNull()||titleForeground.isNull()||!area.isValid())return;
-        const qreal alpha=spec.titlebarStrength<=100?.22*spec.titlebarStrength/100.:.22+.78*(spec.titlebarStrength-100)/100.;
+        const qreal alpha=spec.titlebarStrength<=100?.22*spec.titlebarStrength/100.:qMin(1.,.22+.78*(spec.titlebarStrength-100)/100.);
+        // Above the original full-opacity point, enhance palette pigment
+        // rather than requesting impossible opacity. Preserve 0–200 exactly.
+        const qreal boost=qBound(0.,(spec.titlebarStrength-200)/100.,1.);
+        if(boost>0)for(auto &color:colors){
+            const qreal h=color.hsvHueF(),s=color.hsvSaturationF(),v=color.valueF();
+            color=QColor::fromHsvF(h,qMin(1.,s*(1.+.8*boost)),qBound(0.,v+(v-.5)*.20*boost,1.));
+        }
         const auto dpr=titleBackdrop.devicePixelRatio();
         auto base=titleBackdrop.pixelColor(qBound(0,qRound(area.center().x()*dpr),titleBackdrop.width()-1),qBound(0,qRound(area.center().y()*dpr),titleBackdrop.height()-1));
         if(!base.isValid()||base.alpha()<255)base=palette.color(QPalette::Window);

@@ -19,6 +19,7 @@ struct GradientSpec {
     static QString patternLabel(const QString &);
     static QString patternDescription(const QString &);
     static constexpr int maxPeriod=60000;
+    static constexpr int maxTitlebarStrength=300;
     QStringList knobSources;
     static constexpr int minScale=50,maxScale=400;
     int period=1800,scale=100,titlebarStrength=100,accentStrength=100;

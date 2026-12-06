@@ -36,8 +36,8 @@
 
 namespace augment {
 namespace {
-// The accent travels across the bottom edge of the native strip. It
-// never captures a stale title or intercepts a native tab interaction.
+// Brief selected-face illumination. No underline and no stale title
+// captures or native interaction interception.
 class TabSwitchIndicator final : public QWidget {
 public:
     explicit TabSwitchIndicator(QTabBar *bar,std::function<bool()> enabled)
@@ -65,9 +65,8 @@ public:
         if(!target.isValid()){cancel();return;}
         if(!previousId){previousId=id;destination=target;return;}
         if(id!=previousId){
-            const auto start=isVisible()?interpolated():destination;
             cancel();
-            previousId=id;origin=start;destination=target;
+            previousId=id;destination=target;
             if(!motionEnabled()||!bar->isVisible())return;
             progress=0;
             setGeometry(bar->rect());raise();show();
@@ -83,22 +82,22 @@ public:
     void cancel(){animation.stop();hide();}
 protected:
     void paintEvent(QPaintEvent*) override{
-        const auto r=interpolated();
+        const auto r=destination.adjusted(1,1,-1,-1);
         if(!r.isValid())return;
         QPainter p(this);p.setRenderHint(QPainter::Antialiasing);
         auto color=palette().color(QPalette::Highlight);
         // Fade into the selected tab's own native/gradient highlight.
-        color.setAlphaF(qBound(0.,1.-qMax(0.,progress-.7)/.3,1.));
-        p.fillRect(QRectF(r.left()+1,r.bottom()-2,qMax(0.,r.width()-2),2),color);
+        color.setAlphaF(.14*(1.-progress));
+        QPainterPath face;const qreal radius=qMin(3.,qMin(r.width(),r.height())/2.);
+        face.moveTo(r.left(),r.bottom());face.lineTo(r.left(),r.top()+radius);
+        face.quadTo(r.topLeft(),QPointF(r.left()+radius,r.top()));face.lineTo(r.right()-radius,r.top());
+        face.quadTo(r.topRight(),QPointF(r.right(),r.top()+radius));face.lineTo(r.right(),r.bottom());face.closeSubpath();
+        p.fillPath(face,color);
     }
 private:
-    QRectF interpolated()const{
-        return QRectF(origin.topLeft()+(destination.topLeft()-origin.topLeft())*progress,
-                      origin.size()+(destination.size()-origin.size())*progress);
-    }
     std::function<bool()> motionEnabled;
     QVariantAnimation animation;
-    QRectF origin,destination;
+    QRectF destination;
     quintptr previousId=0;
     qreal progress=0;
 };
@@ -637,6 +636,7 @@ void DockTitleIcons::applyTabStyle(QTabBar *bar,QDockWidget *dock){
     const auto next=entry.original+"\nQTabBar {"+rule+"} QTabBar::tab {"+rule+
         "border-radius: 0px; border-top-left-radius: 3px; border-top-right-radius: 3px; border-bottom-left-radius: 0px; border-bottom-right-radius: 0px;}"
         "QTabBar::tab:top {border-top-left-radius: 3px; border-top-right-radius: 3px; border-bottom-left-radius: 0px; border-bottom-right-radius: 0px;}"
+        "QTabBar::tab:selected, QTabBar::tab:top:selected { border-bottom-color: transparent; border-top-color: transparent; }"
         "QTabBar::tab:!selected { color: transparent; width: 14px; max-width: 14px; padding-left: 5px; padding-right: 5px; }";
     if(bar->styleSheet()!=next){
         entry.applied=next;bar->setStyleSheet(next);

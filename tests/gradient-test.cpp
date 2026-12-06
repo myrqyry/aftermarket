@@ -56,8 +56,9 @@ int main(int argc,char **argv) {
     REQUIRE(augment::GradientSpec::parse(QJsonObject{},scaleSpec)&&scaleSpec.titlebarStrength==100&&scaleSpec.accentStrength==100);
     REQUIRE(augment::GradientSpec::parse(QJsonObject{{"titlebarStrength",175},{"accentStrength",45}},scaleSpec));
     REQUIRE(scaleSpec.titlebarStrength==175&&scaleSpec.accentStrength==45);
+    REQUIRE(augment::GradientSpec::parse(QJsonObject{{"titlebarStrength",300}},scaleSpec)&&scaleSpec.titlebarStrength==300);
     for(const auto &key:QStringList{"titlebarStrength","accentStrength"})
-        for(auto invalid:{QJsonValue(-1),QJsonValue(201),QJsonValue(20.5),QJsonValue("50")})
+        for(auto invalid:{QJsonValue(-1),QJsonValue(301),QJsonValue(20.5),QJsonValue("50")})
             REQUIRE(!augment::GradientSpec::parse(QJsonObject{{key,invalid}},scaleSpec));
     REQUIRE(!augment::GradientSpec::parse(QJsonObject{{"accentStrength",101}},scaleSpec));
     for(const auto &pattern:QStringList{"orbit","nebula","vortex","ripple"}){
@@ -312,6 +313,20 @@ int main(int argc,char **argv) {
         }
     std::cerr<<"native title core="<<core<<" recomposited="<<covered<<"\n";
     REQUIRE(core>5&&covered*2>=core);
+    // Boost is pigment intensity, not opacity clamped at the old maximum.
+    spec["colors"]=QJsonArray{"#557090","#806090"};
+    REQUIRE(controller.setGradientSettings(spec));wait(60);
+    const auto muted200=dock->grab().toImage();const auto slider200=slider->grab().toImage();
+    spec["titlebarStrength"]=300;REQUIRE(controller.setGradientSettings(spec));wait(60);
+    const auto boosted300=dock->grab().toImage();
+    REQUIRE(boosted300!=muted200&&slider->grab().toImage()==slider200);
+    const QRect sample(header->geometry().right()-75,header->geometry().top()+4,40,header->height()-8);
+    auto chroma=[&](const QImage &im){qint64 sum=0;for(int y=sample.top();y<=sample.bottom();++y)for(int x=sample.left();x<=sample.right();++x){auto c=im.pixelColor(x,y);sum+=qMax(c.red(),qMax(c.green(),c.blue()))-qMin(c.red(),qMin(c.green(),c.blue()));}return sum;};
+    REQUIRE(chroma(boosted300)>chroma(muted200));
+    spec["titlebarStrength"]=200;REQUIRE(controller.setGradientSettings(spec));wait(60);
+    REQUIRE(dock->grab().toImage()==muted200);
+    spec["colors"]=QJsonArray{"#ff00ff","#4820c0","#ff00ff"};REQUIRE(controller.setGradientSettings(spec));wait(60);
+    REQUIRE(dock->grab().toImage()==strongHeader);
     spec["accentStrength"]=0;REQUIRE(controller.setGradientSettings(spec));wait(60);
     REQUIRE(!slider->findChild<QWidget*>("aftermarket-gradient")||!slider->findChild<QWidget*>("aftermarket-gradient")->isVisible());
     REQUIRE(dock->grab().toImage()==strongHeader);
@@ -344,10 +359,11 @@ int main(int argc,char **argv) {
     spec["titlebars"]=true;spec["pattern"]="static";
     REQUIRE(controller.setGradientSettings(spec));wait(50);
     auto *tabStripe=tabHeader.findChild<QWidget*>("aftermarket-title-gradient");
-    REQUIRE(tabStripe&&tabStripe->isVisible()&&tabStripe->height()==2);
-    REQUIRE(tabStripe->testAttribute(Qt::WA_TransparentForMouseEvents));
+    REQUIRE(!tabStripe);
+    REQUIRE(tabHeader.grab().toImage()==nativeTabs);
     spec["titlebarFill"]=true;REQUIRE(controller.setGradientSettings(spec));wait(50);
-    REQUIRE(tabStripe->geometry()==tabHeader.rect());
+    tabStripe=tabHeader.findChild<QWidget*>("aftermarket-title-gradient");
+    REQUIRE(tabStripe&&tabStripe->geometry()==tabHeader.rect()&&tabStripe->testAttribute(Qt::WA_TransparentForMouseEvents));
     const auto tintedTabs=tabHeader.grab().toImage();
     REQUIRE(tintedTabs.copy(tabHeader.tabRect(1))==nativeTabs.copy(tabHeader.tabRect(1)));
 

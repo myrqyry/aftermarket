@@ -452,7 +452,7 @@ int main(int argc,char **argv) {
         REQUIRE(enable&&colors&&period&&apply&&titlebars&&pattern);
         auto *headerStrength=dialog->findChild<QSpinBox*>("augment-gradient-titlebar-strength");
         auto *accentStrength=dialog->findChild<QSpinBox*>("augment-gradient-accent-strength");
-        REQUIRE(headerStrength&&accentStrength&&headerStrength->value()==100&&accentStrength->value()==100);
+        REQUIRE(headerStrength&&accentStrength&&headerStrength->value()==100&&headerStrength->maximum()==300&&accentStrength->value()==100);
         headerStrength->setValue(160);accentStrength->setValue(55);
         auto *headerFill=dialog->findChild<QCheckBox*>("augment-gradient-titlebar-fill");
         REQUIRE(headerFill&&!headerFill->isChecked());headerFill->setChecked(true);

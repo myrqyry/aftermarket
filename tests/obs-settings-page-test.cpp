@@ -221,7 +221,7 @@ int main(int argc,char **argv){
         auto *period=dialog->findChild<QSpinBox*>("aftermarket-setting-gradient-period");REQUIRE(period&&period->maximum()==60000);period->setValue(24000);
         auto *headerStrength=dialog->findChild<QSpinBox*>("aftermarket-setting-titlebar-strength");
         auto *accentStrength=dialog->findChild<QSpinBox*>("aftermarket-setting-accent-strength");
-        REQUIRE(headerStrength&&accentStrength&&headerStrength->value()==100&&accentStrength->value()==100);
+        REQUIRE(headerStrength&&accentStrength&&headerStrength->value()==100&&headerStrength->maximum()==300&&accentStrength->value()==100);
         headerStrength->setValue(170);accentStrength->setValue(40);
         auto *scale=dialog->findChild<QSpinBox*>("aftermarket-setting-gradient-scale");
         REQUIRE(scale&&scale->value()==100&&scale->minimum()==50&&scale->maximum()==400);scale->setValue(275);

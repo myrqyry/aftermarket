@@ -1,5 +1,10 @@
 # Active work
 
+## 2026-12-06 — Clean dock title tabs and stronger gradients
+
+- Remove theme selection underline only on recognized dock title tabs, suppress gradient stripe there (standalone title accents unaffected), replace moving underline animation with fading selected-face illumination. Full active-tab gradient, glyphs, hover menu, reorder and restore remain native. Title strength now 0–300; preserve old 0–200 alpha mapping, above 200 enhance palette saturation and value contrast with existing readable title ink policy. Both settings editors use shared max.
+- RED selected magenta underline pixels and rejected 300. GREEN actual Qt no underline, accent-only no layer, full fill, stronger measured chroma at 300 with unchanged slider pixels and exact 200 restore. Full rebuilt CTest 57/57; native OBS on Neumorphic Venusaur 31/31 each in fill (300%, vortex) and no-fill modes, clean exit. Evidence /tmp/am-title-full.log, /tmp/am-tab-title.cTBSoC and /tmp/am-tab-title.XB5umg.
+
 ## 2026-12-06 — Optional gradient dithering
 
 - Default-off `gradient.dither` in native OBS Settings and Workspace Gradients. Stable 8x8 physical-pixel ordered rounding of 16-bit linear/conical/spatial brushes; full title tint rounded after blending before native text coverage. Bound raster to 524288 pixels, keep old renderer off; native meters/video untouched. Small translucent accents may lose some effect in final alpha compositing.
