@@ -1,5 +1,9 @@
 # Active work
 
+## 2026-12-06 — Dithering physical pixel size
+
+- Independent 1–16 px threshold cell size, default 1; all four patterns, high-DPI physical coordinate tests, exact zero bypass and no gradient/text resampling. Both editors persist `ditherPixelSize`, draft preview responds, live controller invalidates. RED all three focused tests; GREEN 58/58 serial and 12/12 native settings checks on Neumorphic Venusaur. Evidence /tmp/am-dither-pixel-size-full.log and /tmp/am-settings-polish.6OmkN6. Live OBS running; staged latest binary, superseded previous dither stage and isolated profile removed.
+
 ## 2026-12-06 — Adjustable gradient dithering
 
 - Dedicated Dithering group in native OBS settings and Workspace: enable, 0–100 strength, ordered Bayer 8/4/2 or deterministic static noise. Defaults preserve prior output exactly; zero bypasses precision path. Shared draft palette preview, strict persisted validation and controller invalidation. No meter/output changes.

@@ -55,7 +55,7 @@ struct ObsSettingsPage::Entry {
     QHash<QString,QPointer<QCheckBox>> flags;
     QHash<QString,bool> baseline;
     QPointer<QLineEdit> gradientColors,knobSources;
-    QPointer<QSpinBox> gradientPeriod,gradientScale,titlebarStrength,accentStrength,ditherStrength;
+    QPointer<QSpinBox> gradientPeriod,gradientScale,titlebarStrength,accentStrength,ditherStrength,ditherPixelSize;
     QPointer<QComboBox> ditherPattern;
     QPointer<QSlider> stripeStrength;
     QPointer<SurfaceTextureEditor> textures;
@@ -324,7 +324,10 @@ void ObsSettingsPage::attach(QDialog *dialog){
     entry->ditherPattern=new QComboBox(ditherGroup.first);entry->ditherPattern->setObjectName("aftermarket-setting-dither-pattern");
     for(const auto &id:GradientSpec::ditherPatterns())entry->ditherPattern->addItem(GradientSpec::ditherPatternLabel(id),id);
     entry->ditherPattern->setCurrentIndex(entry->ditherPattern->findData(spec.ditherPattern));
-    ditherForm->addRow("Strength",entry->ditherStrength);ditherForm->addRow("Pattern",entry->ditherPattern);ditherGroup.second->addLayout(ditherForm);
+    entry->ditherPixelSize=new QSpinBox(ditherGroup.first);entry->ditherPixelSize->setObjectName("aftermarket-setting-dither-pixel-size");
+    entry->ditherPixelSize->setRange(1,GradientSpec::maxDitherPixelSize);entry->ditherPixelSize->setSuffix(" px");entry->ditherPixelSize->setValue(spec.ditherPixelSize);
+    entry->ditherPixelSize->setToolTip("Physical pixels per dither cell, independent of the gradient size and matrix. Larger cells make a blockier pattern without pixelating the gradient or text.");
+    ditherForm->addRow("Strength",entry->ditherStrength);ditherForm->addRow("Pattern",entry->ditherPattern);ditherForm->addRow("Pixel size",entry->ditherPixelSize);ditherGroup.second->addLayout(ditherForm);
     auto intensityGroup=section(gradients,"Intensity");
     auto *strengthForm=formLayout();
     auto strength=[&](const char *name,const char *label,int maximum,int value,const char *tip){
@@ -371,9 +374,10 @@ void ObsSettingsPage::attach(QDialog *dialog){
     mixerForm->addRow("Colors",entry->gradientColors);
     paletteGroup.second->addLayout(mixerForm);
     auto *preview=new PalettePreview(paletteGroup.first);
-    auto updateDither=[entry,dither,preview]{entry->ditherStrength->setEnabled(dither->isChecked());entry->ditherPattern->setEnabled(dither->isChecked());preview->setDither(dither->isChecked(),entry->ditherStrength->value(),entry->ditherPattern->currentData().toString());};
+    auto updateDither=[entry,dither,preview]{entry->ditherStrength->setEnabled(dither->isChecked());entry->ditherPattern->setEnabled(dither->isChecked());entry->ditherPixelSize->setEnabled(dither->isChecked());preview->setDither(dither->isChecked(),entry->ditherStrength->value(),entry->ditherPattern->currentData().toString(),entry->ditherPixelSize->value());};
     QObject::connect(dither,&QCheckBox::toggled,preview,updateDither);
     QObject::connect(entry->ditherStrength,&QSpinBox::valueChanged,preview,updateDither);
+    QObject::connect(entry->ditherPixelSize,&QSpinBox::valueChanged,preview,updateDither);
     QObject::connect(entry->ditherPattern,&QComboBox::currentIndexChanged,preview,updateDither);updateDither();
     paletteGroup.second->addWidget(preview);
     QObject::connect(entry->gradientPattern,&QComboBox::currentIndexChanged,preview,[entry,preview](int){preview->setPattern(entry->gradientPattern->currentData().toString());});
@@ -484,7 +488,7 @@ void ObsSettingsPage::attach(QDialog *dialog){
         if(entry->gradientScale&&entry->gradientScale->value()!=spec.scale)changed=true;
         if(entry->titlebarStrength&&entry->titlebarStrength->value()!=spec.titlebarStrength)changed=true;
         if(entry->accentStrength&&entry->accentStrength->value()!=spec.accentStrength)changed=true;
-        if(entry->ditherStrength->value()!=spec.ditherStrength||entry->ditherPattern->currentData().toString()!=spec.ditherPattern)changed=true;
+        if(entry->ditherPixelSize->value()!=spec.ditherPixelSize||entry->ditherStrength->value()!=spec.ditherStrength||entry->ditherPattern->currentData().toString()!=spec.ditherPattern)changed=true;
         if(entry->gradientColors&&entry->gradientColors->text()!=originalColors.join(", "))
             changed=true;
         if(entry->knobSources&&entry->knobSources->text()!=spec.knobSources.join(", "))
@@ -530,6 +534,7 @@ void ObsSettingsPage::attach(QDialog *dialog){
     QObject::connect(entry->titlebarStrength,&QSpinBox::valueChanged,page,[updateDirty](int){updateDirty();});
     QObject::connect(entry->accentStrength,&QSpinBox::valueChanged,page,[updateDirty](int){updateDirty();});
     QObject::connect(entry->ditherStrength,&QSpinBox::valueChanged,page,[updateDirty](int){updateDirty();});
+    QObject::connect(entry->ditherPixelSize,&QSpinBox::valueChanged,page,[updateDirty](int){updateDirty();});
     QObject::connect(entry->ditherPattern,&QComboBox::currentIndexChanged,page,[updateDirty](int){updateDirty();});
     QObject::connect(entry->gradientColors,&QLineEdit::textChanged,
                      page,[updateDirty](const QString &){updateDirty();});
@@ -721,6 +726,7 @@ bool ObsSettingsPage::commit(const std::shared_ptr<Entry> &entry){
     if(entry->gradientScale->value()!=originalSpec.scale)updatedGradient["scale"]=entry->gradientScale->value();
     if(entry->titlebarStrength->value()!=originalSpec.titlebarStrength)updatedGradient["titlebarStrength"]=entry->titlebarStrength->value();
     if(entry->accentStrength->value()!=originalSpec.accentStrength)updatedGradient["accentStrength"]=entry->accentStrength->value();
+    if(entry->ditherPixelSize->value()!=originalSpec.ditherPixelSize)updatedGradient["ditherPixelSize"]=entry->ditherPixelSize->value();
     if(entry->ditherStrength->value()!=originalSpec.ditherStrength)updatedGradient["ditherStrength"]=entry->ditherStrength->value();
     if(entry->ditherPattern->currentData().toString()!=originalSpec.ditherPattern)updatedGradient["ditherPattern"]=entry->ditherPattern->currentData().toString();
     const QStringList sources=entry->knobSources->text()

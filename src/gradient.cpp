@@ -83,6 +83,11 @@ bool GradientSpec::parse(const QJsonValue &value,GradientSpec &out) {
         if(!std::isfinite(d)||d<0||d>100||std::floor(d)!=d)return false;
         next.ditherStrength=int(d);
     }
+    if(o.contains("ditherPixelSize")){
+        const auto d=o.value("ditherPixelSize").toDouble(-1);
+        if(!std::isfinite(d)||d<1||d>maxDitherPixelSize||std::floor(d)!=d)return false;
+        next.ditherPixelSize=int(d);
+    }
     if(o.contains("ditherPattern")){
         if(!o.value("ditherPattern").isString()||!ditherPatterns().contains(o.value("ditherPattern").toString()))return false;
         next.ditherPattern=o.value("ditherPattern").toString();
@@ -467,7 +472,7 @@ QBrush spatialGradientBrush(const QVector<QColor>& colors,const QString &pattern
     brush.setTransform(transform);return brush;
 }
 namespace {
-QImage orderedQuantize(const QImage &precise,int strength,const QString &pattern){
+QImage orderedQuantize(const QImage &precise,int strength,const QString &pattern,int pixelSize){
     QImage quantized(precise.size(),QImage::Format_ARGB32_Premultiplied);
     if(quantized.isNull())return {};
     quantized.setDevicePixelRatio(precise.devicePixelRatio());
@@ -476,17 +481,19 @@ QImage orderedQuantize(const QImage &precise,int strength,const QString &pattern
     const int dimension=pattern=="bayer2"?2:pattern=="bayer4"?4:8;
     const bool noise=pattern=="noise";
     strength=qBound(0,strength,100);
+    pixelSize=qBound(1,pixelSize,GradientSpec::maxDitherPixelSize);
     for(int y=0;y<size.height();++y){
         const auto *src=reinterpret_cast<const QRgba64*>(precise.constScanLine(y));
         auto *dst=reinterpret_cast<QRgb*>(quantized.scanLine(y));
         for(int x=0;x<size.width();++x){
             // Center the threshold range on ordinary nearest rounding.
             // At 100% the original Bayer 8 rule is exactly preserved.
-            int threshold=2*(bayer[y&(dimension-1)][x&(dimension-1)]/(64/(dimension*dimension)))+1;
+            const int cellX=x/pixelSize,cellY=y/pixelSize;
+            int threshold=2*(bayer[cellY&(dimension-1)][cellX&(dimension-1)]/(64/(dimension*dimension)))+1;
             threshold*=64/(dimension*dimension);
             if(noise){
                 // Coordinate hash, not an RNG or a frame-dependent seed.
-                quint32 h=quint32(x)*0x9e3779b9u+quint32(y)*0x85ebca6bu+0x27d4eb2du;
+                quint32 h=quint32(cellX)*0x9e3779b9u+quint32(cellY)*0x85ebca6bu+0x27d4eb2du;
                 h^=h>>16;h*=0x7feb352du;h^=h>>15;h*=0x846ca68bu;h^=h>>16;
                 threshold=2*int(h&63u)+1;
             }
@@ -502,7 +509,7 @@ QImage orderedQuantize(const QImage &precise,int strength,const QString &pattern
 // Rasterize only the painted surface, at physical-pixel resolution, into
 // 16-bit channels. Ordered rounding spreads fractional 8-bit levels without
 // adding grain to exact colors or changing alpha. Stable across animation.
-QBrush ditheredGradientBrush(const QBrush &brush,const QRectF &rect,qreal dpr,int strength,const QString &pattern){
+QBrush ditheredGradientBrush(const QBrush &brush,const QRectF &rect,qreal dpr,int strength,const QString &pattern,int pixelSize){
     if(strength<=0||rect.isEmpty()||!std::isfinite(dpr)||dpr<=0||rect.width()*dpr>8192||rect.height()*dpr>8192)return brush;
     const QSize size(qCeil(rect.width()*dpr),qCeil(rect.height()*dpr));
     if(size.isEmpty()||qint64(size.width())*size.height()>524288)return brush;
@@ -510,12 +517,12 @@ QBrush ditheredGradientBrush(const QBrush &brush,const QRectF &rect,qreal dpr,in
     if(precise.isNull())return brush;
     precise.fill(Qt::black);
     {QPainter p(&precise);p.setRenderHint(QPainter::SmoothPixmapTransform);p.scale(size.width()/rect.width(),size.height()/rect.height());p.translate(-rect.topLeft());p.fillRect(rect,brush);}
-    const auto quantized=orderedQuantize(precise,strength,pattern);
+    const auto quantized=orderedQuantize(precise,strength,pattern,pixelSize);
     if(quantized.isNull())return brush;
     QBrush result(quantized);QTransform transform;transform.translate(rect.x(),rect.y());transform.scale(rect.width()/size.width(),rect.height()/size.height());result.setTransform(transform);return result;
 }
 namespace {
-QBrush paintGradient(const QBrush& brush,const QRectF& rect,const GradientSpec& spec,qreal dpr){return spec.dithering()?ditheredGradientBrush(brush,rect,dpr,spec.ditherStrength,spec.ditherPattern):brush;}
+QBrush paintGradient(const QBrush& brush,const QRectF& rect,const GradientSpec& spec,qreal dpr){return spec.dithering()?ditheredGradientBrush(brush,rect,dpr,spec.ditherStrength,spec.ditherPattern,spec.ditherPixelSize):brush;}
 void setPatternStops(QGradient &g,const QVector<QColor>&colors,const QString &pattern,double phase){
     g.setStops(gradientPatternStops(colors,pattern,phase));
 }
@@ -951,7 +958,7 @@ public:
             auto precise=composed.convertToFormat(QImage::Format_RGBA64_Premultiplied);
             if(!precise.isNull()){
                 {QPainter layer(&precise);layer.setRenderHint(QPainter::SmoothPixmapTransform);layer.setOpacity(alpha);layer.fillRect(rect(),brush);}
-                auto result=orderedQuantize(precise,spec.ditherStrength,spec.ditherPattern);
+                auto result=orderedQuantize(precise,spec.ditherStrength,spec.ditherPattern,spec.ditherPixelSize);
                 if(!result.isNull())composed=std::move(result);
                 else {QPainter layer(&composed);layer.setRenderHint(QPainter::SmoothPixmapTransform);layer.setOpacity(alpha);layer.fillRect(rect(),brush);}
             }else {QPainter layer(&composed);layer.setRenderHint(QPainter::SmoothPixmapTransform);layer.setOpacity(alpha);layer.fillRect(rect(),brush);}
@@ -1220,7 +1227,7 @@ void GradientController::setAudioProvider(AudioProvider provider,AudioReset rese
 void GradientController::configure(const GradientSpec &spec,bool motion) {
     const auto &old=state->spec;
     if(old.enabled==spec.enabled&&old.sliders==spec.sliders&&old.progress==spec.progress&&
-       old.period==spec.period&&old.scale==spec.scale&&old.titlebarStrength==spec.titlebarStrength&&old.accentStrength==spec.accentStrength&&old.pattern==spec.pattern&&old.titlebars==spec.titlebars&&old.titlebarFill==spec.titlebarFill&&old.dither==spec.dither&&old.ditherStrength==spec.ditherStrength&&old.ditherPattern==spec.ditherPattern&&old.colors==spec.colors&&old.audioReactive==spec.audioReactive&&old.meters==spec.meters&&old.knobs==spec.knobs&&old.knobMeters==spec.knobMeters&&old.knobSources==spec.knobSources&&state->motion==motion)return;
+       old.period==spec.period&&old.scale==spec.scale&&old.titlebarStrength==spec.titlebarStrength&&old.accentStrength==spec.accentStrength&&old.pattern==spec.pattern&&old.titlebars==spec.titlebars&&old.titlebarFill==spec.titlebarFill&&old.dither==spec.dither&&old.ditherStrength==spec.ditherStrength&&old.ditherPattern==spec.ditherPattern&&old.ditherPixelSize==spec.ditherPixelSize&&old.colors==spec.colors&&old.audioReactive==spec.audioReactive&&old.meters==spec.meters&&old.knobs==spec.knobs&&old.knobMeters==spec.knobMeters&&old.knobSources==spec.knobSources&&state->motion==motion)return;
     state->spec=spec;state->motion=motion;
     if((!motion||!spec.enabled||!spec.audioReactive)&&!(spec.knobs&&spec.knobMeters))if(state->reset)state->reset();
     for(auto *w:state->meters.keys())if(!motion||!eligibleMeter(w,spec))removeMeter(w);

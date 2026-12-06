@@ -461,6 +461,7 @@ int main(int argc,char **argv) {
         auto *dp=dialog->findChild<QComboBox*>("augment-gradient-dither-pattern");
         REQUIRE(ds&&dp&&ds->value()==100&&dp->currentData().toString()=="bayer8");
         ds->setValue(65);dp->setCurrentIndex(dp->findData("bayer4"));
+        auto *px=dialog->findChild<QSpinBox*>("augment-gradient-dither-pixel-size");REQUIRE(px&&px->value()==1&&px->minimum()==1&&px->maximum()==16);px->setValue(4);
 
         titlebars->setChecked(true);pattern->setCurrentIndex(pattern->findData("bounce"));
         auto *reactive=dialog->findChild<QCheckBox*>("augment-gradient-reactive");
@@ -501,6 +502,7 @@ int main(int argc,char **argv) {
         REQUIRE(c.gradientSettings().value("titlebarFill").toBool());
         REQUIRE(c.gradientSettings().value("dither").toBool());
         REQUIRE(c.gradientSettings().value("ditherStrength").toInt()==65&&c.gradientSettings().value("ditherPattern").toString()=="bayer4");
+        REQUIRE(c.gradientSettings().value("ditherPixelSize").toInt()==4);
         REQUIRE(c.gradientSettings().value("titlebarStrength").toInt()==160&&c.gradientSettings().value("accentStrength").toInt()==55);
         REQUIRE(c.gradientSettings().value("audioReactive").toBool());
         REQUIRE(c.gradientSettings().value("meters").toBool());
@@ -511,7 +513,7 @@ int main(int argc,char **argv) {
         colors->setText("invalid");apply->click();
         REQUIRE(c.gradientSettings().value("colors").toArray().size()==3);
         auto *reload=dialog->findChild<QPushButton*>("augment-settings-reload");REQUIRE(reload);
-        reload->click();REQUIRE(colors->text().contains("#31748f")&&dither->isChecked()&&ds->value()==65&&dp->currentData().toString()=="bayer4");
+        reload->click();REQUIRE(colors->text().contains("#31748f")&&dither->isChecked()&&ds->value()==65&&dp->currentData().toString()=="bayer4"&&px->value()==4);
         // Stale drafts must not silently overwrite a second editor.
         auto external=c.gradientSettings();external["period"]=3300;REQUIRE(c.setGradientSettings(external));
         period->setValue(1800);apply->click();REQUIRE(c.gradientSettings().value("period").toInt()==3300);

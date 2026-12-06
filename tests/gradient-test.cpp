@@ -97,6 +97,9 @@ int main(int argc,char **argv) {
     for(auto invalid:{QJsonValue(-1),QJsonValue(101),QJsonValue(50.5),QJsonValue("50"),QJsonValue(true)})
         REQUIRE(!augment::GradientSpec::parse(QJsonObject{{"ditherStrength",invalid}},parsed));
     REQUIRE(!augment::GradientSpec::parse(QJsonObject{{"ditherPattern","unknown"}},parsed));
+    for(auto invalid:{QJsonValue(0),QJsonValue(17),QJsonValue(2.5),QJsonValue("4"),QJsonValue(true)})
+        REQUIRE(!augment::GradientSpec::parse(QJsonObject{{"ditherPixelSize",invalid}},parsed));
+    REQUIRE(augment::GradientSpec::parse(QJsonObject{{"ditherPixelSize",4}},parsed));
     REQUIRE(augment::GradientSpec::parse(QJsonObject{{"ditherStrength",50},{"ditherPattern","bayer4"}},parsed));
     // A one-code-value ramp should distribute fractional levels across
     // physical pixels rather than switch the whole column at once.
@@ -132,6 +135,21 @@ int main(int argc,char **argv) {
         const auto flat=augment::ditheredGradientBrush(QBrush(QColor(40,80,120)),area,2.,100,mode).textureImage();
         for(int y=0;y<flat.height();++y)for(int x=0;x<flat.width();++x)REQUIRE(flat.pixelColor(x,y)==QColor(40,80,120));
         for(int y=0;y<result.height();++y)for(int x=0;x<result.width();++x){auto c=result.pixelColor(x,y);REQUIRE(c.red()==40||c.red()==41);REQUIRE(c.green()==c.red()+40&&c.blue()==c.red()+80);}
+    }
+    // A constant half-code level isolates the threshold cells from gradient
+    // variation. At DPR 2, a 4px cell must still be exactly 4 physical pixels.
+    const QBrush fractional(QColor::fromRgbF(40.5/255.,80.5/255.,120.5/255.));
+    for(const auto &mode:augment::GradientSpec::ditherPatterns()){
+        const auto fine=augment::ditheredGradientBrush(fractional,area,2.,100,mode,1).textureImage();
+        const auto coarse=augment::ditheredGradientBrush(fractional,area,2.,100,mode,4).textureImage();
+        REQUIRE(fine.size()==QSize(128,32)&&coarse.size()==fine.size()&&fine!=coarse);
+        int low=0,high=0;
+        for(int y=0;y<coarse.height();++y)for(int x=0;x<coarse.width();++x){
+            const auto c=coarse.pixelColor(x,y);REQUIRE(c==fine.pixelColor(x/4,y/4));
+            REQUIRE(c.red()==40||c.red()==41);low+=c.red()==40;high+=c.red()==41;
+        }
+        REQUIRE(low>0&&high>0);
+        REQUIRE(augment::ditheredGradientBrush(QBrush(faint),area,2.,0,mode,16)==QBrush(faint));
     }
     auto solid=augment::ditheredGradientBrush(QBrush(QColor(40,80,120)),area,2.).textureImage();
     REQUIRE(solid.size()==QSize(128,32));
@@ -303,11 +321,13 @@ int main(int argc,char **argv) {
     spec["ditherPattern"]="noise";REQUIRE(controller.setGradientSettings(spec));wait(60);
     const auto noiseHeader=dock->grab().toImage();REQUIRE(noiseHeader!=ditherHeader);
     wait(100);REQUIRE(noiseHeader==dock->grab().toImage());
-    spec["ditherStrength"]=35;REQUIRE(controller.setGradientSettings(spec));wait(60);REQUIRE(dock->grab().toImage()!=noiseHeader);
+    spec["ditherPixelSize"]=4;REQUIRE(controller.setGradientSettings(spec));wait(60);
+    const auto coarseHeader=dock->grab().toImage();REQUIRE(coarseHeader!=noiseHeader);
+    spec["ditherStrength"]=35;REQUIRE(controller.setGradientSettings(spec));wait(60);REQUIRE(dock->grab().toImage()!=coarseHeader);
     spec["ditherStrength"]=0;REQUIRE(controller.setGradientSettings(spec));wait(60);
     REQUIRE(dock->grab().toImage()==decorated&&slider->grab().toImage()==defaultSlider&&progress->grab().toImage()==defaultProgress);
     spec["dither"]=false;REQUIRE(controller.setGradientSettings(spec));wait(60);
-    spec.remove("ditherStrength");spec.remove("ditherPattern");
+    spec.remove("ditherStrength");spec.remove("ditherPattern");spec.remove("ditherPixelSize");
     REQUIRE(dock->grab().toImage()==decorated&&slider->grab().toImage()==defaultSlider&&progress->grab().toImage()==defaultProgress);
 
     spec["titlebarStrength"]=0;REQUIRE(controller.setGradientSettings(spec));wait(60);

@@ -77,11 +77,14 @@ static void next(){
  auto *dither=dialog->findChild<QCheckBox*>("aftermarket-setting-gradient-dither");
  auto *ds=dialog->findChild<QSpinBox*>("aftermarket-setting-dither-strength");
  auto *dp=dialog->findChild<QComboBox*>("aftermarket-setting-dither-pattern");
- check("dither_controls",dither&&ds&&dp&&ds->value()==100&&!ds->isEnabled()&&!dp->isEnabled()&&dp->count()==4);
- if(!dither||!ds||!dp){dialog->reject();mainWindow->close();return;}
+ auto *px=dialog->findChild<QSpinBox*>("aftermarket-setting-dither-pixel-size");
+ check("dither_controls",px&&px->value()==1&&!px->isEnabled()&&px->maximum()==16&&dither&&ds&&dp&&ds->value()==100&&!ds->isEnabled()&&!dp->isEnabled()&&dp->count()==4);
+ if(!dither||!ds||!dp||!px){dialog->reject();mainWindow->close();return;}
  colors->setText("#ff0000, #00ff00");QApplication::processEvents();
  auto plain=preview->grab().toImage();dither->setChecked(true);dp->setCurrentIndex(dp->findData("noise"));ds->setValue(65);QApplication::processEvents();
- auto noisy=preview->grab().toImage();ds->setValue(0);QApplication::processEvents();
+ auto noisy=preview->grab().toImage();px->setValue(4);QApplication::processEvents();
+ check("dither_pixel_size_preview",px->isEnabled()&&preview->grab().toImage()!=noisy);
+ ds->setValue(0);QApplication::processEvents();
  check("dither_preview",noisy!=plain&&preview->grab().toImage()==plain&&ds->isEnabled()&&dp->isEnabled());
  ds->setValue(65);
  apply->click();
@@ -91,7 +94,7 @@ static void next(){
     auto data=file.readAll();
     check("native_apply_persists",data.contains("#ff0000")&&data.contains("#00ff00"));
     const auto gradient=QJsonDocument::fromJson(data).object().value("gradient").toObject();
-    check("native_dither_persists",gradient.value("dither").toBool()&&gradient.value("ditherStrength").toInt()==65&&gradient.value("ditherPattern").toString()=="noise");
+    check("native_dither_persists",gradient.value("dither").toBool()&&gradient.value("ditherStrength").toInt()==65&&gradient.value("ditherPattern").toString()=="noise"&&gradient.value("ditherPixelSize").toInt()==4);
     dialog->reject();
     QTimer::singleShot(200,qApp,[]{mainWindow->close();});
  });
