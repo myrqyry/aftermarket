@@ -226,6 +226,7 @@ int main(int argc,char **argv){
         REQUIRE(ds&&dp&&ds->value()==100&&dp->currentData().toString()=="bayer8");
         ds->setValue(65);dp->setCurrentIndex(dp->findData("bayer4"));
         auto *px=dialog->findChild<QSpinBox*>("aftermarket-setting-dither-pixel-size");REQUIRE(px&&px->value()==1&&px->minimum()==1&&px->maximum()==16);px->setValue(4);
+        auto *step=dialog->findChild<QSpinBox*>("aftermarket-setting-dither-color-step");REQUIRE(step&&step->value()==8&&step->minimum()==1&&step->maximum()==32);step->setValue(16);
 
         titleGrad->setChecked(true);pattern->setCurrentIndex(pattern->findData("nebula"));
         REQUIRE(pattern->currentData().toString()=="nebula");
@@ -257,6 +258,7 @@ int main(int argc,char **argv){
         REQUIRE(controller.gradientSettings().value("dither").toBool());
         REQUIRE(controller.gradientSettings().value("ditherStrength").toInt()==65&&controller.gradientSettings().value("ditherPattern").toString()=="bayer4");
         REQUIRE(controller.gradientSettings().value("ditherPixelSize").toInt()==4);
+        REQUIRE(controller.gradientSettings().value("ditherColorStep").toInt()==16);
         REQUIRE(controller.gradientSettings().value("titlebarStrength").toInt()==170&&controller.gradientSettings().value("accentStrength").toInt()==40);
         REQUIRE(controller.gradientSettings().value("pattern").toString()=="nebula"&&controller.gradientSettings().value("period").toInt()==24000&&controller.gradientSettings().value("scale").toInt()==275);
         REQUIRE(titles.ellipsisMode()==Qt::ElideMiddle);

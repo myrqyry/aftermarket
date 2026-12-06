@@ -18,7 +18,7 @@ public:
     }
     void setPattern(const QString &pattern){pattern_=pattern;update();}
     void setScale(int scale){scale_=scale;update();}
-    void setDither(bool enabled,int strength,const QString &pattern,int pixelSize=1){dither_=enabled;ditherStrength_=strength;ditherPattern_=pattern;ditherPixelSize_=pixelSize;update();}
+    void setDither(bool enabled,int strength,const QString &pattern,int pixelSize=1,int colorStep=GradientSpec::defaultDitherColorStep){dither_=enabled;ditherStrength_=strength;ditherPattern_=pattern;ditherPixelSize_=pixelSize;ditherColorStep_=colorStep;update();}
     void setColors(const QString &text){
         QJsonArray array;
         if(!text.trimmed().isEmpty())
@@ -44,14 +44,14 @@ protected:
         brush.setStops(gradientPatternStops(colors,pattern_,.2));
         const bool enabled=dither_&&ditherStrength_>0;
         auto paint=isSpatialGradient(pattern_)?spatialGradientBrush(colors,pattern_,.2,rect,scale_,enabled):QBrush(brush);
-        if(enabled)paint=ditheredGradientBrush(paint,rect,devicePixelRatioF(),ditherStrength_,ditherPattern_,ditherPixelSize_);
+        if(enabled)paint=ditheredGradientBrush(paint,rect,devicePixelRatioF(),ditherStrength_,ditherPattern_,ditherPixelSize_,ditherColorStep_);
         p.setBrush(paint);p.drawRoundedRect(rect,5,5);
     }
 private:
     QString pattern_="flow";
     int scale_=100;
     bool valid_=true,dither_=false;
-    int ditherStrength_=100,ditherPixelSize_=1;
+    int ditherStrength_=100,ditherPixelSize_=1,ditherColorStep_=GradientSpec::defaultDitherColorStep;
     QString ditherPattern_="bayer8";
     QVector<QColor> colors_;
 };

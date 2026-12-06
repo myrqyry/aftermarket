@@ -1,5 +1,10 @@
 # Active work
 
+## 2026-12-06 — Visible gradient dithering
+
+- User had dithering enabled with 10 px cells, Aurora, 300% titlebar strength, Wisteric Spring. Previous quantizer only distributed one 8-bit channel code, explaining invisible texture. Add independent 1–32 color step (default 8, 1 restores prior rounding), both settings editors and preview; disabled/zero strength unchanged. Quantization bounds preserve 0/255. Larger steps deliberately reduce color levels; no change to text rendering.
+- RED three focused tests; GREEN 58/58 serial CTests, 13/13 native settings checks and 31/31 native tab checks on actual user theme; screenshot inspected at step 24, visible ordinary and tabbed headers. Evidence /tmp/am-dither-visible-full.log, /tmp/am-settings-polish.vpjU8W and /tmp/am-tab-title.8szrsq. No live setting edits.
+
 ## 2026-12-06 — Dithering physical pixel size
 
 - Independent 1–16 px threshold cell size, default 1; all four patterns, high-DPI physical coordinate tests, exact zero bypass and no gradient/text resampling. Both editors persist `ditherPixelSize`, draft preview responds, live controller invalidates. RED all three focused tests; GREEN 58/58 serial and 12/12 native settings checks on Neumorphic Venusaur. Evidence /tmp/am-dither-pixel-size-full.log and /tmp/am-settings-polish.6OmkN6. Live OBS running; staged latest binary, superseded previous dither stage and isolated profile removed.

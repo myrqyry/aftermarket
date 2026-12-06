@@ -78,12 +78,15 @@ static void next(){
  auto *ds=dialog->findChild<QSpinBox*>("aftermarket-setting-dither-strength");
  auto *dp=dialog->findChild<QComboBox*>("aftermarket-setting-dither-pattern");
  auto *px=dialog->findChild<QSpinBox*>("aftermarket-setting-dither-pixel-size");
- check("dither_controls",px&&px->value()==1&&!px->isEnabled()&&px->maximum()==16&&dither&&ds&&dp&&ds->value()==100&&!ds->isEnabled()&&!dp->isEnabled()&&dp->count()==4);
- if(!dither||!ds||!dp||!px){dialog->reject();mainWindow->close();return;}
+ auto *step=dialog->findChild<QSpinBox*>("aftermarket-setting-dither-color-step");
+ check("dither_controls",step&&step->value()==8&&!step->isEnabled()&&step->maximum()==32&&px&&px->value()==1&&!px->isEnabled()&&px->maximum()==16&&dither&&ds&&dp&&ds->value()==100&&!ds->isEnabled()&&!dp->isEnabled()&&dp->count()==4);
+ if(!dither||!ds||!dp||!px||!step){dialog->reject();mainWindow->close();return;}
  colors->setText("#ff0000, #00ff00");QApplication::processEvents();
  auto plain=preview->grab().toImage();dither->setChecked(true);dp->setCurrentIndex(dp->findData("noise"));ds->setValue(65);QApplication::processEvents();
  auto noisy=preview->grab().toImage();px->setValue(4);QApplication::processEvents();
  check("dither_pixel_size_preview",px->isEnabled()&&preview->grab().toImage()!=noisy);
+ auto coarse=preview->grab().toImage();step->setValue(24);QApplication::processEvents();
+ check("dither_color_step_preview",step->isEnabled()&&preview->grab().toImage()!=coarse);
  ds->setValue(0);QApplication::processEvents();
  check("dither_preview",noisy!=plain&&preview->grab().toImage()==plain&&ds->isEnabled()&&dp->isEnabled());
  ds->setValue(65);
@@ -94,7 +97,7 @@ static void next(){
     auto data=file.readAll();
     check("native_apply_persists",data.contains("#ff0000")&&data.contains("#00ff00"));
     const auto gradient=QJsonDocument::fromJson(data).object().value("gradient").toObject();
-    check("native_dither_persists",gradient.value("dither").toBool()&&gradient.value("ditherStrength").toInt()==65&&gradient.value("ditherPattern").toString()=="noise"&&gradient.value("ditherPixelSize").toInt()==4);
+    check("native_dither_persists",gradient.value("dither").toBool()&&gradient.value("ditherStrength").toInt()==65&&gradient.value("ditherPattern").toString()=="noise"&&gradient.value("ditherPixelSize").toInt()==4&&gradient.value("ditherColorStep").toInt()==24);
     dialog->reject();
     QTimer::singleShot(200,qApp,[]{mainWindow->close();});
  });

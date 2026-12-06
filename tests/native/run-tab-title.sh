@@ -18,6 +18,14 @@ d['gradient'].update(pattern='vortex',period=4000,scale=125,colors=[],titlebars=
 p.write_text(json.dumps(d))
 PY2
 fi
+if [[ "${VISIBLE_DITHER_TEST:-0}" == 1 ]]; then
+ python3 - "$cfg/plugin_config/aftermarket/rules.json" <<'PY3'
+import json,sys
+from pathlib import Path
+p=Path(sys.argv[1]);d=json.loads(p.read_text());d['gradient'].update(pattern='aurora',period=4500,scale=150,colors=[],titlebars=False,titlebarFill=True,titlebarStrength=300,dither=True,ditherPixelSize=10,ditherPattern='bayer8',ditherColorStep=24)
+p.write_text(json.dumps(d))
+PY3
+fi
 if [[ -n "${SECTION_TEST_THEME:-}" ]]; then
  cp -a "$HOME/.config/obs-studio/themes" "$cfg/"
  printf '\n[Appearance]\nTheme=%s\nFontScale=10\nDensity=-2\n' "$SECTION_TEST_THEME" >>"$cfg/user.ini"

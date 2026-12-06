@@ -462,6 +462,7 @@ int main(int argc,char **argv) {
         REQUIRE(ds&&dp&&ds->value()==100&&dp->currentData().toString()=="bayer8");
         ds->setValue(65);dp->setCurrentIndex(dp->findData("bayer4"));
         auto *px=dialog->findChild<QSpinBox*>("augment-gradient-dither-pixel-size");REQUIRE(px&&px->value()==1&&px->minimum()==1&&px->maximum()==16);px->setValue(4);
+        auto *step=dialog->findChild<QSpinBox*>("augment-gradient-dither-color-step");REQUIRE(step&&step->value()==8&&step->minimum()==1&&step->maximum()==32);step->setValue(16);
 
         titlebars->setChecked(true);pattern->setCurrentIndex(pattern->findData("bounce"));
         auto *reactive=dialog->findChild<QCheckBox*>("augment-gradient-reactive");
@@ -503,6 +504,7 @@ int main(int argc,char **argv) {
         REQUIRE(c.gradientSettings().value("dither").toBool());
         REQUIRE(c.gradientSettings().value("ditherStrength").toInt()==65&&c.gradientSettings().value("ditherPattern").toString()=="bayer4");
         REQUIRE(c.gradientSettings().value("ditherPixelSize").toInt()==4);
+        REQUIRE(c.gradientSettings().value("ditherColorStep").toInt()==16);
         REQUIRE(c.gradientSettings().value("titlebarStrength").toInt()==160&&c.gradientSettings().value("accentStrength").toInt()==55);
         REQUIRE(c.gradientSettings().value("audioReactive").toBool());
         REQUIRE(c.gradientSettings().value("meters").toBool());

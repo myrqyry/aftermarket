@@ -97,6 +97,9 @@ int main(int argc,char **argv) {
     for(auto invalid:{QJsonValue(-1),QJsonValue(101),QJsonValue(50.5),QJsonValue("50"),QJsonValue(true)})
         REQUIRE(!augment::GradientSpec::parse(QJsonObject{{"ditherStrength",invalid}},parsed));
     REQUIRE(!augment::GradientSpec::parse(QJsonObject{{"ditherPattern","unknown"}},parsed));
+    for(auto invalid:{QJsonValue(0),QJsonValue(33),QJsonValue(3.5),QJsonValue("8"),QJsonValue(true)})
+        REQUIRE(!augment::GradientSpec::parse(QJsonObject{{"ditherColorStep",invalid}},parsed));
+    REQUIRE(augment::GradientSpec::parse(QJsonObject{{"ditherColorStep",16}},parsed));
     for(auto invalid:{QJsonValue(0),QJsonValue(17),QJsonValue(2.5),QJsonValue("4"),QJsonValue(true)})
         REQUIRE(!augment::GradientSpec::parse(QJsonObject{{"ditherPixelSize",invalid}},parsed));
     REQUIRE(augment::GradientSpec::parse(QJsonObject{{"ditherPixelSize",4}},parsed));
@@ -151,6 +154,19 @@ int main(int argc,char **argv) {
         REQUIRE(low>0&&high>0);
         REQUIRE(augment::ditheredGradientBrush(QBrush(faint),area,2.,0,mode,16)==QBrush(faint));
     }
+    // Deliberate quantization must yield visible adjacent color levels,
+    // not merely enlarged 1-code rounding thresholds. Flat midpoint input
+    // also isolates the pattern from the underlying gradient slope.
+    const QBrush midpoint(QColor(88,88,88));
+    for(const auto &mode:augment::GradientSpec::ditherPatterns()){
+        auto retro=augment::ditheredGradientBrush(midpoint,area,1.,100,mode,2,16).textureImage();
+        int dark=0,light=0;
+        for(int y=0;y<retro.height();++y)for(int x=0;x<retro.width();++x){auto c=retro.pixelColor(x,y);REQUIRE(c==QColor(80,80,80)||c==QColor(96,96,96));dark+=c.red()==80;light+=c.red()==96;}
+        REQUIRE(dark>0&&light>0);REQUIRE(qAbs(light/double(dark+light)-.5)<.15);
+        REQUIRE(retro==augment::ditheredGradientBrush(midpoint,area,1.,100,mode,2,16).textureImage());
+    }
+    auto endpoints=augment::ditheredGradientBrush(QBrush(QColor(255,0,255)),area,1.,100,"bayer8",1,32).textureImage();
+    for(int y=0;y<endpoints.height();++y)for(int x=0;x<endpoints.width();++x)REQUIRE(endpoints.pixelColor(x,y)==QColor(255,0,255));
     auto solid=augment::ditheredGradientBrush(QBrush(QColor(40,80,120)),area,2.).textureImage();
     REQUIRE(solid.size()==QSize(128,32));
     for(int y=0;y<solid.height();++y)for(int x=0;x<solid.width();++x)REQUIRE(solid.pixelColor(x,y)==QColor(40,80,120));
@@ -318,6 +334,12 @@ int main(int argc,char **argv) {
     REQUIRE(ditherHeader!=decorated&&slider->grab().toImage()!=defaultSlider&&progress->grab().toImage()!=defaultProgress);
     wait(100);REQUIRE(ditherHeader==dock->grab().toImage());
     REQUIRE(difference(ditherHeader,decorated,QRect(0,native->geometry().top(),dock->width(),dock->height()-native->geometry().top()))==0);
+    spec["ditherColorStep"]=1;REQUIRE(controller.setGradientSettings(spec));wait(60);
+    const auto subtleDither=dock->grab().toImage();
+    spec["ditherColorStep"]=24;REQUIRE(controller.setGradientSettings(spec));wait(60);
+    REQUIRE(difference(dock->grab().toImage(),decorated,headerArea)>3*difference(subtleDither,decorated,headerArea));
+    spec["ditherColorStep"]=8;REQUIRE(controller.setGradientSettings(spec));wait(60);
+    REQUIRE(dock->grab().toImage()==ditherHeader);
     spec["ditherPattern"]="noise";REQUIRE(controller.setGradientSettings(spec));wait(60);
     const auto noiseHeader=dock->grab().toImage();REQUIRE(noiseHeader!=ditherHeader);
     wait(100);REQUIRE(noiseHeader==dock->grab().toImage());
@@ -327,7 +349,7 @@ int main(int argc,char **argv) {
     spec["ditherStrength"]=0;REQUIRE(controller.setGradientSettings(spec));wait(60);
     REQUIRE(dock->grab().toImage()==decorated&&slider->grab().toImage()==defaultSlider&&progress->grab().toImage()==defaultProgress);
     spec["dither"]=false;REQUIRE(controller.setGradientSettings(spec));wait(60);
-    spec.remove("ditherStrength");spec.remove("ditherPattern");spec.remove("ditherPixelSize");
+    spec.remove("ditherStrength");spec.remove("ditherPattern");spec.remove("ditherPixelSize");spec.remove("ditherColorStep");
     REQUIRE(dock->grab().toImage()==decorated&&slider->grab().toImage()==defaultSlider&&progress->grab().toImage()==defaultProgress);
 
     spec["titlebarStrength"]=0;REQUIRE(controller.setGradientSettings(spec));wait(60);

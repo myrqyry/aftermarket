@@ -375,13 +375,16 @@ std::shared_ptr<SettingsPages> buildSettings(Controller &controller,QTabWidget *
     auto *ditherForm=compactForm();
     auto *ditherStrength=new QSpinBox(ditherGroup->parentWidget());ditherStrength->setObjectName("augment-gradient-dither-strength");
     ditherStrength->setRange(0,100);ditherStrength->setSingleStep(5);ditherStrength->setSuffix(" %");ditherStrength->setValue(100);
-    ditherStrength->setToolTip("0% bypasses dithering; 100% distributes the full fractional 8-bit level. Does not add noise to solid colors.");
+    ditherStrength->setToolTip("0% bypasses dithering; 100% distributes the full chosen color step. A color step of 1 is subtle debanding.");
     auto *ditherPattern=new QComboBox(ditherGroup->parentWidget());ditherPattern->setObjectName("augment-gradient-dither-pattern");
     for(const auto &id:GradientSpec::ditherPatterns())ditherPattern->addItem(GradientSpec::ditherPatternLabel(id),id);
     auto *ditherPixelSize=new QSpinBox(ditherGroup->parentWidget());ditherPixelSize->setObjectName("augment-gradient-dither-pixel-size");
     ditherPixelSize->setRange(1,GradientSpec::maxDitherPixelSize);ditherPixelSize->setSuffix(" px");
     ditherPixelSize->setToolTip("Physical pixels per dither cell, independent of the gradient size and matrix. Larger cells make a blockier pattern without pixelating the gradient or text.");
-    ditherForm->addRow("Strength",ditherStrength);ditherForm->addRow("Pattern",ditherPattern);ditherForm->addRow("Pixel size",ditherPixelSize);ditherGroup->addLayout(ditherForm);
+    auto *ditherColorStep=new QSpinBox(ditherGroup->parentWidget());ditherColorStep->setObjectName("augment-gradient-dither-color-step");
+    ditherColorStep->setRange(1,GradientSpec::maxDitherColorStep);ditherColorStep->setValue(GradientSpec::defaultDitherColorStep);
+    ditherColorStep->setToolTip("1: subtle 8-bit debanding. 8–16: visible texture. 32: pronounced retro quantization. Larger steps reduce the number of available colors on gradient surfaces.");
+    ditherForm->addRow("Strength",ditherStrength);ditherForm->addRow("Color step",ditherColorStep);ditherForm->addRow("Pattern",ditherPattern);ditherForm->addRow("Pixel size",ditherPixelSize);ditherGroup->addLayout(ditherForm);
     auto *strengthForm=compactForm();
     auto strength=[&](const char *name,const char *label,int maximum,const char *tip){
         auto *spin=new QSpinBox(surfaceParent);
@@ -412,10 +415,11 @@ std::shared_ptr<SettingsPages> buildSettings(Controller &controller,QTabWidget *
     paletteGroup->addWidget(preview);paletteGroup->addLayout(colorRow);
     QObject::connect(pattern,&QComboBox::currentIndexChanged,preview,[pattern,preview](int){preview->setPattern(pattern->currentData().toString());});
     preview->setPattern(pattern->currentData().toString());
-    auto updateDither=[=]{ditherStrength->setEnabled(dither->isChecked());ditherPattern->setEnabled(dither->isChecked());ditherPixelSize->setEnabled(dither->isChecked());preview->setDither(dither->isChecked(),ditherStrength->value(),ditherPattern->currentData().toString(),ditherPixelSize->value());};
+    auto updateDither=[=]{ditherStrength->setEnabled(dither->isChecked());ditherPattern->setEnabled(dither->isChecked());ditherPixelSize->setEnabled(dither->isChecked());ditherColorStep->setEnabled(dither->isChecked());preview->setDither(dither->isChecked(),ditherStrength->value(),ditherPattern->currentData().toString(),ditherPixelSize->value(),ditherColorStep->value());};
     QObject::connect(dither,&QCheckBox::toggled,preview,updateDither);
     QObject::connect(ditherStrength,&QSpinBox::valueChanged,preview,updateDither);
     QObject::connect(ditherPixelSize,&QSpinBox::valueChanged,preview,updateDither);
+    QObject::connect(ditherColorStep,&QSpinBox::valueChanged,preview,updateDither);
     QObject::connect(ditherPattern,&QComboBox::currentIndexChanged,preview,updateDither);updateDither();
     QObject::connect(scale,&QSpinBox::valueChanged,preview,&PalettePreview::setScale);
     auto *colorHint=new QLabel(paletteGroup->parentWidget());colorHint->setWordWrap(true);paletteGroup->addWidget(colorHint);
@@ -479,7 +483,7 @@ std::shared_ptr<SettingsPages> buildSettings(Controller &controller,QTabWidget *
     auto draft=[=]{
         auto next=state->baseline;
         QJsonArray palette;const auto text=colors->text().trimmed();if(!text.isEmpty())for(const auto &c:text.split(','))palette.append(c.trimmed());
-        next["enabled"]=enable->isChecked();next["sliders"]=sliders->isChecked();next["progress"]=progress->isChecked();next["titlebars"]=titlebars->isChecked();next["titlebarFill"]=titlebarFill->isChecked();next["dither"]=dither->isChecked();next["ditherStrength"]=ditherStrength->value();next["ditherPixelSize"]=ditherPixelSize->value();next["ditherPattern"]=ditherPattern->currentData().toString();next["pattern"]=pattern->currentData().toString();
+        next["enabled"]=enable->isChecked();next["sliders"]=sliders->isChecked();next["progress"]=progress->isChecked();next["titlebars"]=titlebars->isChecked();next["titlebarFill"]=titlebarFill->isChecked();next["dither"]=dither->isChecked();next["ditherStrength"]=ditherStrength->value();next["ditherPixelSize"]=ditherPixelSize->value();next["ditherColorStep"]=ditherColorStep->value();next["ditherPattern"]=ditherPattern->currentData().toString();next["pattern"]=pattern->currentData().toString();
         next["knobs"]=knobs->isChecked();next["knobSources"]=QJsonArray::fromStringList(all->isChecked()?QStringList{}:checkedNames());next["knobMeters"]=knobMeters->isChecked();
         next["audioReactive"]=reactive->isChecked();next["meters"]=meters->isChecked();next["colors"]=palette;next["period"]=period->value();next["scale"]=scale->value();next["titlebarStrength"]=titlebarStrength->value();next["accentStrength"]=accentStrength->value();
         return next;
@@ -494,7 +498,7 @@ std::shared_ptr<SettingsPages> buildSettings(Controller &controller,QTabWidget *
         state->baseline=controller.gradientSettings();GradientSpec spec;GradientSpec::parse(state->baseline,spec);
         {const QSignalBlocker blocker(modernTransforms);modernTransforms->setChecked(controller.modernTransformFrame());}
         knobs->setChecked(spec.knobs);knobMeters->setChecked(spec.knobMeters);all->setChecked(spec.knobSources.isEmpty());populate(spec.knobSources);
-        reactive->setChecked(spec.audioReactive);meters->setChecked(spec.meters);enable->setChecked(spec.enabled);sliders->setChecked(spec.sliders);progress->setChecked(spec.progress);titlebars->setChecked(spec.titlebars);titlebarFill->setChecked(spec.titlebarFill);dither->setChecked(spec.dither);ditherStrength->setValue(spec.ditherStrength);ditherPixelSize->setValue(spec.ditherPixelSize);ditherPattern->setCurrentIndex(ditherPattern->findData(spec.ditherPattern));updateDither();pattern->setCurrentIndex(pattern->findData(spec.pattern));
+        reactive->setChecked(spec.audioReactive);meters->setChecked(spec.meters);enable->setChecked(spec.enabled);sliders->setChecked(spec.sliders);progress->setChecked(spec.progress);titlebars->setChecked(spec.titlebars);titlebarFill->setChecked(spec.titlebarFill);dither->setChecked(spec.dither);ditherStrength->setValue(spec.ditherStrength);ditherPixelSize->setValue(spec.ditherPixelSize);ditherColorStep->setValue(spec.ditherColorStep);ditherPattern->setCurrentIndex(ditherPattern->findData(spec.ditherPattern));updateDither();pattern->setCurrentIndex(pattern->findData(spec.pattern));
         QStringList hex;for(const auto &c:spec.colors)hex.append(c.name());colors->setText(hex.join(", "));period->setValue(spec.period);scale->setValue(spec.scale);titlebarStrength->setValue(spec.titlebarStrength);accentStrength->setValue(spec.accentStrength);
         enablement();updatePreview();*normalized=draft();changed();
     };
@@ -509,6 +513,7 @@ std::shared_ptr<SettingsPages> buildSettings(Controller &controller,QTabWidget *
     QObject::connect(pattern,&QComboBox::currentIndexChanged,footer,changed);
     QObject::connect(ditherStrength,&QSpinBox::valueChanged,footer,changed);
     QObject::connect(ditherPixelSize,&QSpinBox::valueChanged,footer,changed);
+    QObject::connect(ditherColorStep,&QSpinBox::valueChanged,footer,changed);
     QObject::connect(ditherPattern,&QComboBox::currentIndexChanged,footer,changed);
     QObject::connect(knobs,&QCheckBox::toggled,mixer,enablement);QObject::connect(all,&QCheckBox::toggled,mixer,enablement);QObject::connect(reactive,&QCheckBox::toggled,mixer,enablement);
     QObject::connect(refresh,&QPushButton::clicked,mixer,[=]{state->refreshSources();changed();});
