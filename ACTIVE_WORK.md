@@ -1,5 +1,10 @@
 # Active work
 
+## 2026-12-06 — Optional gradient dithering
+
+- Default-off `gradient.dither` in native OBS Settings and Workspace Gradients. Stable 8x8 physical-pixel ordered rounding of 16-bit linear/conical/spatial brushes; full title tint rounded after blending before native text coverage. Bound raster to 524288 pixels, keep old renderer off; native meters/video untouched. Small translucent accents may lose some effect in final alpha compositing.
+- RED invalid setting was accepted. GREEN pixel ramp tile means within .035 code value, uniform exact, HiDPI dimensions, fixed-phase repeatability, real Qt header/slider/progress toggle and exact restore, both settings persistence paths. Full rebuilt CTest 57/57, staged module native settings opening smoke 3/3 (not a native dither-specific visual probe). Evidence /tmp/am-dither-full-ctest.log and /tmp/am-menu-settings.O9jx5N/obs.log. Staged /tmp/am-gradient-dither-stage.YQdgEQ; OBS running, no install or push.
+
 ## 2026-12-04 — Streaming RVC diagnostics
 
 - Recognize `lll.sound.stts_rvc_streaming_filter` separately from legacy RVC; read only its versioned status/fault/recovery/pipeline counters, shared explicit recovery gate, distinct 450 ms configured delay. RED real consumer fixture omitted streaming rows; GREEN 57/57 full CTest; recovered Ready remains Ready, malformed/unavailable metrics not zero, wrong legacy proc never called.

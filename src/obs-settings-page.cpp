@@ -318,6 +318,7 @@ void ObsSettingsPage::attach(QDialog *dialog){
     checkbox("title-gradients","Dock titlebar accents",surfaceGroup.second,surfaceGroup.first,spec.titlebars);
     checkbox("titlebar-fill","Gradient dock headers",surfaceGroup.second,surfaceGroup.first,spec.titlebarFill)
         ->setToolTip("Tint the entire dock header; takes precedence over the underline.");
+    checkbox("gradient-dither","Dither gradients",surfaceGroup.second,surfaceGroup.first,spec.dither)->setToolTip("Reduce 8-bit color banding with a stable, fine ordered pattern. Does not change the theme palette.");
     auto *strengthForm=formLayout();
     auto strength=[&](const char *name,const char *label,int maximum,int value,const char *tip){
         auto *spin=new QSpinBox(surfaceGroup.first);
@@ -680,7 +681,7 @@ bool ObsSettingsPage::commit(const std::shared_ptr<Entry> &entry){
         {"knobs","knobs"},{"knob-meters","knobMeters"},
         {"gradients","enabled"},{"slider-gradients","sliders"},
         {"progress-gradients","progress"},{"reactive","audioReactive"},
-        {"meter-pulse","meters"},{"title-gradients","titlebars"},{"titlebar-fill","titlebarFill"}
+        {"meter-pulse","meters"},{"title-gradients","titlebars"},{"titlebar-fill","titlebarFill"},{"gradient-dither","dither"}
     };
     for(const auto &field:fields){
         const bool before=entry->baseline.value(field.first,false);

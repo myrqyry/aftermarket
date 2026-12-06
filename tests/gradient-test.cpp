@@ -87,6 +87,42 @@ int main(int argc,char **argv) {
         for(int y=0;y<uniform.height();++y)for(int x=0;x<uniform.width();++x)REQUIRE(uniform.pixelColor(x,y)==QColor("#336699"));
     }
     augment::GradientSpec parsed;REQUIRE(!augment::GradientSpec::parse(QJsonObject{{"period",60001}},parsed));
+    // Unknown keys used to be accepted without any effect. Dithering must be
+    // a real optional, strictly typed gradient setting.
+    REQUIRE(!augment::GradientSpec::parse(QJsonObject{{"dither", "true"}},parsed));
+    REQUIRE(!augment::GradientSpec::parse(QJsonObject{{"dither", 1}},parsed));
+    REQUIRE(augment::GradientSpec::parse(QJsonObject{},parsed)&&!parsed.dither);
+    REQUIRE(augment::GradientSpec::parse(QJsonObject{{"dither",true}},parsed)&&parsed.dither);
+    // A one-code-value ramp should distribute fractional levels across
+    // physical pixels rather than switch the whole column at once.
+    QLinearGradient faint(0,0,64,0);faint.setColorAt(0,QColor(40,80,120));faint.setColorAt(1,QColor(41,81,121));
+    const QRectF area(0,0,64,16);
+    const auto dithered=augment::ditheredGradientBrush(QBrush(faint),area).textureImage();
+    REQUIRE(dithered.size()==QSize(64,16));
+    REQUIRE(dithered==augment::ditheredGradientBrush(QBrush(faint),area).textureImage());
+    int mixed=0;
+    for(int x=0;x<64;++x){
+        int high=0;
+        for(int y=0;y<16;++y){auto c=dithered.pixelColor(x,y);REQUIRE(c.red()==40||c.red()==41);high+=c.red()==41;REQUIRE(c.green()==c.red()+40&&c.blue()==c.red()+80);}
+        mixed+=high>0&&high<16;
+
+    }
+    REQUIRE(mixed>32);
+    // Ordered thresholds are balanced over a full 8x8 tile, not an
+    // individual column. Verify local mean and exact quantization bounds.
+    for(int x=0;x<64;x+=8){
+        int high=0;for(int y=0;y<16;++y)for(int xx=x;xx<x+8;++xx)high+=dithered.pixelColor(xx,y).red()==41;
+        REQUIRE(qAbs(high/128.-(x+4.)/64.)<.035);
+    }
+    auto solid=augment::ditheredGradientBrush(QBrush(QColor(40,80,120)),area,2.).textureImage();
+    REQUIRE(solid.size()==QSize(128,32));
+    for(int y=0;y<solid.height();++y)for(int x=0;x<solid.width();++x)REQUIRE(solid.pixelColor(x,y)==QColor(40,80,120));
+    const auto field=augment::spatialGradientBrush({QColor(40,80,120),QColor(41,81,121)},"nebula",.3,area,100,true);
+    REQUIRE(field.textureImage().format()==QImage::Format_RGBX64);
+    const auto fieldDither=augment::ditheredGradientBrush(field,area).textureImage();
+    int low=0,high=0;
+    for(int y=0;y<fieldDither.height();++y)for(int x=0;x<fieldDither.width();++x){auto c=fieldDither.pixelColor(x,y);REQUIRE(c.red()==40||c.red()==41);low+=c.red()==40;high+=c.red()==41;}
+    REQUIRE(low>100&&high>100);
     QTemporaryDir tmp;auto path=tmp.filePath("rules.json");
     QFile f(path);REQUIRE(f.open(QIODevice::WriteOnly));f.write(R"({"enabled":true,"motion":true,"rules":[]})");f.close();
     augment::Controller controller(path);
@@ -239,6 +275,15 @@ int main(int argc,char **argv) {
     const QRect headerArea(0,0,dock->width(),native->geometry().top());
     const auto defaultDelta=difference(plain,decorated,headerArea);
     const auto defaultSlider=slider->grab().toImage();
+    const auto defaultProgress=progress->grab().toImage();
+    spec["dither"]=true;REQUIRE(controller.setGradientSettings(spec));wait(60);
+    const auto ditherHeader=dock->grab().toImage();
+    REQUIRE(ditherHeader!=decorated&&slider->grab().toImage()!=defaultSlider&&progress->grab().toImage()!=defaultProgress);
+    wait(100);REQUIRE(ditherHeader==dock->grab().toImage());
+    REQUIRE(difference(ditherHeader,decorated,QRect(0,native->geometry().top(),dock->width(),dock->height()-native->geometry().top()))==0);
+    spec["dither"]=false;REQUIRE(controller.setGradientSettings(spec));wait(60);
+    REQUIRE(dock->grab().toImage()==decorated&&slider->grab().toImage()==defaultSlider&&progress->grab().toImage()==defaultProgress);
+
     spec["titlebarStrength"]=0;REQUIRE(controller.setGradientSettings(spec));wait(60);
     REQUIRE(difference(plain,dock->grab().toImage(),headerArea)==0);
     REQUIRE(slider->grab().toImage()==defaultSlider);

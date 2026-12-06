@@ -369,6 +369,8 @@ std::shared_ptr<SettingsPages> buildSettings(Controller &controller,QTabWidget *
     auto *titlebars=check("Dock titlebar accents","augment-gradient-titlebars",surfaces,surfaceParent);
     auto *titlebarFill=check("Gradient dock headers","augment-gradient-titlebar-fill",surfaces,surfaceParent);
     titlebarFill->setToolTip("Tint the whole native dock header instead of only its underline.");
+    auto *dither=check("Dither gradients","augment-gradient-dither",surfaces,surfaceParent);
+    dither->setToolTip("Reduce 8-bit color banding with stable ordered dithering.");
     auto *strengthForm=compactForm();
     auto strength=[&](const char *name,const char *label,int maximum,const char *tip){
         auto *spin=new QSpinBox(surfaceParent);
@@ -461,7 +463,7 @@ std::shared_ptr<SettingsPages> buildSettings(Controller &controller,QTabWidget *
     auto draft=[=]{
         auto next=state->baseline;
         QJsonArray palette;const auto text=colors->text().trimmed();if(!text.isEmpty())for(const auto &c:text.split(','))palette.append(c.trimmed());
-        next["enabled"]=enable->isChecked();next["sliders"]=sliders->isChecked();next["progress"]=progress->isChecked();next["titlebars"]=titlebars->isChecked();next["titlebarFill"]=titlebarFill->isChecked();next["pattern"]=pattern->currentData().toString();
+        next["enabled"]=enable->isChecked();next["sliders"]=sliders->isChecked();next["progress"]=progress->isChecked();next["titlebars"]=titlebars->isChecked();next["titlebarFill"]=titlebarFill->isChecked();next["dither"]=dither->isChecked();next["pattern"]=pattern->currentData().toString();
         next["knobs"]=knobs->isChecked();next["knobSources"]=QJsonArray::fromStringList(all->isChecked()?QStringList{}:checkedNames());next["knobMeters"]=knobMeters->isChecked();
         next["audioReactive"]=reactive->isChecked();next["meters"]=meters->isChecked();next["colors"]=palette;next["period"]=period->value();next["scale"]=scale->value();next["titlebarStrength"]=titlebarStrength->value();next["accentStrength"]=accentStrength->value();
         return next;
@@ -476,11 +478,11 @@ std::shared_ptr<SettingsPages> buildSettings(Controller &controller,QTabWidget *
         state->baseline=controller.gradientSettings();GradientSpec spec;GradientSpec::parse(state->baseline,spec);
         {const QSignalBlocker blocker(modernTransforms);modernTransforms->setChecked(controller.modernTransformFrame());}
         knobs->setChecked(spec.knobs);knobMeters->setChecked(spec.knobMeters);all->setChecked(spec.knobSources.isEmpty());populate(spec.knobSources);
-        reactive->setChecked(spec.audioReactive);meters->setChecked(spec.meters);enable->setChecked(spec.enabled);sliders->setChecked(spec.sliders);progress->setChecked(spec.progress);titlebars->setChecked(spec.titlebars);titlebarFill->setChecked(spec.titlebarFill);pattern->setCurrentIndex(pattern->findData(spec.pattern));
+        reactive->setChecked(spec.audioReactive);meters->setChecked(spec.meters);enable->setChecked(spec.enabled);sliders->setChecked(spec.sliders);progress->setChecked(spec.progress);titlebars->setChecked(spec.titlebars);titlebarFill->setChecked(spec.titlebarFill);dither->setChecked(spec.dither);pattern->setCurrentIndex(pattern->findData(spec.pattern));
         QStringList hex;for(const auto &c:spec.colors)hex.append(c.name());colors->setText(hex.join(", "));period->setValue(spec.period);scale->setValue(spec.scale);titlebarStrength->setValue(spec.titlebarStrength);accentStrength->setValue(spec.accentStrength);
         enablement();updatePreview();*normalized=draft();changed();
     };
-    for(auto *box:{knobs,knobMeters,all,reactive,meters,enable,sliders,progress,titlebars,titlebarFill})
+    for(auto *box:{knobs,knobMeters,all,reactive,meters,enable,sliders,progress,titlebars,titlebarFill,dither})
         QObject::connect(box,&QCheckBox::toggled,footer,changed);
     QObject::connect(sources,&QListWidget::itemChanged,footer,changed);
     QObject::connect(colors,&QLineEdit::textChanged,footer,changed);

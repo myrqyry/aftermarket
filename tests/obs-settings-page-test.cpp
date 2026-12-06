@@ -214,6 +214,8 @@ int main(int argc,char **argv){
         REQUIRE(titleGrad&&pattern&&pattern->currentData().toString()=="flow");
         auto *headerFill=dialog->findChild<QCheckBox*>("aftermarket-setting-titlebar-fill");
         REQUIRE(headerFill&&!headerFill->isChecked());headerFill->setChecked(true);
+        auto *dither=dialog->findChild<QCheckBox*>("aftermarket-setting-gradient-dither");
+        REQUIRE(dither&&!dither->isChecked());dither->setChecked(true);
         titleGrad->setChecked(true);pattern->setCurrentIndex(pattern->findData("nebula"));
         REQUIRE(pattern->currentData().toString()=="nebula");
         auto *period=dialog->findChild<QSpinBox*>("aftermarket-setting-gradient-period");REQUIRE(period&&period->maximum()==60000);period->setValue(24000);
@@ -241,6 +243,7 @@ int main(int argc,char **argv){
         REQUIRE(controller.gradientSettings().value("knobs").toBool());
         REQUIRE(controller.gradientSettings().value("titlebars").toBool());
         REQUIRE(controller.gradientSettings().value("titlebarFill").toBool());
+        REQUIRE(controller.gradientSettings().value("dither").toBool());
         REQUIRE(controller.gradientSettings().value("titlebarStrength").toInt()==170&&controller.gradientSettings().value("accentStrength").toInt()==40);
         REQUIRE(controller.gradientSettings().value("pattern").toString()=="nebula"&&controller.gradientSettings().value("period").toInt()==24000&&controller.gradientSettings().value("scale").toInt()==275);
         REQUIRE(titles.ellipsisMode()==Qt::ElideMiddle);
@@ -263,6 +266,7 @@ int main(int argc,char **argv){
         REQUIRE(dialog->findChild<QSlider*>("aftermarket-setting-stripe-strength")->value()==175);
         REQUIRE(dialog->findChild<QCheckBox*>("aftermarket-setting-knobs")->isChecked());
         REQUIRE(dialog->findChild<QCheckBox*>("aftermarket-setting-title-gradients")->isChecked());
+        REQUIRE(dialog->findChild<QCheckBox*>("aftermarket-setting-gradient-dither")->isChecked());
         REQUIRE(dialog->findChild<QComboBox*>("aftermarket-setting-gradient-pattern")->currentData().toString()=="nebula");
         REQUIRE(dialog->findChild<QSpinBox*>("aftermarket-setting-gradient-scale")->value()==275);
         REQUIRE(dialog->findChild<QCheckBox*>("aftermarket-setting-action-strip")->isChecked());

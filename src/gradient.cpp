@@ -66,10 +66,11 @@ bool GradientSpec::parse(const QJsonValue &value,GradientSpec &out) {
     if(value.isUndefined()) {out=next;return true;}
     if(!value.isObject())return false;
     const auto o=value.toObject();
-    for(auto k:{"enabled","sliders","progress","audioReactive","meters","knobs","knobMeters","titlebars","titlebarFill"})
+    for(auto k:{"enabled","sliders","progress","audioReactive","meters","knobs","knobMeters","titlebars","titlebarFill","dither"})
         if(o.contains(k)&&!o.value(k).isBool())return false;
     next.titlebars=o.value("titlebars").toBool(false);
     next.titlebarFill=o.value("titlebarFill").toBool(false);
+    next.dither=o.value("dither").toBool(false);
     if(o.contains("pattern")){
         if(!o.value("pattern").isString()||!patterns().contains(o.value("pattern").toString()))return false;
         next.pattern=o.value("pattern").toString();
@@ -352,7 +353,7 @@ QGradientStops gradientPatternStops(QVector<QColor> colors,const QString &patter
 bool isSpatialGradient(const QString &pattern){
     return pattern=="orbit"||pattern=="nebula"||pattern=="vortex"||pattern=="ripple";
 }
-QImage gradientFieldImage(const QVector<QColor>& input,const QString &pattern,double phase,int scale){
+QImage gradientFieldImage(const QVector<QColor>& input,const QString &pattern,double phase,int scale,bool highPrecision){
     if(input.isEmpty()||!isSpatialGradient(pattern))return {};
     auto colors=input;
     if(colors.size()>2&&colors.first()==colors.last())colors.removeLast();
@@ -364,7 +365,7 @@ QImage gradientFieldImage(const QVector<QColor>& input,const QString &pattern,do
     const double zoom=100./qBound(GradientSpec::minScale,scale,GradientSpec::maxScale);
     // Small normalized field, stretched smoothly by QPainter. Work is
     // independent of surface size and never samples video or audio frames.
-    QImage image(96,48,QImage::Format_RGB32);
+    QImage image(96,48,highPrecision?QImage::Format_RGBX64:QImage::Format_RGB32);
     if(std::all_of(colors.cbegin(),colors.cend(),[&](const QColor&c){return c==colors.first();})){
         image.fill(colors.first());return image;
     }
@@ -420,12 +421,15 @@ QImage gradientFieldImage(const QVector<QColor>& input,const QString &pattern,do
                     c=sample(.12+.72*wave+.15*std::sin(t));
                 }
             }
-            line[ix]=pixel(c);
+            if(highPrecision){
+                auto channel=[](double v){return quint16(qBound(0,qRound(v*257.),65535));};
+                reinterpret_cast<QRgba64*>(image.scanLine(iy))[ix]=QRgba64::fromRgba64(channel(c.r),channel(c.g),channel(c.b),65535);
+            }else line[ix]=pixel(c);
         }
     }
     return image;
 }
-QBrush spatialGradientBrush(const QVector<QColor>& colors,const QString &pattern,double phase,const QRectF &rect,int scale){
+QBrush spatialGradientBrush(const QVector<QColor>& colors,const QString &pattern,double phase,const QRectF &rect,int scale,bool highPrecision){
     if(rect.isEmpty()||colors.isEmpty())return {};
     // Shared bounded GUI-thread cache. Non-reactive surfaces can reuse
     // the same field; quantization is smaller than a 30 Hz animation step
@@ -434,11 +438,11 @@ QBrush spatialGradientBrush(const QVector<QColor>& colors,const QString &pattern
     const double normalized=std::isfinite(phase)?phase-std::floor(phase):0.;
     const int frame=qRound(normalized*4096)%4096;
     scale=qBound(GradientSpec::minScale,scale,GradientSpec::maxScale);
-    QString key=pattern+":"+QString::number(frame)+":"+QString::number(scale);
+    QString key=pattern+":"+QString::number(frame)+":"+QString::number(scale)+":"+QString::number(highPrecision);
     for(const auto&c:colors)key+=":"+QString::number(c.rgba(),16);
     auto *image=cache.object(key);
     if(!image){
-        cache.insert(key,new QImage(gradientFieldImage(colors,pattern,frame/4096.,scale)));
+        cache.insert(key,new QImage(gradientFieldImage(colors,pattern,frame/4096.,scale,highPrecision)));
         image=cache.object(key);
     }
     if(!image||image->isNull())return {};
@@ -447,6 +451,42 @@ QBrush spatialGradientBrush(const QVector<QColor>& colors,const QString &pattern
     brush.setTransform(transform);return brush;
 }
 namespace {
+QImage orderedQuantize(const QImage &precise){
+    QImage quantized(precise.size(),QImage::Format_ARGB32_Premultiplied);
+    if(quantized.isNull())return {};
+    quantized.setDevicePixelRatio(precise.devicePixelRatio());
+    const auto size=precise.size();
+    static constexpr int bayer[8][8]={{0,32,8,40,2,34,10,42},{48,16,56,24,50,18,58,26},{12,44,4,36,14,46,6,38},{60,28,52,20,62,30,54,22},{3,35,11,43,1,33,9,41},{51,19,59,27,49,17,57,25},{15,47,7,39,13,45,5,37},{63,31,55,23,61,29,53,21}};
+    for(int y=0;y<size.height();++y){
+        const auto *src=reinterpret_cast<const QRgba64*>(precise.constScanLine(y));
+        auto *dst=reinterpret_cast<QRgb*>(quantized.scanLine(y));
+        for(int x=0;x<size.width();++x){
+            const int threshold=bayer[y&7][x&7];
+            auto channel=[threshold](quint16 v){return int(v/257)+((int(v%257)*128>(2*threshold+1)*257)?1:0);};
+            const auto alpha=src[x].alpha8();
+            dst[x]=qRgba(qMin(int(alpha),channel(src[x].red())),qMin(int(alpha),channel(src[x].green())),qMin(int(alpha),channel(src[x].blue())),alpha);
+        }
+    }
+    return quantized;
+}
+}
+// Rasterize only the painted surface, at physical-pixel resolution, into
+// 16-bit channels. Ordered rounding spreads fractional 8-bit levels without
+// adding grain to exact colors or changing alpha. Stable across animation.
+QBrush ditheredGradientBrush(const QBrush &brush,const QRectF &rect,qreal dpr){
+    if(rect.isEmpty()||!std::isfinite(dpr)||dpr<=0||rect.width()*dpr>8192||rect.height()*dpr>8192)return brush;
+    const QSize size(qCeil(rect.width()*dpr),qCeil(rect.height()*dpr));
+    if(size.isEmpty()||qint64(size.width())*size.height()>524288)return brush;
+    QImage precise(size,QImage::Format_RGBX64);
+    if(precise.isNull())return brush;
+    precise.fill(Qt::black);
+    {QPainter p(&precise);p.setRenderHint(QPainter::SmoothPixmapTransform);p.scale(size.width()/rect.width(),size.height()/rect.height());p.translate(-rect.topLeft());p.fillRect(rect,brush);}
+    const auto quantized=orderedQuantize(precise);
+    if(quantized.isNull())return brush;
+    QBrush result(quantized);QTransform transform;transform.translate(rect.x(),rect.y());transform.scale(rect.width()/size.width(),rect.height()/size.height());result.setTransform(transform);return result;
+}
+namespace {
+QBrush paintGradient(const QBrush& brush,const QRectF& rect,const GradientSpec& spec,qreal dpr){return spec.dither?ditheredGradientBrush(brush,rect,dpr):brush;}
 void setPatternStops(QGradient &g,const QVector<QColor>&colors,const QString &pattern,double phase){
     g.setStops(gradientPatternStops(colors,pattern,phase));
 }
@@ -769,7 +809,10 @@ public:
         } else {auto c=pal.color(group,QPalette::Highlight);if(material)c=materialInk(c,backing,3.2,true);g.setColorAt(0,c);g.setColorAt(1,c);}
         const auto face=r.adjusted(integrated?16:8,integrated?16:8,integrated?-16:-8,integrated?-16:-8);
         p.setRenderHint(QPainter::SmoothPixmapTransform);
-        const auto brush=spec.enabled&&spec.sliders&&spec.accentStrength>0&&isSpatialGradient(spec.pattern)?spatialGradientBrush(colors,spec.pattern,phase,arc.adjusted(-2,-2,2,2),spec.scale):QBrush(g);
+        const bool gradientActive=spec.enabled&&spec.sliders&&spec.accentStrength>0;
+        const auto area=arc.adjusted(-2,-2,2,2);
+        auto brush=gradientActive&&isSpatialGradient(spec.pattern)?spatialGradientBrush(colors,spec.pattern,phase,area,spec.scale,spec.dither):QBrush(g);
+        if(gradientActive)brush=paintGradient(brush,area,spec,devicePixelRatioF());
         paintRotaryFace(p,arc,face,pal,group,brush,225,-270,225,-270*f,225-270*f,1.0,false,true,s->isSliderDown(),s);
         if(s->hasFocus()) {
             p.setBrush(Qt::NoBrush);p.setPen(QPen(pal.color(group,QPalette::Highlight),1,Qt::DotLine));
@@ -863,12 +906,22 @@ public:
         const qreal offset=patternOffset(spec.pattern,phase)*wavelength;
         QLinearGradient linear(QPointF(-offset,0),QPointF(wavelength-offset,0));
         linear.setSpread(QGradient::RepeatSpread);setPatternStops(linear,colors,spec.pattern,phase);
-        const auto brush=isSpatialGradient(spec.pattern)?spatialGradientBrush(colors,spec.pattern,phase,rect(),spec.scale):QBrush(linear);
+        const auto brush=isSpatialGradient(spec.pattern)?spatialGradientBrush(colors,spec.pattern,phase,rect(),spec.scale,spec.dither):QBrush(linear);
+        // For translucent header tint, dither after blending, before
+        // reconstructing native label coverage. Otherwise opacity can
+        // erase the fractional levels we distributed in the brush.
         QImage composed=titleBackdrop.copy();composed.setDevicePixelRatio(dpr);
+        if(spec.dither&&qint64(composed.width())*composed.height()<=524288){
+            auto precise=composed.convertToFormat(QImage::Format_RGBA64_Premultiplied);
+            if(!precise.isNull()){
+                {QPainter layer(&precise);layer.setRenderHint(QPainter::SmoothPixmapTransform);layer.setOpacity(alpha);layer.fillRect(rect(),brush);}
+                auto result=orderedQuantize(precise);
+                if(!result.isNull())composed=std::move(result);
+                else {QPainter layer(&composed);layer.setRenderHint(QPainter::SmoothPixmapTransform);layer.setOpacity(alpha);layer.fillRect(rect(),brush);}
+            }else {QPainter layer(&composed);layer.setRenderHint(QPainter::SmoothPixmapTransform);layer.setOpacity(alpha);layer.fillRect(rect(),brush);}
+        }else {QPainter layer(&composed);layer.setRenderHint(QPainter::SmoothPixmapTransform);layer.setOpacity(alpha);layer.fillRect(rect(),brush);}
         {
             QPainter layer(&composed);
-            layer.setRenderHint(QPainter::SmoothPixmapTransform);
-            layer.setOpacity(alpha);layer.fillRect(rect(),brush);layer.setOpacity(1);
             // Color the recovered AA coverage in the chosen readable ink.
             QImage label=titleForeground.copy();label.setDevicePixelRatio(dpr);
             {QPainter lp(&label);lp.setCompositionMode(QPainter::CompositionMode_SourceIn);lp.fillRect(rect(),ink);}
@@ -1059,7 +1112,7 @@ public:
             const auto radius=qMin(track.groove.width(),track.groove.height())/2.;
             path.addRoundedRect(QRectF(track.groove),radius,radius);
             gradient.setStart(gradient.start()+pos());gradient.setFinalStop(gradient.finalStop()+pos());
-            painter.fillPath(path,spatial?spatialGradientBrush(colors,spec.pattern,phase,track.groove,spec.scale):QBrush(gradient));
+            painter.fillPath(path,paintGradient(spatial?spatialGradientBrush(colors,spec.pattern,phase,track.groove,spec.scale,spec.dither):QBrush(gradient),track.groove,spec,devicePixelRatioF()));
             if(!thumbPage.edge.isNull()) {
                 painter.setClipPath(path,Qt::IntersectClip);
                 painter.drawImage(patch.topLeft(),thumbPage.edge);
@@ -1070,7 +1123,7 @@ public:
         QPainterPath path;
         const auto radius=qMin(width(),height())/2.;
         path.addRoundedRect(QRectF(rect()),radius,radius);
-        painter.fillPath(path,spatial?spatialGradientBrush(colors,spec.pattern,phase,qobject_cast<QDockWidget*>(parentWidget())?QRectF(rect()):QRectF(parentWidget()->rect().translated(-pos())),spec.scale):QBrush(gradient));
+        painter.fillPath(path,paintGradient(spatial?spatialGradientBrush(colors,spec.pattern,phase,qobject_cast<QDockWidget*>(parentWidget())?QRectF(rect()):QRectF(parentWidget()->rect().translated(-pos())),spec.scale,spec.dither):QBrush(gradient),rect(),spec,devicePixelRatioF()));
     }
 };
 }
@@ -1131,7 +1184,7 @@ void GradientController::setAudioProvider(AudioProvider provider,AudioReset rese
 void GradientController::configure(const GradientSpec &spec,bool motion) {
     const auto &old=state->spec;
     if(old.enabled==spec.enabled&&old.sliders==spec.sliders&&old.progress==spec.progress&&
-       old.period==spec.period&&old.scale==spec.scale&&old.titlebarStrength==spec.titlebarStrength&&old.accentStrength==spec.accentStrength&&old.pattern==spec.pattern&&old.titlebars==spec.titlebars&&old.titlebarFill==spec.titlebarFill&&old.colors==spec.colors&&old.audioReactive==spec.audioReactive&&old.meters==spec.meters&&old.knobs==spec.knobs&&old.knobMeters==spec.knobMeters&&old.knobSources==spec.knobSources&&state->motion==motion)return;
+       old.period==spec.period&&old.scale==spec.scale&&old.titlebarStrength==spec.titlebarStrength&&old.accentStrength==spec.accentStrength&&old.pattern==spec.pattern&&old.titlebars==spec.titlebars&&old.titlebarFill==spec.titlebarFill&&old.dither==spec.dither&&old.colors==spec.colors&&old.audioReactive==spec.audioReactive&&old.meters==spec.meters&&old.knobs==spec.knobs&&old.knobMeters==spec.knobMeters&&old.knobSources==spec.knobSources&&state->motion==motion)return;
     state->spec=spec;state->motion=motion;
     if((!motion||!spec.enabled||!spec.audioReactive)&&!(spec.knobs&&spec.knobMeters))if(state->reset)state->reset();
     for(auto *w:state->meters.keys())if(!motion||!eligibleMeter(w,spec))removeMeter(w);

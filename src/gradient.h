@@ -13,7 +13,7 @@
 class QWidget;
 namespace augment {
 struct GradientSpec {
-    bool enabled=false, sliders=true, progress=true, audioReactive=false, meters=false, knobs=false, knobMeters=true, titlebars=false, titlebarFill=false;
+    bool enabled=false, sliders=true, progress=true, audioReactive=false, meters=false, knobs=false, knobMeters=true, titlebars=false, titlebarFill=false, dither=false;
     QString pattern="flow";
     static QStringList patterns();
     static QString patternLabel(const QString &);
@@ -26,8 +26,9 @@ struct GradientSpec {
     static bool parse(const QJsonValue &,GradientSpec &);
 };
 bool isSpatialGradient(const QString &pattern);
-QImage gradientFieldImage(const QVector<QColor>& colors,const QString &pattern,double phase,int scale=100);
-QBrush spatialGradientBrush(const QVector<QColor>& colors,const QString &pattern,double phase,const QRectF &rect,int scale=100);
+QImage gradientFieldImage(const QVector<QColor>& colors,const QString &pattern,double phase,int scale=100,bool highPrecision=false);
+QBrush spatialGradientBrush(const QVector<QColor>& colors,const QString &pattern,double phase,const QRectF &rect,int scale=100,bool highPrecision=false);
+QBrush ditheredGradientBrush(const QBrush&,const QRectF&,qreal dpr=1.);
 QGradientStops gradientPatternStops(QVector<QColor> colors,const QString &pattern,double phase);
 QRect gradientFill(const QWidget *);
 class GradientController final: public QObject {

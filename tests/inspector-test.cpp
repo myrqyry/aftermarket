@@ -456,6 +456,7 @@ int main(int argc,char **argv) {
         headerStrength->setValue(160);accentStrength->setValue(55);
         auto *headerFill=dialog->findChild<QCheckBox*>("augment-gradient-titlebar-fill");
         REQUIRE(headerFill&&!headerFill->isChecked());headerFill->setChecked(true);
+        auto *dither=dialog->findChild<QCheckBox*>("augment-gradient-dither");REQUIRE(dither&&!dither->isChecked());dither->setChecked(true);
         titlebars->setChecked(true);pattern->setCurrentIndex(pattern->findData("bounce"));
         auto *reactive=dialog->findChild<QCheckBox*>("augment-gradient-reactive");
         auto *meters=dialog->findChild<QCheckBox*>("augment-gradient-meters");
@@ -493,6 +494,7 @@ int main(int argc,char **argv) {
         REQUIRE(c.gradientSettings().value("period").toInt()==2300);
         REQUIRE(c.gradientSettings().value("pattern").toString()=="bounce"&&c.gradientSettings().value("titlebars").toBool());
         REQUIRE(c.gradientSettings().value("titlebarFill").toBool());
+        REQUIRE(c.gradientSettings().value("dither").toBool());
         REQUIRE(c.gradientSettings().value("titlebarStrength").toInt()==160&&c.gradientSettings().value("accentStrength").toInt()==55);
         REQUIRE(c.gradientSettings().value("audioReactive").toBool());
         REQUIRE(c.gradientSettings().value("meters").toBool());
@@ -503,7 +505,7 @@ int main(int argc,char **argv) {
         colors->setText("invalid");apply->click();
         REQUIRE(c.gradientSettings().value("colors").toArray().size()==3);
         auto *reload=dialog->findChild<QPushButton*>("augment-settings-reload");REQUIRE(reload);
-        reload->click();REQUIRE(colors->text().contains("#31748f"));
+        reload->click();REQUIRE(colors->text().contains("#31748f")&&dither->isChecked());
         // Stale drafts must not silently overwrite a second editor.
         auto external=c.gradientSettings();external["period"]=3300;REQUIRE(c.setGradientSettings(external));
         period->setValue(1800);apply->click();REQUIRE(c.gradientSettings().value("period").toInt()==3300);
