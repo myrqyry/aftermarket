@@ -4,6 +4,7 @@ repo="$(cd "$(dirname "$0")/../.." && pwd)"
 module="$(realpath "${1:-$repo/build/aftermarket.so}")"
 root=$(mktemp -d /tmp/am-spatial-tools.XXXXXX)
 echo "Evidence: $root"
+trap 'rm -rf -- "$root/home"' EXIT
 cfg="$root/home/.config/obs-studio"
 mkdir -p "$cfg/plugins/aftermarket/bin/64bit" "$cfg/plugins/spatial-tools-probe/bin/64bit" "$cfg/plugin_config/aftermarket"
 cp "$module" "$cfg/plugins/aftermarket/bin/64bit/aftermarket.so"
@@ -17,5 +18,5 @@ set -e
 echo "OBS_EXIT=$rc"
 grep -E "SPATIALCHECK" "$root/obs.log" || true
 [[ "$rc" == 0 ]]
-[[ $(grep -c 'SPATIALCHECK .*=[1]$' "$root/obs.log") == 23 ]]
+[[ $(grep -c 'SPATIALCHECK .*=[1]$' "$root/obs.log") == 26 ]]
 ! grep -q 'SPATIALCHECK .*=[0]$' "$root/obs.log"

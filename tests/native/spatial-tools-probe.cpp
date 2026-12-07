@@ -1,4 +1,6 @@
 #include <obs-module.h>
+#include <util/platform.h>
+#include <cstdint>
 #include <obs-frontend-api.h>
 #include <QApplication>
 #include <QMainWindow>
@@ -59,7 +61,13 @@ static int liveChannelIndex(){
 }
 static bool liveChannel(){return liveChannelIndex()>=7;}
 static bool emptyChannel(){return !liveChannel();}
+static int32_t picked(){
+    auto *m=obs_get_module("aftermarket");
+    auto read=m?reinterpret_cast<int32_t(*)()>(os_dlsym(obs_get_module_lib(m),"aftermarket_program_color_v1")):nullptr;
+    return read?read():-2;
+}
 static void probe(){
+    check("program_color_initial",picked()==-1);
     auto *main=static_cast<QMainWindow*>(obs_frontend_get_main_window());
     auto *preview=main->findChild<QWidget*>("preview");
     auto *region=main->findChild<QToolButton*>("aftermarket-spatial-region");
@@ -115,11 +123,13 @@ static void probe(){
             pick->click();mouse(preview,QEvent::MouseButtonPress,center);mouse(preview,QEvent::MouseButtonRelease,center);
             QTimer::singleShot(300,qApp,[=]{
             blog(LOG_INFO,"SPATIAL color %s",qPrintable(color->toolTip()));check("eyedropper",color->toolTip().contains("#FF0000",Qt::CaseInsensitive));
+            check("program_color_sample",picked()==0xff0000);
             color->click();
             auto *dialog=main->findChild<QColorDialog*>("aftermarket-spatial-color-dialog");
             check("color_chooser",dialog!=nullptr);
             if(dialog){dialog->setCurrentColor(Qt::green);dialog->accept();}
             check("chosen_color",color->toolTip().contains("#00FF00"));
+            check("program_color_not_ink",picked()==0xff0000);
             region->click();mouse(preview,QEvent::MouseButtonPress,center-QPointF(40,40));mouse(preview,QEvent::MouseButtonRelease,center+QPointF(40,40));
             sample([=](QColor baseline){
                 blog(LOG_INFO,"SPATIAL baseline=%s valid=%d",qPrintable(baseline.name()),baseline.isValid());check("studio_output_private",baseline.isValid()&&baseline.red()>200&&baseline.green()<30&&emptyChannel());

@@ -1,12 +1,19 @@
 #include "spatial-output.h"
 #include "spatial-render.h"
-#include <obs.h>
+#include <obs-module.h>
+#include "shared-synapse/program_color_v1.h"
 #include <graphics/graphics.h>
 #include <QImage>
 #include <QTimer>
 #include <QElapsedTimer>
 #include <atomic>
 #include <cmath>
+namespace {
+std::atomic<int32_t> lastProgramColor{-1};
+}
+MODULE_EXPORT int32_t aftermarket_program_color_v1(void){
+    return lastProgramColor.load(std::memory_order_relaxed);
+}
 namespace augment {
 namespace {
 constexpr char sourceId[]="aftermarket_private_live_ink";
@@ -121,7 +128,10 @@ struct SpatialOutput::State{
         poll.stop();obs_remove_main_rendered_callback(capturePixel,&request);sampling=false;
         auto callback=std::move(completion);
         const auto value=request.result.load(std::memory_order_acquire);
-        if(deliver&&callback)callback(value>=0?QColor::fromRgb(value):QColor{});
+        if(deliver){
+            lastProgramColor.store(value>=0?value:-1,std::memory_order_relaxed);
+            if(callback)callback(value>=0?QColor::fromRgb(value):QColor{});
+        }
     }
     bool owns()const{
         if(channel<0||!source)return false;
@@ -167,6 +177,7 @@ SpatialOutput::~SpatialOutput(){state->finishSample(false);state->detach();}
 void SpatialOutput::sample(QPointF point,std::function<void(QColor)> callback){
     auto &s=*state;
     s.finishSample(false);
+    lastProgramColor.store(-1,std::memory_order_relaxed);
     if(!std::isfinite(point.x())||!std::isfinite(point.y())||point.x()<0||point.x()>1||point.y()<0||point.y()>1){
         if(callback)callback({});return;
     }
