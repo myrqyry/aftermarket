@@ -1,5 +1,9 @@
 # Active work
 
+## 2026-12-06 — Native preview editing toolbar / spatial copilot (design)
+
+- User wants Photoshop-like tools in the existing native source toolbar above the preview, not a second canvas dock. Product direction and cross-project ownership recorded in [spatial-copilot-toolbar.md](docs/spatial-copilot-toolbar.md). Inspected current Aftermarket Panels, local OBS context bar/preview handlers, obs-draw reference and Soma transform/inspection contracts. No code, install or runtime qualification yet. All five delivery slices remain open.
+
 ## 2026-12-06 — More interface motion, bounded rendering impact
 
 - Native menu rows receive 132 ms leading-edge accents on mouse/keyboard selection, including unruled actions; track only current/previous rows. Hover-revealed dock controls ease in using their existing feedback timer. Tab highlight and mixer flip paint frames bounded to about 30 Hz; hidden gradient targets skipped. Layout animations use separate guard during active/starting/stopping outputs (OBS display resizing acquires draw_info_mutex); paint-only motion remains enabled. Audio-reactive animation samples cached source state and atomic envelope; separate 100 ms GUI maintenance resolves OBS metadata, max four new attachments per tick, no source lookup/attach from visual sample.
