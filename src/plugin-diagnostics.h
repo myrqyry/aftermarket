@@ -17,7 +17,7 @@ struct CacheDiagnostic {
     OBSWeakSource identity;
 };
 struct RenderloomDiagnostics {
-    struct Budget {uint64_t reserved,limit;};
+    struct Budget {uint64_t reserved,limit;std::optional<uint64_t> priorityLimit={};};
     QList<CacheDiagnostic> rows;
     std::optional<Budget> budget;
     bool truncated=false;
@@ -31,6 +31,7 @@ struct RenderloomDiagnostics {
             budget?"Shared logical cache budget: "+size(budget->reserved)+" / "+size(budget->limit):
                    QStringLiteral("Shared logical cache budget: unavailable"),
             "Cache bytes exclude driver overhead and other GPU allocations."};
+        if(budget&&budget->priorityLimit)lines<<"Current cache allowance: "+size(*budget->priorityLimit);
         if(rows.isEmpty())lines<<"No Renderloom filters found.";
         for(const auto &row:rows){
             lines<<""<<row.name+(row.enabled?"":" (disabled)");
@@ -92,6 +93,15 @@ inline RenderloomDiagnostics renderloomDiagnostics(){
                calldata_get_int(&call,"limit_bytes",&limit)&&
                used>=0&&limit>0&&used<=limit)
                 result.budget=RenderloomDiagnostics::Budget{uint64_t(used),uint64_t(limit)};
+            calldata_free(&call);
+        }
+        if(handler&&result.budget&&!result.budget->priorityLimit){
+            calldata_init(&call);long long allowance=-1;bool peer=false;
+            if(proc_handler_call(handler,"renderloom_cache_priority_v1",&call)&&
+               calldata_get_bool(&call,"peer_available",&peer)&&peer&&
+               calldata_get_int(&call,"effective_limit_bytes",&allowance)&&
+               allowance>=0&&uint64_t(allowance)<=result.budget->limit)
+                result.budget->priorityLimit=uint64_t(allowance);
             calldata_free(&call);
         }
         result.rows.append(row);

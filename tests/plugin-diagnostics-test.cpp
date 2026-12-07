@@ -103,6 +103,20 @@ int main(int argc,char**argv){
     obs_source_release(f);
     obs_queue_task(OBS_TASK_DESTROY,[](void*){},nullptr,true);
     CHECK(augment::renderloomDiagnostics().rows.isEmpty());
+    // Older or absent priority peer is distinct from a known zero allowance.
+    obs_source_info priority=i;priority.id="renderloom_frame_reuse"; // same registered type; attach fixture procs to instance below
+    auto *p=obs_source_create_private(priority.id,"Priority cache",nullptr);CHECK(p);
+    auto *h=obs_source_get_proc_handler(p);
+    proc_handler_add(h,"void renderloom_cache_budget_v1(out int reserved_bytes, out int limit_bytes)",
+        [](void*,calldata_t*c){calldata_set_int(c,"reserved_bytes",16384);calldata_set_int(c,"limit_bytes",268435456);},nullptr);
+    proc_handler_add(h,"void renderloom_cache_priority_v1(out bool peer_available, out int effective_limit_bytes)",
+        [](void*,calldata_t*c){calldata_set_bool(c,"peer_available",!malformed);calldata_set_int(c,"effective_limit_bytes",0);},nullptr);
+    auto priorityReport=augment::renderloomDiagnostics();
+    CHECK(priorityReport.budget&&priorityReport.budget->priorityLimit==0);
+    malformed=true;priorityReport=augment::renderloomDiagnostics();
+    CHECK(priorityReport.budget&&!priorityReport.budget->priorityLimit);malformed=false;
+    obs_source_release(p);obs_queue_task(OBS_TASK_DESTROY,[](void*){},nullptr,true);
+    CHECK(augment::renderloomDiagnostics().rows.isEmpty());
     const char* ids[]={"lll.sight.unified_tracking_filter","hypershader_filter","emulens","unrelated_filter","lll.sight.u2net_filter","lll.sound.dac_filter","lll.sight.native_sd_live_filter","lll.sound.stts_rvc_filter","lll.sound.dac44_filter","lll.sound.stts_rvc_streaming_filter"};
     std::vector<obs_source_t*> instances;
     for(const auto *id:ids){

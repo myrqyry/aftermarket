@@ -141,9 +141,11 @@ private:
                 .arg(double(memory->usedBytes)/(1024.*1024.*1024.),0,'f',1)
                 .arg(double(memory->totalBytes)/(1024.*1024.*1024.),0,'f',1):
             QStringLiteral("Device VRAM: Unavailable");
-        const QString budget=current.budget?
+        QString budget=current.budget?
             "Renderloom cache budget: "+bytes(current.budget->reserved)+" / "+bytes(current.budget->limit):
             QStringLiteral("Renderloom cache budget: Unavailable");
+        if(current.budget&&current.budget->priorityLimit)
+            budget+=" · Current cache allowance: "+bytes(*current.budget->priorityLimit);
         const QString shaderBudget=current.shaderGraphReserved?
             "HyperShader graph reservations: "+bytes(*current.shaderGraphReserved):
             QStringLiteral("HyperShader graph reservations: Unavailable");
