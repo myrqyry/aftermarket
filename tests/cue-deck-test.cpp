@@ -86,6 +86,28 @@ int main(int argc,char **argv) {
  REQUIRE(manager->findChild<QListWidget*>("aftermarket-cue-list"));
  REQUIRE(manager->findChild<QPushButton*>("aftermarket-cue-run"));
  delete manager;
+ // Typed Soma blocks are validated at preflight and execute through the
+ // optional provider, never through the hotkey dispatcher.
+ const QString recipe=R"({"version":1,"collection":"Fixture","steps":[{"op":"set_input_mute","uuid":"input","name":"Mic","owner":"","owner_name":"","item_id":"0","value":true}]})";
+ int checks=0,applies=0;bool available=false,verified=true;
+ restored.setRecipeDispatch([&](const QString &payload,bool apply){
+     if(payload!=recipe)return QString("Wrong recipe");
+     if(apply)++applies;else ++checks;
+     if(!available)return QString("Provider unavailable");
+     return apply&&!verified?QString("Readback unverified"):QString{};
+ });
+ const auto typed=restored.addCue("Typed",{{"soma_recipe_v1",recipe,0},{"hotkey","hotkey:v1:move-A",0}});
+ REQUIRE(!typed.isEmpty());
+ executed.clear();
+ REQUIRE(!restored.run(typed)&&checks==0&&applies==0);
+ REQUIRE(!restored.run(typed,true)&&checks==1&&applies==0&&executed.isEmpty());
+ available=true;verified=false;
+ REQUIRE(restored.run(typed,true)&&applies==1&&executed.isEmpty()&&restored.status().contains("Readback"));
+ verified=true;
+ REQUIRE(restored.run(typed,true)&&applies==2&&executed.size()==1);
+ REQUIRE(restored.reload()&&restored.cues().size()==1&&restored.cues()[0].steps[0].target==recipe);
+ REQUIRE(restored.removeCue(typed));
+ REQUIRE(restored.addCue("Invalid",{{"soma_recipe_v1","{}",0}}).isEmpty());
  // Invalid disk JSON and oversized files may not replace already-loaded data.
  const auto savedId=restored.addCue("Saved");
  REQUIRE(restored.save());

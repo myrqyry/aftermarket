@@ -667,7 +667,26 @@ Up to 32 cues, each up to 48 steps, are supported; total waits per cue are
 limited to 120 seconds. Existing scene, filter, and plugin configurations are
 never rewritten by creating or editing a cue.
 
-Cue Deck uses existing plugin hotkeys for interoperability;
+Soma's Assistant can **Save pending steps as Aftermarket cue** or
+**Copy selected recipe to Cue Deck**. Each saved cue contains a frozen,
+bounded typed action block with exact collection/target identities and
+desired values. The preview shows its operations and values; it can be
+reordered, removed or combined with layouts, hotkeys and waits in the same
+editor. The save opens/selects the existing cue but never executes it.
+New direct saves do not create a duplicate Soma workflow. Copies leave
+the original recipe intact.
+
+Typed blocks require the compatible Soma plugin, not an active model.
+Explicit Run cue or Action Strip playback preflights all steps; Soma
+revalidates the block at execution, checks initially satisfied guards and
+verifies each native mutation. Missing/stale/unavailable targets, Studio
+Mode or unverified readback stop further actions. Earlier steps are not
+rolled back. Legacy hotkeys/layouts still report dispatch, not verified
+effects. Rhythm-triggered playback refuses cues containing typed blocks.
+The new step type requires an updated Aftermarket; do not downgrade cue
+libraries containing it.
+
+Cue Deck also uses existing plugin hotkeys for interoperability;
 it does not add vendor-specific Exeldro parameter editing, visual animation
 previews, completion callbacks, or a general WebSocket macro adapter. Those
 need explicit compatibility and runtime testing before being described as

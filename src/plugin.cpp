@@ -3,6 +3,7 @@
 #include <QDialogButtonBox>
 #include <obs-module.h>
 #include "shared-synapse/render_pressure_v1.hpp"
+#include "shared-synapse/cue_recipe_v1.hpp"
 #include <obs-frontend-api.h>
 #include <obs-hotkey.h>
 #include <QAction>
@@ -119,6 +120,7 @@ static std::unique_ptr<augment::ActionStrip> actionStrip;
 static std::unique_ptr<augment::MenuSettingsCorner> menuSettings;
 static std::unique_ptr<augment::DockLayouts> dockLayouts;
 static std::unique_ptr<augment::CueDeck> cueDeck;
+static QPointer<QAction> cueImportEndpoint;
 static std::unique_ptr<mqr::RhythmTriggers> rhythmTriggers;
 static std::unique_ptr<augment::NativeActionBridge> nativeActions;
 static std::unique_ptr<augment::MidiManager> midiManager;
@@ -657,6 +659,7 @@ static bool showSourceInspector(const augment::QuickFindEntry *entry=nullptr){
     dock->show();dock->raise();sourceInspector->refresh();return true;
 }
 static void stopCustomUi(){
+    if(cueImportEndpoint)cueImportEndpoint->setEnabled(false);
     if(midiManager)midiManager->suspend();
     // The recovery marker is written before this runs. Do not touch the OBS
     // scene collection, audio state, saved dock layout, or rules.json.
@@ -768,7 +771,7 @@ static bool startCustomUi(){
                     choices.append({cue.id,cue.name});
             return choices;
         },
-        [](const QString &id){return frontendReady&&cueDeck&&cueDeck->run(id);});
+        [](const QString &id){return frontendReady&&uiActive&&cueDeck&&cueDeck->run(id,true);});
     // Global Motion already controls decorative animation. Use the same
     // current setting for native dock height and AudioBus page transitions.
     // Motion off preserves all original immediate UI behavior.
@@ -978,12 +981,14 @@ static bool startCustomUi(){
             });
     if(healthStats&&commandCenter)healthStats->setCommandField(commandCenter->launcher());
     if(toolsMenu)toolsMenu->setState(true,frontendReady);
+    if(cueImportEndpoint)cueImportEndpoint->setEnabled(frontendReady);
     if(midiManager&&frontendReady)midiManager->setContext(actionCollection(),true);
     return true;
 }
 static void cleanupUi(){
     stopCustomUi();
     emergency.reset(); // remove key filter before deleting the tool actions
+    delete cueImportEndpoint.data();
     toolsMenu.reset();
     cueDeck.reset();
     dockLayouts.reset();
@@ -1035,6 +1040,7 @@ static void frontendEvent(enum obs_frontend_event event, void *) {
         frontendReady=true;
         if(midiManager&&uiActive)midiManager->setContext(actionCollection(),true);
         if(toolsMenu)toolsMenu->setState(uiActive,frontendReady);
+        if(cueImportEndpoint)cueImportEndpoint->setEnabled(uiActive&&frontendReady);
         if(actionStrip)actionStrip->refresh();
         if(uiActive&&controller&&controller->mixerBacksideEnabled()&&mixerRetry)
             mixerRetry->start();
@@ -1103,6 +1109,12 @@ MODULE_EXPORT bool obs_module_load(void) {
             return list;
         },
         [](const QString &id){return frontendReady&&nativeActions&&nativeActions->triggerHotkey(id);});
+    cueDeck->setRecipeDispatch([](const QString &payload,bool apply)->QString{
+        if(!frontendReady||!uiActive)return "Aftermarket unavailable";
+        auto *main=static_cast<QWidget*>(obs_frontend_get_main_window());
+        auto result=synapse::cue_v1::call(main,synapse::cue_v1::action_endpoint,apply?"apply":"validate",payload);
+        return result.ok?QString{}:result.message.isEmpty()?QString("Soma recipe refused"):result.message;
+    });
     rhythmTriggers=std::make_unique<mqr::RhythmTriggers>("aftermarket_rhythm_triggers_v1","Aftermarket Rhythm Cue Triggers",
         []{QList<QPair<QString,QString>> out;if(cueDeck)for(const auto& cue:cueDeck->cues())out.append({cue.id,cue.name});return out;},
         [](const QString& id){return frontendReady&&uiActive&&cueDeck&&!cueDeck->running()&&cueDeck->run(id);});
@@ -1162,6 +1174,21 @@ MODULE_EXPORT bool obs_module_load(void) {
             if(!workspace||!workspace->isEnabled())return;
             workspace->trigger();
             if(inspector)inspector->selectCueDeck();
+        });
+    if(mainWindow)cueImportEndpoint=synapse::cue_v1::register_endpoint(mainWindow,synapse::cue_v1::import_endpoint,
+        [](const QString &operation,const QString &payload,const QString &name)->synapse::cue_v1::Result{
+            if(operation!="save"||!frontendReady||!uiActive||!cueDeck||cueDeck->running()||!toolsMenu)
+                return {false,"Cue Deck unavailable or busy."};
+            auto *main=static_cast<QWidget*>(obs_frontend_get_main_window());
+            const auto checked=synapse::cue_v1::call(main,synapse::cue_v1::action_endpoint,"validate",payload);
+            if(!checked.ok)return checked;
+            const auto id=cueDeck->addCue(name,{{"soma_recipe_v1",payload,0}});
+            if(id.isEmpty())return {false,"Cannot save cue. Check name, duplicates and storage limits."};
+            if(actionStrip)actionStrip->refresh();
+            if(auto *open=toolsMenu->action(augment::ToolsMenu::Command::CueDeck);open&&open->isEnabled())
+                open->trigger();
+            cueDeck->selectCue(id);
+            return {true,"Saved to Aftermarket Cue Deck. Nothing executed."};
         });
     if(auto *commandAction=toolsMenu->action(Command::CommandCenter))
         QObject::connect(commandAction,&QAction::triggered,controller,[]{

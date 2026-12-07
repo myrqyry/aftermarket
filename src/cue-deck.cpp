@@ -1,4 +1,5 @@
 #include "cue-deck.h"
+#include "shared-synapse/cue_recipe_v1.hpp"
 #include <QDialog>
 #include <QFormLayout>
 #include <QSplitter>
@@ -25,6 +26,7 @@
 #include <QUuid>
 #include <QRegularExpression>
 #include <algorithm>
+#include <utility>
 
 namespace augment {
 namespace {
@@ -52,6 +54,8 @@ bool validStepsData(const QList<CueStep> &steps){
                step.target.size()>2048)return false;
         }else if(step.type=="layout"){
             if(step.delayMs!=0||step.target.isEmpty()||step.target.size()>256)return false;
+        }else if(step.type=="soma_recipe_v1"){
+            if(step.delayMs!=0||synapse::cue_v1::decode(step.target).isEmpty())return false;
         }else return false;
     }
     return true;
@@ -59,6 +63,19 @@ bool validStepsData(const QList<CueStep> &steps){
 QString stepLabel(const CueStep &step,const QList<CueChoice> &layouts,
                   const QList<CueChoice> &hotkeys){
     if(step.type=="wait")return QString("Wait %1 ms").arg(step.delayMs);
+    if(step.type=="soma_recipe_v1"){
+        const auto recipe=synapse::cue_v1::decode(step.target);
+        QStringList labels;
+        for(const auto &v:recipe.value("steps").toArray()){
+            const auto row=v.toObject();
+            auto value=QString::fromUtf8(QJsonDocument(QJsonArray{row.value("value")}).toJson(QJsonDocument::Compact));
+            auto owner=row.value("owner_name").toString();
+            labels<<row.value("op").toString()+" · "+row.value("name").toString()+
+                (owner.isEmpty()?QString{}:" in/on "+owner+" (item "+row.value("item_id").toString()+")")+
+                " = "+value.mid(1,value.size()-2);
+        }
+        return "Soma verified recipe · "+recipe.value("collection").toString()+"\n"+labels.join('\n');
+    }
     const auto &choices=step.type=="layout"?layouts:hotkeys;
     for(const auto &choice:choices)if(choice.id==step.target)
         return (step.type=="layout"?"Layout · ":"Hotkey · ")+
@@ -153,15 +170,15 @@ bool CueDeck::save() const{
     if(!f.open(QIODevice::WriteOnly))return false;
     const auto bytes=QJsonDocument(QJsonObject{{"version",1},{"cues",array}})
         .toJson(QJsonDocument::Indented);
-    return f.write(bytes)==bytes.size()&&f.commit();
+    return bytes.size()<=256*1024&&f.write(bytes)==bytes.size()&&f.commit();
 }
-QString CueDeck::addCue(const QString &name){
+QString CueDeck::addCue(const QString &name,const QList<CueStep> &steps){
     const QString clean=name.trimmed();
-    if(!validName(clean)||cues_.size()>=kMaxCues)return {};
+    if(running_||!validName(clean)||cues_.size()>=kMaxCues||!validSteps(steps))return {};
     for(const auto &cue:cues_)
         if(cue.name.compare(clean,Qt::CaseInsensitive)==0)return {};
     const QString id=newId();
-    cues_.append({id,clean,{}});
+    cues_.append({id,clean,steps});
     if(!save()){cues_.removeLast();return {};}
     changed();
     return id;
@@ -189,12 +206,19 @@ bool CueDeck::removeCue(const QString &id){
     }
     return false;
 }
-bool CueDeck::preflight(const Cue &cue){
+bool CueDeck::preflight(const Cue &cue,bool manual){
     if(cue.steps.isEmpty()){announce("Cue has no actions");return false;}
     const auto layouts=layouts_?layouts_():QList<CueChoice>{};
     const auto keys=hotkeys_?hotkeys_():QList<CueChoice>{};
     for(const auto &step:cue.steps){
         if(step.type=="wait")continue;
+        if(step.type=="soma_recipe_v1"){
+            if(!manual){announce("Soma recipe cues require explicit manual playback");return false;}
+            if(!recipeDispatch_){announce("Soma recipe provider unavailable");return false;}
+            const auto error=recipeDispatch_(step.target,false);
+            if(!error.isEmpty()){announce("Soma recipe preflight failed · "+error);return false;}
+            continue;
+        }
         const auto &list=step.type=="layout"?layouts:keys;
         const bool present=std::any_of(list.begin(),list.end(),[&](const CueChoice &choice){
             return choice.id==step.target;
@@ -205,12 +229,12 @@ bool CueDeck::preflight(const Cue &cue){
     }
     return true;
 }
-bool CueDeck::run(const QString &id){
+bool CueDeck::run(const QString &id,bool manual){
     if(running_)return false;
     for(const auto &cue:cues_)if(cue.id==id){
-        if(!preflight(cue))return false;
+        if(!preflight(cue,manual))return false;
         activeSteps_=cue.steps;
-        cursor_=0;dispatched_=0;running_=true;
+        cursor_=0;dispatched_=0;verified_=0;running_=true;
         announce("Running · "+cue.name);
         advance();
         return true;
@@ -221,6 +245,15 @@ void CueDeck::advance(){
     while(running_&&cursor_<activeSteps_.size()){
         const auto step=activeSteps_[cursor_++];
         if(step.type=="wait"){timer_.start(step.delayMs);return;}
+        if(step.type=="soma_recipe_v1"){
+            const auto error=recipeDispatch_?recipeDispatch_(step.target,true):QString("Soma provider unavailable");
+            if(!running_)return; // A synchronous frontend event may cancel the cue.
+            if(!error.isEmpty()){
+                timer_.stop();running_=false;activeSteps_.clear();
+                announce("Soma recipe stopped · "+error);return;
+            }
+            ++verified_;continue;
+        }
         const bool ok=step.type=="layout"?applyLayout_(step.target):triggerHotkey_(step.target);
         if(!ok){
             timer_.stop();running_=false;activeSteps_.clear();
@@ -231,13 +264,13 @@ void CueDeck::advance(){
     }
     if(running_){
         running_=false;activeSteps_.clear();
-        announce(QString("Completed · %1 action(s) dispatched (effects not confirmed)").arg(dispatched_));
+        announce(QString("Completed · %1 action(s) dispatched (effects not confirmed); %2 Soma recipe block(s) verified").arg(dispatched_).arg(verified_));
     }
 }
 void CueDeck::cancel(){
     if(!running_)return;
     timer_.stop();running_=false;activeSteps_.clear();
-    announce(QString("Stopped · %1 action(s) already dispatched").arg(dispatched_));
+    announce(QString("Stopped · %1 action(s) already dispatched; %2 Soma recipe block(s) verified").arg(dispatched_).arg(verified_));
 }
 void CueDeck::announce(const QString &status){status_=status;changed();}
 void CueDeck::changed(){if(refreshManager_)refreshManager_();}
@@ -315,16 +348,8 @@ bool CueDeck::editCue(QWidget *owner,const QString &id){
             QMessageBox::warning(&dialog,"Invalid cue","Check the cue name, actions, and total wait duration.");
             return;
         }
-        const bool ok=id.isEmpty()?(!addCue(name->text()).isEmpty()):updateCue(id,name->text(),steps);
+        const bool ok=id.isEmpty()?(!addCue(name->text(),steps).isEmpty()):updateCue(id,name->text(),steps);
         if(!ok){QMessageBox::warning(&dialog,"Save failed","Cue could not be saved, or its name already exists.");return;}
-        if(id.isEmpty()){
-            const QString created=cues_.last().id;
-            if(!updateCue(created,name->text(),steps)){
-                removeCue(created);
-                QMessageBox::warning(&dialog,"Save failed","Cue actions could not be saved.");
-                return;
-            }
-        }
         dialog.accept();
     });
     rebuild();
@@ -375,7 +400,7 @@ QWidget *CueDeck::createPage(QWidget *parent){
     auto selected=[list](){auto *item=list->currentItem();return item?item->data(Qt::UserRole).toString():QString{};};
     refreshManager_=[this,safe,list,detail,status,edit,remove,run,stop]{
         if(!safe)return;
-        const QString current=list->currentItem()?list->currentItem()->data(Qt::UserRole).toString():QString{};
+        const QString current=!selectedId_.isEmpty()?std::exchange(selectedId_,QString{}):list->currentItem()?list->currentItem()->data(Qt::UserRole).toString():QString{};
         const QSignalBlocker block(list);
         list->clear();int row=-1;
         for(int i=0;i<cues_.size();++i){
@@ -419,12 +444,16 @@ QWidget *CueDeck::createPage(QWidget *parent){
                 QMessageBox::Yes|QMessageBox::No)==QMessageBox::Yes)removeCue(id);
     });
     QObject::connect(run,&QPushButton::clicked,dialog,[this,selected]{
-        if(!running_)this->run(selected());
+        if(!running_)this->run(selected(),true);
     });
     QObject::connect(stop,&QPushButton::clicked,dialog,[this]{cancel();});
     QObject::connect(dialog,&QObject::destroyed,this,[this]{refreshManager_={};manager_=nullptr;});
     changed();
     return dialog;
+}
+bool CueDeck::selectCue(const QString &id){
+    for(const auto &cue:cues_)if(cue.id==id){selectedId_=id;changed();return true;}
+    return false;
 }
 void CueDeck::closeManager(){delete manager_.data();}
 void CueDeck::refreshPage(){changed();}
