@@ -51,6 +51,7 @@ public:
         provider_=std::move(provider);retarget();
     }
 protected:
+    void setAmbientHover(bool enabled){if(ambientHover_!=enabled){ambientHover_=enabled;retarget();}}
     double feedbackAmount()const{
         return allowed()?track_.value(elapsed_.elapsed()):target();
     }
@@ -65,9 +66,10 @@ private:
     QElapsedTimer elapsed_;
     QTimer *clock_=nullptr;
     MotionTrack track_;
+    bool ambientHover_=false;
     std::function<bool()> provider_;
     bool allowed()const{return provider_&&provider_()&&style()->styleHint(QStyle::SH_Widget_Animate,nullptr,this);}
-    double target()const{return !isEnabled()?0:isDown()?18:isChecked()?12:underMouse()?6:0;}
+    double target()const{return !isEnabled()?0:isDown()?18:isChecked()?12:(underMouse()||ambientHover_)?6:0;}
     void retarget(){
         if(!clock_)return;
         if(!allowed()||!isVisible()){track_.reset(target());clock_->stop();}

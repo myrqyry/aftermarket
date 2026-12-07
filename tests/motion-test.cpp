@@ -240,6 +240,21 @@ int main(int argc,char **argv) {
  REQUIRE(clock->isActive());
  REQUIRE(controller.setMotionEnabled(false));REQUIRE(!clock->isActive());menu.hide();
  REQUIRE(controller.setMotionEnabled(true));
+ // All ordinary native action rows get paint-only motion, even with no
+ // custom icon rule. No entrance timer runs until an action is highlighted.
+ QMenu plain;auto *first=plain.addAction("Ordinary action");auto *second=plain.addAction("Other action");
+ plain.popup(QPoint(40,40));app.processEvents();
+ auto *plainOverlay=plain.findChild<QWidget*>("aftermarket-overlay");
+ REQUIRE(plainOverlay&&plainOverlay->isVisible());
+ auto *plainClock=plainOverlay->findChild<QTimer*>("augment-motion-clock");REQUIRE(plainClock&&!plainClock->isActive());
+ plain.setActiveAction(first);app.processEvents();REQUIRE(plainClock->isActive());
+ auto entering=plain.grab().toImage();wait(220);REQUIRE(!plainClock->isActive()&&entering!=plain.grab().toImage());
+ plain.setActiveAction(second);app.processEvents();REQUIRE(plainClock->isActive());
+ plain.hide();REQUIRE(!plainClock->isActive()&&first->icon().isNull()&&second->icon().isNull());
+ overflow.show();overflow.setAttribute(Qt::WA_UnderMouse,false);overflow.setMotionProvider([]{return true;});
+ overflow.setHeaderHovered(true);auto *revealClock=overflow.findChild<QTimer*>("aftermarket-feedback-clock");
+ REQUIRE(revealClock&&revealClock->isActive());const auto revealing=overflow.grab().toImage();
+ wait(200);REQUIRE(!revealClock->isActive()&&revealing!=overflow.grab().toImage());overflow.hide();
  auto broken=QJsonObject{{"text","Filters"},{"icon","sliders"},{"animation",QJsonObject{{"preset","spin"},{"duration",-1}}}};
  REQUIRE(!controller.saveRule(broken));
  std::cout<<"motion retarget, rendered frames, idle clock, reduced motion, native action passed\n";

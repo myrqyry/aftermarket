@@ -445,6 +445,22 @@ class Overlay final : public QWidget {
     QElapsedTimer elapsed_;
     QTimer *clock_;
     QPointer<QAction> hovered_;
+    QPointer<QAction> rowIn_,rowOut_;
+    MotionTrack rowEntrance_,rowExit_;
+    QRect rowRegion(const QAction *a) const {
+        if(!a||!menu->actions().contains(const_cast<QAction*>(a))||!a->isVisible()||a->isSeparator()||!a->isEnabled()||qobject_cast<const QWidgetAction*>(a))return {};
+        const auto row=menu->actionGeometry(const_cast<QAction*>(a));
+        if(!row.isValid()||!rect().contains(row))return {};
+        return menu->isRightToLeft()?QRect(row.right()-4,row.top(),5,row.height()):QRect(row.left(),row.top(),5,row.height());
+    }
+    void paintRow(QPainter &p,const QAction *a,double amount){
+        const auto r=rowRegion(a);if(!r.isValid()||amount<=0)return;
+        const auto height=qMax(2.,(r.height()-6)*amount);
+        auto ink=menu->palette().color(QPalette::HighlightedText);
+        ink.setAlphaF(.72*amount);
+        p.setPen(Qt::NoPen);p.setBrush(ink);
+        p.drawRoundedRect(QRectF(r.center().x()-1.,r.center().y()-height/2.,2.,height),1.,1.);
+    }
     qint64 now() const {return elapsed_.isValid()?elapsed_.elapsed():0;}
     QRect iconRegion(const Slot &s) const {
         if(!s.action || !menu->actions().contains(s.action))return {};
@@ -525,6 +541,10 @@ class Overlay final : public QWidget {
             s.wasMoving=movingNow;
             active|=movingNow;
         }
+        if(rowIn_)dirty+=rowRegion(rowIn_);
+        if(rowOut_)dirty+=rowRegion(rowOut_);
+        active|=rowEntrance_.running(t)||rowExit_.running(t);
+        if(!rowExit_.running(t))rowOut_.clear();
         if(!dirty.isEmpty())update(dirty);
         if(!active)clock_->stop();
     }
@@ -544,7 +564,7 @@ public:
     bool prepared() const {return prepared_;}
     void settleMotion(){
         if(!motionEnabled_)return;
-        motionEnabled_=false;clock_->stop();
+        motionEnabled_=false;clock_->stop();rowIn_.clear();rowOut_.clear();rowEntrance_.reset(0);rowExit_.reset(0);
         for(auto &s:slots_)s.wasMoving=false;
         if(isVisible())update();
     }
@@ -565,7 +585,7 @@ public:
         if(originalMinWidth_>=0&&menu->minimumWidth()==appliedMinWidth_)
             menu->setMinimumWidth(originalMinWidth_);
         originalMinWidth_=-1;appliedMinWidth_=-1;
-        clock_->stop();elapsed_.invalidate();hovered_.clear();motionEnabled_=false;
+        clock_->stop();elapsed_.invalidate();hovered_.clear();rowIn_.clear();rowOut_.clear();rowEntrance_.reset(0);rowExit_.reset(0);motionEnabled_=false;
         hide();
         auto old = std::move(slots_);
         slots_.clear();
@@ -660,7 +680,7 @@ public:
             rules.log(QString("Painted menu candidates: %1").arg(slots_.size()));
     }
     void present() {
-        if (slots_.empty()&&submenuStatus_.empty()) return;
+        if (slots_.empty()&&submenuStatus_.empty()&&!motionEnabled_) return;
         setGeometry(menu->rect());
         raise(); show(); update();
         if(motionEnabled_ && !elapsed_.isValid()) {
@@ -676,7 +696,14 @@ public:
         hovered_=action;
         if (!motionEnabled_ || !elapsed_.isValid()) {update();return;}
         auto t=now();
-        bool active=false;
+        // At most two tiny dirty row-edge regions, even when the pointer
+        // sweeps through a long menu. Native highlight and hit-testing stay put.
+        QRegion dirty(rowRegion(rowOut_));dirty+=rowRegion(rowIn_);
+        rowOut_=rowIn_;rowExit_.reset(rowEntrance_.value(t));rowExit_.retarget(0,t,132);
+        rowIn_=rowRegion(action).isValid()?action:nullptr;
+        rowEntrance_.reset(0);if(rowIn_)rowEntrance_.retarget(1,t,132);
+        dirty+=rowRegion(rowIn_);if(!dirty.isEmpty())update(dirty);
+        bool active=rowEntrance_.running(t)||rowExit_.running(t);
         for(auto &s:slots_) {
             if(!s.motion.enabled())continue;
             if(s.motion.preset!="fade")s.hover.retarget(s.action==action?1.:0.,t,s.motion.duration);
@@ -684,13 +711,14 @@ public:
             active|=s.wasMoving;
         }
         if(active && isVisible() && !clock_->isActive())clock_->start();
-        update();
+        if(!slots_.empty())update();
     }
 protected:
     void paintEvent(QPaintEvent *event) override {
         QPainter p(this);
         p.setRenderHint(QPainter::Antialiasing);
         const auto t=now();
+        if(motionEnabled_){paintRow(p,rowOut_,rowExit_.value(t));paintRow(p,rowIn_,rowEntrance_.value(t));}
         // Draw selected submenu values independently from QAction text.
         // They occupy a consistent trailing column before Qt's native arrow.
         for(const auto &status:submenuStatus_){

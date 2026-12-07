@@ -1329,8 +1329,7 @@ The exponential envelope uses 55 ms attack and 220 ms release.
 Audio callbacks publish only a numeric magnitude and timestamp; no waveforms
 are retained and no audio is sent anywhere. Source identity is matched to the
 full current VolumeName button label; weak source references are revalidated.
-No private OBS object offsets or ABI casts are used. Probes are released after
-the associated controls stop requesting levels, or when the effects are disabled.
+No private OBS object offsets or ABI casts are used. The animation frame path reads atomic envelopes and cached source metadata; a separate 100 ms GUI maintenance timer resolves identities, updates mute/active state and meter configuration, and attaches at most four new probes per tick. Initial attachment is deferred and mute changes may take a maintenance tick to appear in the decoration. Probes are released after the associated controls stop requesting levels, or when the effects are disabled.
 
 Add these keys to an existing gradient object:
 
@@ -1662,7 +1661,7 @@ a dock's **⋮ → Collapse / Expand** (or middle-clicking its native title) eas
 the real QDockWidget height over **165 ms**, with its original min/max size
 constraints restored after expansion. Layout updates sample elapsed time
 in five steps (up to roughly 30 Hz) instead of resizing on every animation
-tick. Expanding content becomes visible at the final layout; missed steps
+tick. While streaming, recording, replay buffer or virtual camera is active (or a tracked output starts/stops), layout motion is bypassed or settled to the endpoint to avoid repeated native display resize locks. Expanding content becomes visible at the final layout; missed steps
 are discarded rather than replayed. Tabbed, floating and custom-title
 docks remain governed by the existing native restrictions. Switching between
 **Audio Mixer and AudioBus** uses a **210 ms two-sided perspective flip**.
@@ -1678,8 +1677,7 @@ supported by painting inside the destination, without a new native window.
 
 Aftermarket-owned title controls and AudioBus, Studio and Action Strip dock
 toggles use short **132 ms** palette-based hover/press/checked feedback,
-retargeting from the current value. Menu icons repaint only animated regions
-at roughly 30 Hz. The animation clocks stop when settled or hidden. These
+retargeting from the current value. Hover-revealed dock overflow glyphs ease into view without changing their hit targets; they still disappear immediately when no longer eligible. Ordinary native menu rows, even those without custom icons, gain a short animated leading-edge highlight on mouse or keyboard selection. Only the current and previous row accents are tracked; native selection and activation stay immediate. Menu icons and row accents repaint animated regions at roughly 30 Hz. Tab-switch highlights and mixer flips also limit frame updates to approximately 30 Hz; hidden gradient widgets are skipped by the shared clock. The animation clocks stop when settled or hidden. These
 decorations do not resize controls or change their hit targets. Existing OBS
 native state and routing are never animated.
 
@@ -1687,7 +1685,7 @@ Qt widget layout, the two bounded captures and perspective painting
 remain on the GUI thread. Frames sample elapsed time; they do not recapture
 widgets or replay missed ticks. This preserves the actual flip appearance
 without claiming zero GUI latency. No work is moved to OBS's audio or
-graphics threads. Motion off uses immediate state changes.
+graphics threads. Native resizing and OBS API maintenance can still contend for shared resources; this is not a guarantee of zero rendering lag under production workloads. Motion off uses immediate state changes.
 
 
 These are **OBS interface animations**, not OBS's video scene-transition

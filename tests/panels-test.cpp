@@ -65,8 +65,9 @@ int main(int argc,char **argv) {
  // Motion-on animates native dock height, but does not replace or clone
  // its native content; rapid reverse and motion-off must fully restore.
  a->show();app.processEvents();
- bool animateDocks=true;
+ bool animateDocks=true,layoutSafe=true;
  augment::Panels motionPanels(nullptr,[&]{return animateDocks;});
+ motionPanels.setLayoutMotionGuard([&]{return layoutSafe;});
  REQUIRE(motionPanels.canCollapse(a));
  // Driving the animation clock at 1 ms intervals must not cause
  // a native dock layout transaction for each sampled value.
@@ -131,6 +132,14 @@ int main(int argc,char **argv) {
  REQUIRE(!a->findChild<QVariantAnimation*>("aftermarket-dock-height-motion"));
  motionPanels.restoreAll();app.processEvents();
  REQUIRE(!motionPanels.collapsed(a)&&a->maximumHeight()==max);
+ // Output protection suppresses layout animation, not paint-only motion.
+ animateDocks=true;layoutSafe=false;
+ REQUIRE(motionPanels.motionAllowed());
+ REQUIRE(motionPanels.toggle(a)&&motionPanels.collapsed(a));
+ REQUIRE(!a->findChild<QVariantAnimation*>("aftermarket-dock-height-motion"));
+ REQUIRE(motionPanels.toggle(a)&&!motionPanels.collapsed(a)&&body->isVisible());
+ REQUIRE(!a->findChild<QVariantAnimation*>("aftermarket-dock-height-motion"));
+ layoutSafe=true;
  // The same native dock may be destroyed by OBS while a motion is
  // running; its tracking must disappear before emergency restore.
  animateDocks=true;

@@ -318,7 +318,7 @@ bool DockFaces::showBack(QDockWidget *dock,bool visible) {
         QPointer<FlipFrame> safe=surface;
         QPointer<QDockWidget> target=dock;
         connect(animation,&QVariantAnimation::valueChanged,surface,
-            [this,safe](const QVariant &value) {
+            [this,safe,animation,budget=MotionFrameBudget{}](const QVariant &value) mutable {
                 if(!safe)return;
                 if(!safe->isVisible()||!state->motionEnabled||!state->motionEnabled()){
                     safe->cancel();return;
@@ -326,7 +326,7 @@ bool DockFaces::showBack(QDockWidget *dock,bool visible) {
                 // QVariantAnimation samples elapsed time on the GUI clock.
                 // Paint only the two immutable pixmaps; no frame recapture,
                 // layout mutation or queue of missed intermediate frames.
-                safe->setProgress(value.toReal());
+                if(budget.advance(animation->currentTime(),animation->duration()))safe->setProgress(value.toReal());
             });
         connect(animation,&QVariantAnimation::finished,this,[this,target,safe]{
             if(target){

@@ -1,5 +1,10 @@
 # Active work
 
+## 2026-12-06 — More interface motion, bounded rendering impact
+
+- Native menu rows receive 132 ms leading-edge accents on mouse/keyboard selection, including unruled actions; track only current/previous rows. Hover-revealed dock controls ease in using their existing feedback timer. Tab highlight and mixer flip paint frames bounded to about 30 Hz; hidden gradient targets skipped. Layout animations use separate guard during active/starting/stopping outputs (OBS display resizing acquires draw_info_mutex); paint-only motion remains enabled. Audio-reactive animation samples cached source state and atomic envelope; separate 100 ms GUI maintenance resolves OBS metadata, max four new attachments per tick, no source lookup/attach from visual sample.
+- RED ordinary native menu overlay and first-frame/cache audio checks; GREEN 58/58 CTests, native audio 6/6, panels 3/3, mixer flip 10/10. Native panel heartbeat gaps 10/9 ms; flip dispatch 26.7/3.0 ms, each face captured once. All native runs exited 0 and reported two outstanding allocations (undiagnosed). No production GPU render-lag benchmark; neither zero contention nor all other plugins qualified. Evidence /tmp/am-more-motion-{full,native-motion-audio,native-panel-motion,native-mixer-flip}.log.
+
 ## 2026-12-06 — Owner-aware window and popup placement
 
 - Audit found parentless HyperDSP/Pluginarium dialog paths and Aftermarket command popup selecting screen from a proposed corner. Application-level ordinary QDialog fallback uses actual parent or recent visible control, sets native transient parent without QObject reparenting, clamps automatic placement to the owner screen; respects explicit moves, popup/projector/fullscreen and emergency recovery. Command popup chooses above/below using launcher screen, floating Sources picker uses dock monitor, theme picker uses combo geometry. Native OS dialogs and separately positioned third-party windows remain outside the fallback.

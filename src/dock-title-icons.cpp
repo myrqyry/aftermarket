@@ -52,6 +52,7 @@ public:
         animation.setEasingCurve(QEasingCurve::OutCubic);
         connect(&animation,&QVariantAnimation::valueChanged,this,[this](const QVariant &v){
             if(!motionEnabled()){cancel();return;}
+            if(!budget.advance(animation.currentTime(),animation.duration()))return;
             progress=v.toReal();update();
         });
         connect(&animation,&QVariantAnimation::finished,this,[this]{hide();});
@@ -68,7 +69,7 @@ public:
             cancel();
             previousId=id;destination=target;
             if(!motionEnabled()||!bar->isVisible())return;
-            progress=0;
+            progress=0;budget=MotionFrameBudget{};
             setGeometry(bar->rect());raise();show();
             animation.start();
         }else{
@@ -97,6 +98,7 @@ protected:
 private:
     std::function<bool()> motionEnabled;
     QVariantAnimation animation;
+    MotionFrameBudget budget;
     QRectF destination;
     quintptr previousId=0;
     qreal progress=0;

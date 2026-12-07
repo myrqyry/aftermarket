@@ -34,7 +34,7 @@ public:
     void setDockHoverReveal(bool enabled){
         auto *current=enabled?menu():nullptr;
         if(hoverReveal_==enabled&&observedMenu_==current)return;
-        hoverReveal_=enabled;
+        hoverReveal_=enabled;setAmbientHover(hoverReveal_&&headerHovered_);
         disconnect(menuShown_);disconnect(menuHidden_);disconnect(menuDestroyed_);
         observedMenu_=current;
         menuOpen_=current&&current->isVisible();
@@ -57,7 +57,7 @@ public:
     }
     void setHeaderHovered(bool hovered){
         if(headerHovered_==hovered)return;
-        headerHovered_=hovered;update();
+        headerHovered_=hovered;setAmbientHover(hoverReveal_&&hovered);update();
     }
 protected:
     bool event(QEvent *e) override {
@@ -84,6 +84,7 @@ protected:
         if(hoverReveal_&&!headerHovered_&&!underMouse()&&!menuOpen_&&
            !(hasFocus()&&keyboardFocus_)&&!isDown())return;
         QPainter painter(this);
+        if(hoverReveal_&&headerHovered_&&!underMouse()&&!menuOpen_&&!hasFocus()&&!isDown())painter.setOpacity(qBound(.35,feedbackAmount()/6.,1.));
         painter.setRenderHint(QPainter::Antialiasing);
         const auto pal=palette();
         const auto group=isEnabled()?QPalette::Active:QPalette::Disabled;

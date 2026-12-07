@@ -63,7 +63,7 @@ struct Panels::State {
         bool showContent=false;
     };
     QHash<QDockWidget*,ExpandBounds> pendingExpansion;
-    std::function<bool()> motionEnabled;
+    std::function<bool()> motionEnabled,layoutMotionGuard;
     QPointer<QDialog> manager;
     struct Preview {
         QPointer<QMainWindow> main;
@@ -542,7 +542,7 @@ void Panels::startHeightMotion(QDockWidget *dock,int start,int finish,
     connect(animation,&QVariantAnimation::valueChanged,this,
         [this,safe,main,animation,start,finish,budget=MotionFrameBudget{}](const QVariant &) mutable {
             if(!safe)return;
-            if(!motionAllowed()&&animation->currentTime()<animation->duration()){
+            if(!layoutMotionAllowed()&&animation->currentTime()<animation->duration()){
                 // Schedule endpoint outside this valueChanged callback.
                 QPointer<QVariantAnimation> pending=animation;
                 QTimer::singleShot(0,animation,[pending]{if(pending)pending->setCurrentTime(pending->duration());});
@@ -568,6 +568,8 @@ void Panels::startHeightMotion(QDockWidget *dock,int start,int finish,
     animation->start();
 }
 bool Panels::motionAllowed() const{return state->motionEnabled&&state->motionEnabled();}
+void Panels::setLayoutMotionGuard(std::function<bool()> guard){state->layoutMotionGuard=std::move(guard);}
+bool Panels::layoutMotionAllowed() const{return motionAllowed()&&(!state->layoutMotionGuard||state->layoutMotionGuard());}
 bool Panels::collapsed(QDockWidget *dock)const {return state->entries.contains(dock);}
 bool Panels::dimensionsAvailable(QDockWidget *dock)const {return dock&&!collapsed(dock)&&!state->pendingExpansion.contains(dock);}
 bool Panels::canCollapse(QDockWidget *dock)const {
@@ -610,7 +612,7 @@ bool Panels::toggle(QDockWidget *dock) {
     // Hidden content no longer contributes a width hint; keep the column
     // width so the title does not collapse to an ellipsis.
     dock->setMinimumWidth(entry.width);
-    const bool motion=state->motionEnabled&&state->motionEnabled()&&
+    const bool motion=layoutMotionAllowed()&&
         dock->isVisible()&&dock->height()>entry.header+24&&
         dock->style()->styleHint(QStyle::SH_Widget_Animate,nullptr,dock);
     if(motion)dock->setMinimumHeight(entry.height);
@@ -634,7 +636,7 @@ bool Panels::expand(QDockWidget *dock,bool animate) {
     const int current=dock->maximumHeight();
     stopHeightMotion(dock);
     if(dock->minimumWidth()==e.width)dock->setMinimumWidth(e.minimumWidth);
-    const bool motion=animate&&state->motionEnabled&&state->motionEnabled()&&
+    const bool motion=animate&&layoutMotionAllowed()&&
         dock->isVisible()&&!dock->isFloating()&&e.height>current+24&&
         dock->style()->styleHint(QStyle::SH_Widget_Animate,nullptr,dock);
     dock->setMinimumHeight(motion?current:e.minimum);

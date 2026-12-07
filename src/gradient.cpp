@@ -1205,9 +1205,9 @@ GradientController::GradientController(QObject *parent):QObject(parent),state(ne
         const auto now=state->elapsed.elapsed();
         const double dt=std::clamp(double(now-state->lastFrame)/1000.,0.,.25);
         state->lastFrame=now;
-        for(auto *w:keys)sync(w,true);
+        for(auto *w:keys)if(w->isVisible())sync(w,true);
         const auto meters=state->meters.keys();
-        for(auto *w:meters)syncMeter(w,dt);
+        for(auto *w:meters)if(w->isVisible())syncMeter(w,dt);
         refreshClock();
     });
     qApp->installEventFilter(this);
@@ -1291,6 +1291,7 @@ void GradientController::reconcile(QWidget *w) {
 void GradientController::sync(QWidget *w,bool frame) {
     auto l=state->layers.value(w);
     if(!l)return;
+    if(frame&&!w->isVisible())return;
     if(!state->meterProvider||!l->knob||!state->spec.knobMeters)l->restoreMeter();
     if(l->knob)l->syncKnobBounds();
     auto fill=l->knob?w->rect():gradientFill(w);

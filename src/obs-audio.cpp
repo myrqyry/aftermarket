@@ -22,7 +22,7 @@ struct Probe {
     std::atomic<float> magnitude{0},peakDb{-100};
     obs_peak_meter_type peakType=SAMPLE_PEAK_METER;
     std::atomic<qint64> updated{0};
-    qint64 requested=0;
+    bool active=false,muted=false;
     static void callback(void *data,const float db[MAX_AUDIO_CHANNELS],
                         const float peaks[MAX_AUDIO_CHANNELS],const float[MAX_AUDIO_CHANNELS]) {
         auto *p=static_cast<Probe*>(data);
@@ -66,21 +66,56 @@ QString sourceName(const QWidget *widget) {
 }
 struct ObsAudio::State {
     std::map<QString,std::unique_ptr<Probe>> probes;
-    QTimer sweep;
+    std::map<QString,qint64> requests;
+    QTimer maintenance;
 };
 ObsAudio::ObsAudio():state(new State) {
-    state->sweep.setInterval(1000);
-    connect(&state->sweep,&QTimer::timeout,this,[this]{
+    // The 30 Hz visual clock only reads the envelope and cached metadata.
+    // OBS lookup, refcount, meter attach/detach and config access are kept
+    // out of the frame path, on a lower-rate GUI maintenance clock.
+    state->maintenance.setInterval(100);
+    state->maintenance.setObjectName("aftermarket-audio-maintenance");
+    connect(&state->maintenance,&QTimer::timeout,this,[this]{
         const auto now=milliseconds();
-        for(auto it=state->probes.begin();it!=state->probes.end();) {
-            if(now-it->second->requested>1200)it=state->probes.erase(it);
+        auto *config=obs_frontend_get_profile_config();
+        const auto type=config&&config_get_uint(config,"Audio","PeakMeterType")==1?TRUE_PEAK_METER:SAMPLE_PEAK_METER;
+        for(auto it=state->requests.begin();it!=state->requests.end();){
+            if(now-it->second>1200){state->probes.erase(it->first);it=state->requests.erase(it);}
             else ++it;
         }
-        if(state->probes.empty())state->sweep.stop();
+        int created=0;
+        for(const auto &[name,requested]:state->requests){
+            auto it=state->probes.find(name);
+            auto *source=it==state->probes.end()?nullptr:obs_weak_source_get_source(it->second->weak);
+            if(source&&(obs_source_removed(source)||QString::fromUtf8(obs_source_get_name(source))!=name)){
+                obs_source_release(source);source=nullptr;
+            }
+            if(it!=state->probes.end()&&!source){state->probes.erase(it);it=state->probes.end();}
+            if(it==state->probes.end()){
+                // Bound new attachments in a single maintenance pass.
+                if(created>=4)continue;
+                ++created;
+                source=obs_get_source_by_name(name.toUtf8().constData());
+                if(!source)continue;
+                if(!(obs_source_get_output_flags(source)&OBS_SOURCE_AUDIO)||obs_source_removed(source)){
+                    obs_source_release(source);continue;
+                }
+                auto probe=std::make_unique<Probe>(source);
+                if(!probe->meter||!probe->weak){obs_source_release(source);continue;}
+                blog(LOG_INFO,"[aftermarket] audio envelope attached to %s",qPrintable(name));
+                it=state->probes.emplace(name,std::move(probe)).first;
+            }
+            auto &probe=*it->second;
+            if(probe.peakType!=type){obs_volmeter_set_peak_meter_type(probe.meter,type);probe.peakType=type;}
+            probe.muted=obs_source_muted(source);
+            probe.active=!obs_source_removed(source)&&obs_source_audio_active(source);
+            obs_source_release(source);
+        }
+        if(state->requests.empty())state->maintenance.stop();
     });
 }
 ObsAudio::~ObsAudio(){clear();}
-void ObsAudio::clear(){state->sweep.stop();state->probes.clear();}
+void ObsAudio::clear(){state->maintenance.stop();state->requests.clear();state->probes.clear();}
 std::optional<float> ObsAudio::level(const QWidget *widget) {
     const auto r=sample(widget);
     if(!r)return {};
@@ -89,39 +124,13 @@ std::optional<float> ObsAudio::level(const QWidget *widget) {
 std::optional<MeterReading> ObsAudio::sample(const QWidget *widget) {
     const auto name=sourceName(widget);
     if(name.isEmpty())return {};
-    const auto utf8=name.toUtf8();
-    auto it=state->probes.find(name);
-    if(it!=state->probes.end()) {
-        auto *s=obs_weak_source_get_source(it->second->weak);
-        const bool valid=s&&!obs_source_removed(s)&&QString::fromUtf8(obs_source_get_name(s))==name;
-        if(s)obs_source_release(s);
-        if(!valid){state->probes.erase(it);it=state->probes.end();}
-    }
-    if(it==state->probes.end()) {
-        auto *source=obs_get_source_by_name(utf8.constData());
-        if(!source)return {};
-        if(!(obs_source_get_output_flags(source)&OBS_SOURCE_AUDIO)||obs_source_removed(source)) {
-            obs_source_release(source);return {};
-        }
-        auto probe=std::make_unique<Probe>(source);
-        obs_source_release(source);
-        if(!probe->meter||!probe->weak)return {};
-        blog(LOG_INFO,"[aftermarket] audio envelope attached to %s",utf8.constData());
-        it=state->probes.emplace(name,std::move(probe)).first;
-        if(!state->sweep.isActive())state->sweep.start();
-    }
-    auto &probe=*it->second;
     const auto now=milliseconds();
-    probe.requested=now;
-    if(auto *config=obs_frontend_get_profile_config()) {
-        const auto type=config_get_uint(config,"Audio","PeakMeterType")==1?TRUE_PEAK_METER:SAMPLE_PEAK_METER;
-        if(probe.peakType!=type){obs_volmeter_set_peak_meter_type(probe.meter,type);probe.peakType=type;}
-    }
-    auto *source=obs_weak_source_get_source(probe.weak);
-    const bool muted=source&&obs_source_muted(source);
-    const bool active=source&&!obs_source_removed(source)&&obs_source_audio_active(source);
-    if(source)obs_source_release(source);
-    if(!active||muted||now-probe.updated.load(std::memory_order_acquire)>450)return MeterReading{-100.f,muted,0.f};
+    state->requests[name]=now;
+    if(!state->maintenance.isActive())state->maintenance.start();
+    const auto it=state->probes.find(name);
+    if(it==state->probes.end())return {};
+    const auto &probe=*it->second;
+    if(!probe.active||probe.muted||now-probe.updated.load(std::memory_order_acquire)>450)return MeterReading{-100.f,probe.muted,0.f};
     return MeterReading{probe.peakDb.load(std::memory_order_relaxed),false,probe.magnitude.load(std::memory_order_relaxed)};
 }
 }

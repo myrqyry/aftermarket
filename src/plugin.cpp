@@ -770,6 +770,10 @@ static bool startCustomUi(){
             menuSettings=std::make_unique<augment::MenuSettingsCorner>(main->menuBar(),settings,uiMotion);
 
     panels=std::make_unique<augment::Panels>(nullptr,uiMotion);
+    // Repeated native layout changes resize OBS displays and acquire their
+    // draw-info mutex. Keep decorative motion but use one final layout change
+    // when an output is active or starting/stopping.
+    panels->setLayoutMotionGuard([]{return !outputsBusy();});
     if(auto *main=qobject_cast<QMainWindow*>(static_cast<QWidget*>(obs_frontend_get_main_window())))
         dockTitleIcons=std::make_unique<augment::DockTitleIcons>(
             main,panels.get(),QDir(QFileInfo(stripConfigPath).absolutePath())

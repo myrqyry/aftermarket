@@ -13,6 +13,7 @@ public:
     explicit Panels(QObject *parent=nullptr,std::function<bool()> motionEnabled={});
     ~Panels() override;
     bool motionAllowed() const;
+    void setLayoutMotionGuard(std::function<bool()>);
     bool canCollapse(QDockWidget *) const;
     bool collapsed(QDockWidget *) const;
     bool dimensionsAvailable(QDockWidget *) const;
@@ -37,6 +38,7 @@ private:
     struct State;
     std::unique_ptr<State> state;
     bool expand(QDockWidget *,bool animate=true);
+    bool layoutMotionAllowed() const;
     void stopHeightMotion(QDockWidget *);
     void restoreExpandedBounds(QDockWidget *);
     void startHeightMotion(QDockWidget *,int start,int finish,
