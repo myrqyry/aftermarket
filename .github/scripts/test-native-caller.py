@@ -10,6 +10,13 @@ sys.path.insert(0,os.environ["OBS_CI_SCRIPTS"])
 spec=importlib.util.spec_from_file_location("hook",Path(__file__).with_name("ci-native.py"))
 hook=importlib.util.module_from_spec(spec); spec.loader.exec_module(hook)
 class Test(unittest.TestCase):
+    def test_native_inspector_gate_enabled_without_posix_tests(self):
+        for target in ("windows-x64", "macos-arm64", "macos-x86_64"):
+            for version in ("32.2.0", "33.0.3"):
+                args=hook.configure(ROOT, Path("work"), target, version)
+                self.assertIn("-DBUILD_TESTING=OFF", args)
+                self.assertIn("-DAFTERMARKET_SHARED_INSPECTOR_TEST=ON", args)
+
     def test_restart_helper_signing_order(self):
         helper=Path("aftermarket.plugin/Contents/MacOS/aftermarket-restart-helper")
         for target in ("macos-arm64", "macos-x86_64"):

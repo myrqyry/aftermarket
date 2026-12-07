@@ -7,6 +7,9 @@ sdk="$(realpath "$1")"
 work="$(realpath -m "$2")"
 module="$3"
 minimum_tests="$4"
+engine="${OBS_CI_ENGINE_ROOT:?Set OBS_CI_ENGINE_ROOT to the pinned shared engine checkout}"
+obsci="$engine/target/release/obs-ci"
+test -x "$obsci"
 archive_name="${ARCHIVE:-$module-linux-x86_64-obs32-test.tar.gz}"
 case "${OBS_VERSION:-32.2.0}" in
   32.2.0)
@@ -46,27 +49,12 @@ cmake -S "$root" -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
   -DBUILD_TESTING=ON "-Dlibobs_DIR=$sdk/lib/cmake/libobs" \
   "-Dobs-frontend-api_DIR=$sdk/lib/cmake/obs-frontend-api" "${args[@]}"
 cmake --build "$build" --parallel 4
-ctest --test-dir "$build" --show-only=json-v1 > "$work/tests.json"
-python3 - "$work/tests.json" "$minimum_tests" <<'PY'
-import json, sys
-with open(sys.argv[1]) as f:
-    count = len(json.load(f)["tests"])
-assert count >= int(sys.argv[2]), f"Only {count} tests registered"
-print(f"Registered {count} tests")
-PY
 export LD_LIBRARY_PATH="$sdk/lib:$sdk/lib/obs-plugins${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 export LIBGL_ALWAYS_SOFTWARE=1
-xvfb-run -a ctest --test-dir "$build" --output-on-failure \
-  --no-tests=error --timeout 60 --output-junit "$work/ctest.xml"
-python3 - "$work/ctest.xml" "$minimum_tests" <<'PY'
-import sys, xml.etree.ElementTree as ET
-cases = ET.parse(sys.argv[1]).findall(".//testcase")
-assert len(cases) >= int(sys.argv[2]), "Incomplete CTest report"
-assert all(c.find("skipped") is None and c.find("failure") is None and
-           c.find("error") is None and c.get("status") not in ("notrun", "disabled")
-           for c in cases), "A registered test was skipped or failed"
-print(f"Verified {len(cases)} test results")
-PY
+xvfb-run -a python3 "$engine/scripts/native_ctest.py" run --build "$build" \
+  --output "$work/ctest-evidence" --config Release --minimum-tests "$minimum_tests" --test-timeout 60
+cp "$work/ctest-evidence/inventory.json" "$work/tests.json"
+cp "$work/ctest-evidence/ctest.xml" "$work/ctest.xml"
 cmake --install "$build" --prefix "$stage/$module"
 binary="$stage/$module/$rel"
 test -s "$binary"
@@ -96,10 +84,13 @@ if [[ "$module" == aftermarket ]]; then
   ldd "$helper" >> "$work/dependencies.txt"
 fi
 if grep -F "not found" "$work/dependencies.txt"; then exit 1; fi
-tar -C "$stage" -czf "$work/$archive_name" "$module"
+test ! -e "$work/$archive_name" && test ! -e "$work/SHA256SUMS"
+"$obsci" pack --stage "$stage" --output "$work/packed" --archive-name "$archive_name"
+mv "$work/packed/$archive_name" "$work/packed/SHA256SUMS" "$work/"
+rmdir "$work/packed"
 tar -tzf "$work/$archive_name" > "$work/package-members.txt"
 grep -Fx "$module/$rel" "$work/package-members.txt"
-(cd "$work" && sha256sum "$archive_name" > SHA256SUMS && sha256sum -c SHA256SUMS)
+(cd "$work" && sha256sum -c SHA256SUMS)
 mkdir "$work/extracted"
 tar -xzf "$work/$archive_name" -C "$work/extracted"
 test "$(find "$work/extracted" -mindepth 1 ! -type d -printf '%P\n' | sort)" = "$(printf '%s\n' "$expected" | sort)"
