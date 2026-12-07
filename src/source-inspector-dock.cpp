@@ -261,6 +261,7 @@ SourceInspectorDock::SourceInspectorDock(QMainWindow *main,QString presetFile,st
  };
  connect(properties_,&QPushButton::clicked,this,[openNative]{openNative(false);});
  connect(filters_,&QPushButton::clicked,this,[openNative]{openNative(true);});
+ historySeen_=inspectorHistoryNotice().serial;
  refreshTimer_.setInterval(750);connect(&refreshTimer_,&QTimer::timeout,this,[this]{refresh();});
  coalesce_.setSingleShot(true);coalesce_.setInterval(40);connect(&coalesce_,&QTimer::timeout,this,[this]{refresh();});
  if(main)if(auto *tree=main->findChild<QAbstractItemView*>("sources"))
@@ -272,6 +273,9 @@ void SourceInspectorDock::setPinned(bool pinned){
  const QSignalBlocker block(pin_);pin_->setChecked(pinned_);pin_->setText(pinned_?"Unpin":"Pin");
 }
 void SourceInspectorDock::clearSelection(){
+ if(!historySource_.isEmpty()&&feedback_->text()==historyMessage_)label(feedback_,{});
+ historySource_.clear();historyMessage_.clear();
+ historySeen_=inspectorHistoryNotice().serial;
  resetEditor();target_={};sourceNote_->hide();itemNote_->hide();setPinned(false);label(heading_,"Select one source");label(detail_,{});label(transform_,{});label(usage_,{});
  if(!filterRows_.isEmpty()||filterList_->count()){filterRows_.clear();updateFilterList();}updateFilterGraph();setTransformAvailable(false);addFilter_->setEnabled(false);removeFilter_->setEnabled(false);up_->setEnabled(false);down_->setEnabled(false);pin_->setEnabled(false);properties_->setEnabled(false);filters_->setEnabled(false);usageButton_->setEnabled(false);
 }
@@ -327,6 +331,17 @@ void SourceInspectorDock::refresh(){
  if(rows.size()>256)rows.clear();
  if(rows!=filterRows_){filterRows_=rows;updateFilterList();}
  updateFilterGraph();if(filterGraph_->isVisible())filterGraph_->refreshSettings();
+ if(!historySource_.isEmpty()&&historySource_!=target_.source){
+  if(feedback_->text()==historyMessage_)label(feedback_,{});
+  historySource_.clear();historyMessage_.clear();
+ }
+ const auto notice=inspectorHistoryNotice();
+ if(notice.serial!=historySeen_){
+  historySeen_=notice.serial;
+  if(notice.collection==currentCollection()&&notice.source==target_.source){
+   historySource_=notice.source;historyMessage_=notice.message;label(feedback_,notice.message);
+  }
+ }
  refreshNotes();
 }
 bool SourceInspectorDock::currentTargetStillValid()const{

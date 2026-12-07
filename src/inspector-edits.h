@@ -5,6 +5,10 @@
 #include <QStringList>
 #include <QList>
 namespace augment {
+// GUI-thread only; bounded latest replay receipt, never a second undo stack.
+struct InspectorHistoryNotice {quint64 serial=0;QString collection,source,message;};
+InspectorHistoryNotice inspectorHistoryNotice();
+
 struct InspectorItem {QString source,scene;qint64 item=-1;};
 QByteArray encodeTransform(const obs_transform_info &,const obs_sceneitem_crop &);
 bool decodeTransform(const QByteArray &,obs_transform_info &,obs_sceneitem_crop &);

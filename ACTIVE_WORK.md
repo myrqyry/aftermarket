@@ -4937,3 +4937,21 @@ caption rebuild passed 58/58 CTests, native-only 1/1, actual isolated OBS
 25fb9b6 completed all 8 legs in run 47474494196; new revision still needs
 hosted confirmation. Original local main (nine unrelated diagnostics
 commits ahead of remote) left untouched. No installation or main merge.
+
+## 2026-12-07 — Guarded inspector history feedback (FP-08)
+
+Preserve existing native replay guards, split Undo/Redo callbacks and
+publish a bounded latest GUI-thread receipt (collection, source, serial,
+message). Existing Source Inspector/native graph feedback and OBS
+status bar surface the result; failures also log a reason. No new
+polling, modal, history stack or automatic retry. Failed provider or
+membership replay is not asserted to be mutation-free. Native OBS can
+advance its stack even on skipped operations.
+
+RED isolated native Filters window showed no rejected replay feedback.
+GREEN native window 39/39, Source Inspector graph 85/85, including
+successful redo and stale Undo/Redo preserving externally edited gamma.
+Rebuilt full local CTest 60/60. Evidence: /tmp/am-history-{red,window,dock,full-test}.log.
+Other individual rejection categories, status-bar-only presentation,
+optional provider integrations and cross-platform paths not independently
+requalified. No installation or push.

@@ -5,6 +5,8 @@
 #include <QJsonObject>
 #include <QJsonArray>
 #include <QList>
+#include <QMainWindow>
+#include <QStatusBar>
 #include <cmath>
 #include <algorithm>
 namespace augment {
@@ -124,57 +126,74 @@ bool replayMembership(obs_source_t *parent,const Filters &list,const QJsonObject
 QJsonObject payload(const QString &kind,const QString &source,const QString &id,const QJsonValue &expected,const QJsonValue &desired){
  return {{"kind",kind},{"collection",collection()},{"source",source},{"id",id},{"expected",expected},{"desired",desired}};
 }
-void replay(const char *data){
- const auto o=QJsonDocument::fromJson(QByteArray(data?data:"")).object();
- if(o.value("collection").toString()!=collection())return;
+InspectorHistoryNotice latestNotice;
+QString replayEdit(const QJsonObject &o){
  const auto source=o.value("source").toString(),id=o.value("id").toString(),kind=o.value("kind").toString();
+ if(o.value("collection").toString().isEmpty()||o.value("collection").toString()!=collection())return "scene collection changed";
  if(kind=="transform"){
-  bool ok=false;auto item=id.toLongLong(&ok);if(!ok)return;
+  bool ok=false;auto item=id.toLongLong(&ok);if(!ok)return "invalid history item";
   InspectorItem target{source,o.value("scene").toString(),item};
   OBSSourceAutoRelease owner=obs_get_source_by_uuid(target.scene.toUtf8().constData());
   auto *live=resolve(target,owner);
-  if(!live||snapshot(live)!=o.value("expected").toString().toUtf8())return;
-  if(writeTransform(live,o.value("desired").toString().toUtf8()))obs_frontend_save();
-  return;
+  if(!live)return "scene item missing or locked";
+  if(snapshot(live)!=o.value("expected").toString().toUtf8())return "transform changed externally";
+  if(!writeTransform(live,o.value("desired").toString().toUtf8()))return "invalid transform snapshot";
+  obs_frontend_save();return {};
  }
  OBSSourceAutoRelease parent=obs_get_source_by_uuid(source.toUtf8().constData());
+ if(!parent||obs_source_removed(parent))return "source no longer available";
  auto list=filters(parent);
- if(!parent||obs_source_removed(parent)||chain(list)!=o.value("expected").toArray())return;
+ if(chain(list)!=o.value("expected").toArray())return "filter chain or bypass state changed";
  if(kind=="attach"||kind=="detach"){
-  if(replayMembership(parent,list,o))obs_frontend_save();
-  return;
+  if(!replayMembership(parent,list,o))return "filter snapshot, identity or restore conditions did not match";
+  obs_frontend_save();return {};
  }
- auto *filter=findFilter(list,id);if(!filter)return;
+ auto *filter=findFilter(list,id);if(!filter)return "filter no longer attached";
  if(kind=="graph-routing"){
-  if(applyInspectorGraphRouting(filter,o.value("settingsExpected").toString().toUtf8(),o.value("settingsDesired").toString().toUtf8()))obs_frontend_save();
-  return;
+  if(!applyInspectorGraphRouting(filter,o.value("settingsExpected").toString().toUtf8(),o.value("settingsDesired").toString().toUtf8()))return "graph routing changed or provider refused replay";
+  obs_frontend_save();return {};
  }
  if(kind=="settings"){
   OBSDataAutoRelease live=obs_source_get_settings(filter);
-  if(!live||QByteArray(obs_data_get_json(live))!=o.value("settingsExpected").toString().toUtf8())return;
+  if(!live||QByteArray(obs_data_get_json(live))!=o.value("settingsExpected").toString().toUtf8())return "filter settings changed externally";
   const auto bytes=o.value("settingsDesired").toString().toUtf8();
-  if(bytes.isEmpty()||bytes.size()>snapshotLimit)return;
+  if(bytes.isEmpty()||bytes.size()>snapshotLimit)return "invalid filter settings snapshot";
   OBSDataAutoRelease desired=obs_data_create_from_json(bytes.constData());
-  if(desired){obs_source_reset_settings(filter,desired);obs_frontend_save();}
-  return;
+  if(!desired)return "invalid filter settings snapshot";
+  obs_source_reset_settings(filter,desired);obs_frontend_save();return {};
  }
  const auto desired=o.value("desired").toArray();
- if(desired.size()!=list.size())return;
+ if(desired.size()!=list.size())return "invalid filter chain snapshot";
  if(kind=="enabled"){
   for(auto row:desired)if(row.toObject().value("id").toString()==id){
-   const auto on=row.toObject().value("enabled");if(!on.isBool())return;
-   obs_source_set_enabled(filter,on.toBool());obs_frontend_save();return;
+   const auto on=row.toObject().value("enabled");if(!on.isBool())return "invalid bypass snapshot";
+   obs_source_set_enabled(filter,on.toBool());obs_frontend_save();return {};
   }
  }else if(kind=="order"){
   for(int index=0;index<desired.size();++index)if(desired[index].toObject().value("id").toString()==id){
    // Native enumeration is reverse of libobs's internal index.
-   obs_source_filter_set_index(parent,filter,size_t(desired.size()-1-index));obs_frontend_save();return;
+   obs_source_filter_set_index(parent,filter,size_t(desired.size()-1-index));obs_frontend_save();return {};
   }
  }
+ return "invalid history operation";
 }
+void replay(const char *data,const QString &direction){
+ const auto o=QJsonDocument::fromJson(QByteArray(data?data:"")).object();
+ const auto reason=replayEdit(o);
+ const auto message=reason.isEmpty()?direction+" applied":
+   direction+" skipped or could not complete: "+reason+". OBS history may advance.";
+ latestNotice={latestNotice.serial+1,o.value("collection").toString(),o.value("source").toString(),message};
+ if(!reason.isEmpty())blog(LOG_WARNING,"[Aftermarket] %s",message.toUtf8().constData());
+ // Existing native status bar covers missing/different targets, too.
+ // Do not create a new bar or interrupt the user with a modal dialog.
+ auto*main=qobject_cast<QMainWindow*>(static_cast<QWidget*>(obs_frontend_get_main_window()));
+ if(main)if(auto*bar=main->findChild<QStatusBar*>())bar->showMessage("Aftermarket: "+message,10000);
+}
+void undoReplay(const char *data){replay(data,"Undo");}
+void redoReplay(const char *data){replay(data,"Redo");}
 void history(const char *name,QJsonObject before,QJsonObject after){
  const auto u=json(before),r=json(after);
- obs_frontend_add_undo_redo_action(name,replay,replay,u.constData(),r.constData(),false);
+ obs_frontend_add_undo_redo_action(name,undoReplay,redoReplay,u.constData(),r.constData(),false);
  obs_frontend_save();
 }
 void filterHistory(const char *name,const QString &kind,const QString &source,const QString &id,const QJsonArray &before,const QJsonArray &after){
@@ -187,6 +206,7 @@ void membershipHistory(const char *name,const QString &source,const QString &id,
  history(name,added?detach:attach,added?attach:detach);
 }
 }
+InspectorHistoryNotice inspectorHistoryNotice(){return latestNotice;}
 QByteArray encodeTransform(const obs_transform_info &i,const obs_sceneitem_crop &c){
  return json({{"version",1},{"position",QJsonArray{i.pos.x,i.pos.y}},{"scale",QJsonArray{i.scale.x,i.scale.y}},
   {"rotation",i.rot},{"alignment",int(i.alignment)},{"boundsType",int(i.bounds_type)},{"boundsAlignment",int(i.bounds_alignment)},

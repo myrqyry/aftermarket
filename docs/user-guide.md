@@ -1043,9 +1043,16 @@ for these and for full property editing.
 creates one nonrepeatable entry in OBS's Edit menu history. Replay resolves
 the original source UUID and scene/item or filter identity, checks the
 collection and expected current transform/chain state (including the serialized filter when removing it), and refuses stale
-or incompatible targets. OBS may consume a skipped history entry even when
-no mutation occurs. Out-of-band edits are not silently overwritten. The
-native history is not a persistent preset library.
+or incompatible targets. Undo and Redo report the latest replay outcome
+in the matching Source Inspector or native Filters graph feedback, the
+existing OBS status bar (when present), and a warning in the OBS log on
+failure. Reasons distinguish changed settings, changed chain/bypass,
+missing targets, changed collections and unavailable restore/provider
+conditions. OBS may advance its history even when replay is skipped;
+a failed restore/provider operation is not a guarantee of zero mutation.
+Out-of-band edits are not silently overwritten. There is no automatic
+retry or second undo stack. The native history is not a persistent
+preset library.
 
 The graph uses Aftermarket's property metadata adapter and native Qt
 controls; it does not embed a copied OBS private property editor.

@@ -84,7 +84,7 @@ public:
   add->setObjectName("aftermarket-native-filter-graph-add");remove->setObjectName("aftermarket-native-filter-graph-remove");
   graph=new FilterGraphView(body,path);bodyLayout->addWidget(graph,1);direction->click();
   graph->minimapChanged=[map](bool enabled){map->setChecked(enabled);};
-  feedback=new QLabel(body);feedback->setTextFormat(Qt::PlainText);feedback->setWordWrap(true);bodyLayout->addWidget(feedback);
+  feedback=new QLabel(body);feedback->setObjectName("aftermarket-native-filter-graph-feedback");feedback->setTextFormat(Qt::PlainText);feedback->setWordWrap(true);bodyLayout->addWidget(feedback);
   root->addWidget(body,1);body->hide();
   layout->insertWidget(0,this);setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Maximum);
   graph->select=[this](const QString&owner,const QString&f){if(valid(owner))selected=f;};
@@ -117,6 +117,7 @@ private:
  QList<QPointer<QAction>> removedActions;
  QPointer<QBoxLayout> columns;int leftStretch=0,rightStretch=0;
  bool active=false;
+ quint64 historySeen=inspectorHistoryNotice().serial;
  bool valid(const QString&owner)const{
   if(!dialog||!active||!dialog->isVisible()||owner!=id||collection()!=sceneCollection)return false;
   OBSSourceAutoRelease s=obs_get_source_by_uuid(id.toUtf8().constData());
@@ -190,6 +191,11 @@ private:
   if(rows.size()>256){feedback->setText("Too many filters; use List mode.");toggle->setChecked(false);return;}
   if(std::none_of(rows.begin(),rows.end(),[this](const auto&r){return r.id==selected;}))selected=rows.isEmpty()?QString{}:rows.first().id;
   graph->setChain(id,utf(obs_source_get_name(s)),rows,selected,obs_source_get_output_flags(s)&(OBS_SOURCE_AUDIO|OBS_SOURCE_VIDEO));graph->refreshSettings();
+  const auto notice=inspectorHistoryNotice();
+  if(notice.serial!=historySeen){
+   historySeen=notice.serial;
+   if(notice.collection==sceneCollection&&notice.source==id)feedback->setText(notice.message);
+  }
  }
 };
 }

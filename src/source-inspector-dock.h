@@ -52,6 +52,8 @@ private:
  QComboBox *transformPresets_;
  QPushButton *saveTransform_,*loadTransform_,*deleteTransform_,*up_,*down_,*addFilter_,*removeFilter_;
  QLabel *feedback_;
+ quint64 historySeen_=0;
+ QString historySource_,historyMessage_;
  loam_inspector::TransformEditor *editor_;
  QWidget *editorPanel_;
  QPushButton *editorToggle_,*editorApply_,*editorDiscard_;

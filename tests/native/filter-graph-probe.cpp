@@ -405,6 +405,12 @@ static void nativeWindowProbe(){
  auto*spin=qobject_cast<QDoubleSpinBox*>(control(first,"property-gamma"));
  if(spin){spin->setValue(.35);QMetaObject::invokeMethod(spin,"editingFinished");}wait(350);
  check("window_edit",spin&&std::abs(gamma(first)-.35)<.01);
+ auto*changedSettings=obs_source_get_settings(first);obs_data_set_double(changedSettings,"gamma",.62);obs_source_update(first,changedSettings);obs_data_release(changedSettings);
+ bool staleWindowUndo=history(m,true);wait(850);
+ auto*historyFeedback=dlg->findChild<QLabel*>("aftermarket-native-filter-graph-feedback");
+ check("window_history_rejected",staleWindowUndo&&std::abs(gamma(first)-.62)<.01&&historyFeedback&&historyFeedback->text().contains("Undo skipped")&&historyFeedback->text().contains("settings changed"));
+ changedSettings=obs_source_get_settings(first);obs_data_set_double(changedSettings,"gamma",.35);obs_source_update(first,changedSettings);obs_data_release(changedSettings);wait(450);
+
  auto*on=qobject_cast<QCheckBox*>(control(last,"enabled"));if(on)on->click();wait(350);
  check("window_bypass",on&&!obs_source_enabled(last));
  check("window_style_bypass",node(last)&&node(last)->property("amGraphBypassed").toBool());
@@ -648,6 +654,16 @@ static void run(){
  wait(300);check("native_setting",std::abs(gamma(a)-.42)<.001&&std::abs(gamma(b))<.001);
  check("setting_undo",history(m,true)&&std::abs(gamma(a))<.001);
  check("setting_redo",history(m,false)&&std::abs(gamma(a)-.42)<.001);
+ wait(950);
+ auto*feedback=d->findChild<QLabel*>("aftermarket-inspect-feedback");
+ check("history_success_visible",feedback&&feedback->text().contains("Redo applied"));
+ auto*externalUndo=obs_source_get_settings(a);obs_data_set_double(externalUndo,"gamma",.63);obs_source_update(a,externalUndo);obs_data_release(externalUndo);
+ bool staleUndo=history(m,true);wait(950);
+ check("history_stale_undo_visible",staleUndo&&std::abs(gamma(a)-.63)<.001&&feedback&&feedback->text().contains("Undo skipped")&&feedback->text().contains("settings changed"));
+ bool staleRedo=history(m,false);wait(950);
+ check("history_stale_redo_visible",staleRedo&&std::abs(gamma(a)-.63)<.001&&feedback&&feedback->text().contains("Redo skipped"));
+ externalUndo=obs_source_get_settings(a);obs_data_set_double(externalUndo,"gamma",.42);obs_source_update(a,externalUndo);obs_data_release(externalUndo);
+
  wait(950);
  auto*enabled=qobject_cast<QCheckBox*>(find("enabled"));
  if(enabled)enabled->click();wait(300);check("native_bypass",enabled&&!obs_source_enabled(a));
