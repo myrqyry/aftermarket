@@ -1,4 +1,5 @@
 #include "theme-picker.h"
+#include "popup-placement.h"
 #include <QComboBox>
 #include <QFrame>
 #include <QListWidget>
@@ -28,7 +29,7 @@ bool openPicker(QComboBox *combo) {
     if(auto *existing=combo->findChild<QFrame*>("aftermarket-theme-picker")) {
         if(existing->isVisible()){existing->close();return true;}
     }
-    auto *screen=combo->screen();
+    auto *screen=anchorScreen(combo);
     if(!screen)return false;
     const QRect area=screen->availableGeometry().adjusted(12,12,-12,-12);
     if(area.width()<320||area.height()<220)return false;

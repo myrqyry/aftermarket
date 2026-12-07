@@ -1,4 +1,5 @@
 #include "command-center.h"
+#include "popup-placement.h"
 #include <QApplication>
 #include <QMainWindow>
 #include <QMenuBar>
@@ -13,12 +14,25 @@
 #include <QKeyEvent>
 #include <QInputMethodEvent>
 #include <QTimer>
+#include <QScreen>
 #include <QEventLoop>
 #include <iostream>
 #define CHECK(x) do{if(!(x)){std::cerr<<"line "<<__LINE__<<": "<<#x<<"\n";return 1;}}while(0)
 static void settle(){QEventLoop loop;QTimer::singleShot(80,&loop,&QEventLoop::quit);loop.exec();}
 int main(int argc,char **argv){
  QApplication app(argc,argv);
+ // User's stacked-screen arrangement and a negative-origin screen: the
+ // caller selects the anchor monitor, never the popup's proposed corner.
+ for(const QRect work:{QRect(905,2160,1920,1080),QRect(-1920,-1080,1920,1080)}){
+  const QRect edge(work.right()-100,work.bottom()-40,80,20);
+  const auto above=augment::anchoredPopup(edge,QSize(560,360),work);
+  CHECK(work.contains(above)&&above.bottom()<edge.top());
+  const QRect top(work.left()+20,work.top()+20,80,20);
+  const auto below=augment::anchoredPopup(top,QSize(560,360),work);
+  CHECK(work.contains(below)&&below.top()>top.bottom());
+  CHECK(work.contains(augment::anchoredPopup(top,QSize(3000,2000),work)));
+ }
+
  QMainWindow main;main.menuBar()->addMenu("File");main.menuBar()->addMenu("Edit");
  // Exercise the supported launcher geometry independently of default font DPI.
  // The launcher deliberately hides below a 20px menu bar.
@@ -53,6 +67,12 @@ int main(int argc,char **argv){
  auto *initialPopup=main.findChild<QDialog*>("aftermarket-command-popup");
  CHECK(initialPopup&&initialPopup->findChild<QListWidget*>()->count()==2&&searches==0&&commands==0);
  initialPopup->reject();
+ const QRect work=main.screen()->availableGeometry();
+ main.move(work.left()+10,work.bottom()-130);settle();
+ center.open();settle();
+ const QRect anchor(field->mapToGlobal(QPoint()),field->size());
+ CHECK(work.contains(initialPopup->geometry())&&initialPopup->geometry().bottom()<anchor.top());
+ initialPopup->reject();main.move(work.left()+20,work.top()+20);settle();
  // Qt can send empty input-method updates while restoring focus or
  // updating the input cursor's global geometry after a window move.
  field->setFocus();settle();

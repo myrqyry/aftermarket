@@ -2,6 +2,9 @@
 #include "inspector.h"
 #include "menu-layout.h"
 #include <QScreen>
+#include <QDialog>
+#include <QMainWindow>
+#include <QWindow>
 #include <QCursor>
 #include <QGuiApplication>
 #include <QSet>
@@ -50,6 +53,22 @@ int main(int argc, char **argv) {
     const auto path = dir.filePath("rules.json");
     auto write = [&](const QByteArray &json) { QFile f(path); return f.open(QIODevice::WriteOnly | QIODevice::Truncate) && f.write(json)==json.size(); };
     REQUIRE(write(R"({"enabled":true,"rules":[{"text":"Rename","icon":"pencil","color":"#ff00ff"},{"text":"Copy","icon":"copy","color":"#ff00ff"},{"text":"Remove","icon":"trash","color":"#ff00ff"}]})"));
+    // A parentless dialog opened from a control should have a native transient
+    // owner, not an independent taskbar window centered on the wrong monitor.
+    {
+        augment::Controller controller(path);
+        QMainWindow owner;auto *trigger=new QPushButton("Plugin dialog",&owner);owner.setCentralWidget(trigger);
+        owner.resize(420,240);owner.move(90,80);owner.show();app.processEvents();
+        QMouseEvent press(QEvent::MouseButtonPress,QPointF(10,10),QPointF(trigger->mapToGlobal(QPoint(10,10))),Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
+        QApplication::sendEvent(trigger,&press);
+        QDialog orphan;orphan.resize(240,130);orphan.show();app.processEvents();
+        REQUIRE(orphan.windowHandle()&&orphan.windowHandle()->transientParent()==owner.windowHandle());
+        REQUIRE(owner.screen()->availableGeometry().contains(orphan.frameGeometry()));
+        REQUIRE(!orphan.parentWidget()); // do not take QObject ownership
+        orphan.close();
+        QDialog intentional(&owner);intentional.resize(180,100);intentional.move(500,400);const auto wanted=intentional.pos();intentional.show();app.processEvents();
+        REQUIRE(intentional.pos()==wanted);intentional.close();
+    }
     // A real dual-head X11 run exercises screens with nonzero origins.
     // The cursor can be on another screen when a menu opens by keyboard.
     // Native popup geometry, not the cursor's matching x coordinate, owns it.

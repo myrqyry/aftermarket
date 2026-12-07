@@ -1,4 +1,5 @@
 #include "source-picker.h"
+#include "popup-placement.h"
 #include "plugin-theme-icons.h"
 #include <QApplication>
 #include <QDialog>
@@ -183,11 +184,12 @@ void placePicker(QDialog *dialog,QMainWindow *main,QDockWidget *sources){
     if(!screen)screen=main->screen();
     if(screen){
         const QRect visible=work.intersected(screen->availableGeometry());
-        if(!visible.isEmpty())work=visible;
+        work=sources->isFloating()||visible.isEmpty()?screen->availableGeometry():visible;
     }
     const int w=qMax(1,qMin(380,work.width()-16));
     const int h=qMax(1,qMin(400,work.height()-16));
-    const bool left=origin.x()+sources->width()/2<work.center().x();
+    const int roomRight=work.right()-(origin.x()+sources->width()-8),roomLeft=origin.x()+8-work.left();
+    const bool left=roomRight>=w||(roomLeft<w&&roomRight>=roomLeft);
     const int x=qBound(work.left(),left?origin.x()+sources->width()-8:origin.x()-w+8,
                        work.right()-w+1);
     const int y=qBound(work.top(),origin.y()+sources->height()-h+8,

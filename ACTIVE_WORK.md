@@ -1,5 +1,10 @@
 # Active work
 
+## 2026-12-06 — Owner-aware window and popup placement
+
+- Audit found parentless HyperDSP/Pluginarium dialog paths and Aftermarket command popup selecting screen from a proposed corner. Application-level ordinary QDialog fallback uses actual parent or recent visible control, sets native transient parent without QObject reparenting, clamps automatic placement to the owner screen; respects explicit moves, popup/projector/fullscreen and emergency recovery. Command popup chooses above/below using launcher screen, floating Sources picker uses dock monitor, theme picker uses combo geometry. Native OS dialogs and separately positioned third-party windows remain outside the fallback.
+- RED command bottom edge and orphan transient tests; GREEN 58/58 full serial CTests, native OBS command 22/22 and popup dismissal 12/12, synthetic stacked/negative monitor coordinates. Native runtime single virtual screen, not the actual dual-monitor desktop; command session reported two remaining allocations, undiagnosed. Evidence /tmp/am-placement-{red,full,native-command,native-popup}.log.
+
 ## 2026-12-06 — Visible gradient dithering
 
 - User had dithering enabled with 10 px cells, Aurora, 300% titlebar strength, Wisteric Spring. Previous quantizer only distributed one 8-bit channel code, explaining invisible texture. Add independent 1–32 color step (default 8, 1 restores prior rounding), both settings editors and preview; disabled/zero strength unchanged. Quantization bounds preserve 0/255. Larger steps deliberately reduce color levels; no change to text rendering.

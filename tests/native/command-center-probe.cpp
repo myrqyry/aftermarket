@@ -18,6 +18,8 @@
 #include <QPointer>
 #include <QPlainTextEdit>
 #include <QKeyEvent>
+#include <QScreen>
+#include <QWindow>
 #include <memory>
 OBS_DECLARE_MODULE()
 static QMainWindow *mainWindow=nullptr;
@@ -143,6 +145,18 @@ static void probe(){
     check("property_schema_live",dialog&&dialog->isVisible()&&body&&body->isReadOnly()&&
         body->toPlainText().contains("width [integer]")&&body->toPlainText().contains("320"));
     if(dialog)dialog->close();
+    // A standalone plugin dialog opened by a floating dock control should
+    // remain a native transient of that dock, not of the OBS main monitor.
+    QDialog host(mainWindow);host.resize(300,180);host.show();
+    auto *trigger=new QPushButton("Open plugin dialog",&host);trigger->show();
+    const auto point=trigger->rect().center();
+    QMouseEvent press(QEvent::MouseButtonPress,point,trigger->mapToGlobal(point),Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
+    QApplication::sendEvent(trigger,&press);
+    QDialog orphan;orphan.resize(220,100);orphan.show();QApplication::processEvents();
+    check("plugin_dialog_transient",orphan.windowHandle()&&orphan.windowHandle()->transientParent()==host.windowHandle()&&!orphan.parentWidget());
+    check("plugin_dialog_on_host_screen",host.screen()->availableGeometry().contains(orphan.frameGeometry()));
+    orphan.close();host.close();
+
     if(mainWindow)mainWindow->grab().save(QString::fromUtf8(qgetenv("PRESET_ROOT"))+"/command-center.png");
     if(source){obs_source_remove(source);obs_source_release(source);source=nullptr;}
     mainWindow->close();

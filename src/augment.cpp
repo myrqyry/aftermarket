@@ -3,6 +3,7 @@
 #include "app-text-elision.h"
 #include "menu-layout.h"
 #include "theme-picker.h"
+#include "popup-placement.h"
 #include "surface-textures.h"
 #include "motion.h"
 #include "gradient.h"
@@ -780,6 +781,7 @@ struct Controller::State {
     GradientController gradients;
     SurfaceTextures textures;
     TooltipWidth tooltips;
+    DialogPlacement dialogPlacement;
     QFileSystemWatcher watcher;
     QTimer reload;
     void refreshGradients(){
@@ -1101,6 +1103,7 @@ void Controller::attach(QMenu *menu) {
 }
 bool Controller::eventFilter(QObject *object,QEvent *event) {
     if(state->suspended)return false;
+    if(state->rules.enabled)state->dialogPlacement.handle(object,event);
     state->tooltips.handle(object,event);
     if((event->type()==QEvent::MouseButtonPress||event->type()==QEvent::KeyPress)&&qobject_cast<QComboBox*>(object)) {
         state->rules.refresh();

@@ -1,5 +1,6 @@
 #include "command-center.h"
 #include "context-notes.h"
+#include "popup-placement.h"
 #include <QMainWindow>
 #include <QMenuBar>
 #include <QAction>
@@ -107,15 +108,12 @@ void CommandCenter::open(const QString &initial){
  {const QSignalBlocker blocker(input_);input_->setText(initial);}
  updateResults();
  const int width=qMin(560,qMax(260,main_->width()-16));
- popup_->resize(width,360);
- QPoint p=field_&&field_->isVisible()?field_->mapToGlobal(QPoint(field_->width()/2-width/2,field_->height()+4)):
-     main_->mapToGlobal(QPoint((main_->width()-width)/2,40));
- if(auto *screen=QApplication::screenAt(p)){
-  const auto bounds=screen->availableGeometry();
-  p.setX(qBound(bounds.left(),p.x(),qMax(bounds.left(),bounds.right()-popup_->width()+1)));
-  p.setY(qBound(bounds.top(),p.y(),qMax(bounds.top(),bounds.bottom()-popup_->height()+1)));
- }
- popup_->move(p);popup_->show();popup_->raise();input_->setFocus();input_->setCursorPosition(input_->text().size());
+ const auto *anchor=field_&&field_->isVisible()?static_cast<QWidget*>(field_):static_cast<QWidget*>(main_);
+ const auto rect=field_&&field_->isVisible()?globalRect(anchor):QRect(main_->mapToGlobal(QPoint(main_->width()/2,36)),QSize(1,1));
+ auto *screen=anchorScreen(anchor);
+ if(screen)popup_->setGeometry(anchoredPopup(rect,QSize(width,360),screen->availableGeometry()));
+ else {popup_->resize(width,360);popup_->move(rect.bottomLeft());}
+ popup_->show();popup_->raise();input_->setFocus();input_->setCursorPosition(input_->text().size());
 }
 void CommandCenter::updateResults(){
  if(!list_||!input_)return;
