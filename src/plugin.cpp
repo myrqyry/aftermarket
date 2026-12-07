@@ -2,6 +2,7 @@
 #include <QVBoxLayout>
 #include <QDialogButtonBox>
 #include <obs-module.h>
+#include "shared-synapse/render_pressure_v1.hpp"
 #include <obs-frontend-api.h>
 #include <obs-hotkey.h>
 #include <QAction>
@@ -151,9 +152,8 @@ static augment::HealthSample sampleHealth(){
     s.rendered=obs_get_total_frames();s.renderMissed=obs_get_lagged_frames();
     s.encoded=video_output_get_total_frames(video);s.encodeSkipped=video_output_get_skipped_frames(video);
     if(healthCpu)s.obsCpu=os_cpu_usage_info_query(healthCpu.get());
-    obs_video_info info{};
-    if(obs_get_video_info(&info)&&info.fps_den&&info.fps_num)
-        s.renderBudget=double(obs_get_average_frame_time_ns())*double(info.fps_num)/double(info.fps_den)/1e7;
+    if(const auto pressure=synapse::read_render_pressure())
+        s.renderBudget=pressure->budget_percent();
     if(auto *output=obs_frontend_get_streaming_output()){
         s.stream=obs_output_active(output)||obs_output_reconnecting(output);
         s.reconnecting=obs_output_reconnecting(output);
