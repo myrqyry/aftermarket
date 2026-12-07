@@ -1,8 +1,8 @@
 # Native preview editing toolbar / spatial copilot
 
-Status: native toolbar relocation and first private annotation modes implemented
-and qualified in isolated X11 OBS. Distinct native transform modes, broader
-platform/display support, and copilot handoff remain open.
+Status: native toolbar, private drawing, color tools and independent Live
+ink implemented and qualified in isolated X11 OBS. Distinct native transform
+modes, broader platform/display support, and copilot handoff remain open.
 The requested outcome is the existing native OBS source/context toolbar
 above the existing preview, with Photoshop-like editing modes. No separate
 annotation dock or duplicate preview as the primary workflow.
@@ -196,3 +196,53 @@ The widget grab proves private widget rendering, not composited visibility
 on the user's actual desktop, output frame isolation via captured broadcast,
 mixed-DPI accuracy, live latency, or Wayland/macOS/Windows support. Live OBS
 was not changed. Existing unrelated AutoMoc warning observed.
+
+### Studio / Live ink and color receipt
+
+Requested extension: native color chooser and eyedropper, a private
+Studio layer and an audience-visible Live layer, with a layer selector
+and independent On air visibility. Both layers have separately retained
+marks and undo/clear; per-mark RGB color survives later color changes.
+Studio is the default, with no output source attached. Selecting Live
+with an empty layer explicitly arms it; switching to Studio keeps Live
+ink on air. On air toggles the retained Live layer without copying
+Studio geometry or deleting the hidden Live marks. Returning to a
+nonempty hidden Live layer does not re-arm it. Scene/collection/studio
+mode changes and native toolbar hiding clear both layers and detach
+the Live output. The private layer remains separate from OBS Studio Mode.
+
+Live uses a private, disabled-in-add-source-list OBS source on a free
+high output channel (7–63); no existing source is deliberately replaced.
+The adapter checks ownership on its GUI timer, fails closed if ownership
+is lost, and releases only its own channel. No scene item, persisted
+source, remote agent or automatic publication of Studio ink is created.
+The channel check/set is not an atomic reservation against arbitrary
+third-party threads; simultaneous allocation remains an integration risk.
+Live vectors rasterize to a bounded 1280x720-or-smaller aspect-preserving
+RGBA image only on changes. Rendering uploads on the OBS graphics path
+and draws the texture into program output; interim drag snapshots are
+limited to the 100 ms GUI tick, final commit on release. No claim of
+zero overhead or resolution-independent GPU vector rendering.
+
+Color sampling uses a one-shot normalized-coordinate copy of a single
+pixel from the actual OBS main rendered texture (RGBA/BGRA SDR formats),
+with completion on the GUI thread and a 750 ms timeout. No OS desktop
+capture or screenshot of Qt chrome. The explicit sample can cause a
+small graphics readback stall; no continuous sampling. The native
+QColorDialog is opened without blocking the event loop. Live drawing
+and eyedropper currently do not support OBS Studio Mode's separate
+preview scene; unsupported sampling leaves the color unchanged. The
+existing fitted, unlocked X11 preview restriction remains.
+
+RED tests for missing color/layer support and for release-only live
+strokes; GREEN native probe 23/23 (actual main texture red fixture,
+eyedropper red, chosen green, Studio pixel isolation, green Live pixels
+during drag and after release, visibility restores red, occupied high
+channel preserved, toggle/cleanup). Full serial CTest and native evidence:
+ /tmp/am-spatial-live-final-full.log
+ /tmp/am-spatial-live-final-native.log
+ /tmp/am-spatial-tools.FJV29N/obs.log.
+This qualifies actual program texture in isolated OBS, not encoding/
+network output, HDR, production performance, or other OSes. Soma and
+Timeline annotation handoff, text/shape recognition, separate native
+Move/Transform/Crop, and agent staging remain unimplemented.

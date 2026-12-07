@@ -9,12 +9,56 @@
 #include <QTimer>
 #include <QAction>
 #include <QImage>
+#include <QColorDialog>
+#include <graphics/graphics.h>
+#include <atomic>
+#include <cstring>
+#include <functional>
 OBS_DECLARE_MODULE()
 static void check(const char *name,bool ok){blog(ok?LOG_INFO:LOG_ERROR,"SPATIALCHECK %s=%d",name,ok);}
 static void mouse(QWidget *w,QEvent::Type type,QPointF p){
     QMouseEvent event(type,p,w->mapToGlobal(p.toPoint()),type==QEvent::MouseMove?Qt::NoButton:Qt::LeftButton,type==QEvent::MouseButtonRelease?Qt::NoButton:Qt::LeftButton,Qt::NoModifier);
     QApplication::sendEvent(w,&event);
 }
+static std::atomic<int> pixel{-1};
+static void sampleOutput(void*){
+    if(pixel.load()!=-1)return;
+    auto *tex=obs_get_main_texture();
+    if(!tex)return;
+    const auto fmt=gs_texture_get_color_format(tex);
+    static bool logged=false;if(!logged){blog(LOG_INFO,"SPATIAL format=%d size=%ux%u",int(fmt),gs_texture_get_width(tex),gs_texture_get_height(tex));logged=true;}
+    if(fmt!=GS_RGBA&&fmt!=GS_BGRA&&fmt!=GS_RGBA_UNORM&&fmt!=GS_BGRA_UNORM)return;
+    auto *small=gs_texture_create(1,1,fmt,1,nullptr,0);
+    auto *stage=gs_stagesurface_create(1,1,fmt);
+    if(small&&stage){
+        gs_copy_texture_region(small,0,0,tex,gs_texture_get_width(tex)/2,gs_texture_get_height(tex)/2,1,1);
+        gs_stage_texture(stage,small);
+        uint8_t *data=nullptr;uint32_t stride=0;
+        if(gs_stagesurface_map(stage,&data,&stride)){
+            if(data&&stride>=4)pixel.store((int(data[(fmt==GS_BGRA||fmt==GS_BGRA_UNORM)?2:0])<<16)|(int(data[1])<<8)|int(data[(fmt==GS_BGRA||fmt==GS_BGRA_UNORM)?0:2]));
+            gs_stagesurface_unmap(stage);
+        }
+    }
+    if(stage)gs_stagesurface_destroy(stage);if(small)gs_texture_destroy(small);
+}
+static void sample(std::function<void(QColor)> complete){
+    pixel.store(-1);obs_add_main_rendered_callback(sampleOutput,nullptr);
+    QTimer::singleShot(200,qApp,[complete]{
+        obs_remove_main_rendered_callback(sampleOutput,nullptr);
+        auto value=pixel.load();complete(value>=0?QColor::fromRgb(value):QColor{});
+    });
+}
+static int liveChannelIndex(){
+    for(int n=7;n<64;++n){
+        auto *source=obs_get_output_source(n);
+        const bool same=source&&strcmp(obs_source_get_id(source),"aftermarket_private_live_ink")==0;
+        if(source)obs_source_release(source);
+        if(same)return n;
+    }
+    return -1;
+}
+static bool liveChannel(){return liveChannelIndex()>=7;}
+static bool emptyChannel(){return !liveChannel();}
 static void probe(){
     auto *main=static_cast<QMainWindow*>(obs_frontend_get_main_window());
     auto *preview=main->findChild<QWidget*>("preview");
@@ -48,7 +92,66 @@ static void probe(){
         QApplication::sendEvent(preview,&esc);check("native_edit",edit->isChecked());
         region->click();mouse(preview,QEvent::MouseButtonPress,a);mouse(preview,QEvent::MouseButtonRelease,b);
         toggle->setChecked(false);check("hide_resets",edit->isChecked()&&!undo->isEnabled());
-        toggle->setChecked(true);main->close();
+        toggle->setChecked(true);
+        auto *live=main->findChild<QToolButton*>("aftermarket-spatial-live");
+        auto *studio=main->findChild<QToolButton*>("aftermarket-spatial-studio");
+        auto *air=main->findChild<QToolButton*>("aftermarket-spatial-air");
+        auto *color=main->findChild<QToolButton*>("aftermarket-spatial-color");
+        auto *pick=main->findChild<QToolButton*>("aftermarket-spatial-eyedropper");
+        check("layer_controls",live&&studio&&air&&color&&pick&&studio->isChecked()&&!air->isChecked()&&emptyChannel());
+        if(!live||!studio||!air||!color||!pick){main->close();return;}
+        auto *sceneSource=obs_frontend_get_current_scene();
+        auto *scene=obs_scene_from_source(sceneSource);
+        auto *settings=obs_data_create();obs_data_set_int(settings,"color",0xff0000ff);
+        obs_video_info video{};obs_get_video_info(&video);
+        obs_data_set_int(settings,"width",video.base_width);obs_data_set_int(settings,"height",video.base_height);
+        auto *fixture=obs_source_create("color_source_v3","Spatial test red",settings,nullptr);
+        obs_data_release(settings);
+        if(scene&&fixture)obs_scene_add(scene,fixture);
+        if(fixture)obs_source_release(fixture);
+        obs_source_release(sceneSource);
+        QTimer::singleShot(350,qApp,[=]{
+            const QPointF center=preview->rect().center();
+            pick->click();mouse(preview,QEvent::MouseButtonPress,center);mouse(preview,QEvent::MouseButtonRelease,center);
+            QTimer::singleShot(300,qApp,[=]{
+            blog(LOG_INFO,"SPATIAL color %s",qPrintable(color->toolTip()));check("eyedropper",color->toolTip().contains("#FF0000",Qt::CaseInsensitive));
+            color->click();
+            auto *dialog=main->findChild<QColorDialog*>("aftermarket-spatial-color-dialog");
+            check("color_chooser",dialog!=nullptr);
+            if(dialog){dialog->setCurrentColor(Qt::green);dialog->accept();}
+            check("chosen_color",color->toolTip().contains("#00FF00"));
+            region->click();mouse(preview,QEvent::MouseButtonPress,center-QPointF(40,40));mouse(preview,QEvent::MouseButtonRelease,center+QPointF(40,40));
+            sample([=](QColor baseline){
+                blog(LOG_INFO,"SPATIAL baseline=%s valid=%d",qPrintable(baseline.name()),baseline.isValid());check("studio_output_private",baseline.isValid()&&baseline.red()>200&&baseline.green()<30&&emptyChannel());
+                auto *prior63=obs_get_output_source(63);
+                live->click();
+                auto *after63=obs_get_output_source(63);
+                check("occupied_channel_preserved",!prior63||prior63==after63);
+                if(prior63)obs_source_release(prior63);
+                if(after63)obs_source_release(after63);
+                blog(LOG_INFO,"SPATIAL live enabled=%d checked=%d air=%d",live->isEnabled(),live->isChecked(),air->isChecked());check("live_attaches",liveChannel()&&air->isChecked());
+                arrow->click();mouse(preview,QEvent::MouseButtonPress,center-QPointF(60,0));mouse(preview,QEvent::MouseMove,center+QPointF(60,0));
+                QTimer::singleShot(180,qApp,[=]{
+                sample([=](QColor draft){
+                    check("live_drag_pixels",draft.isValid()&&draft.green()>180&&draft.red()<80);
+                    mouse(preview,QEvent::MouseButtonRelease,center+QPointF(60,0));
+                sample([=](QColor output){
+                    blog(LOG_INFO,"SPATIAL output=%s valid=%d",qPrintable(output.name()),output.isValid());check("live_program_pixels",output.isValid()&&output.green()>180&&output.red()<80);
+                    studio->click();check("studio_switch_keeps_live",studio->isChecked()&&liveChannel()&&air->isChecked());
+                    air->click();check("air_off_detaches",emptyChannel()&&!air->isChecked());
+                    sample([=](QColor hidden){
+                        check("air_off_pixels",hidden.isValid()&&hidden.red()>200&&hidden.green()<30);
+                        air->click();check("air_restores",liveChannel());
+                        toggle->setChecked(false);check("hide_detaches",emptyChannel());
+                        toggle->setChecked(true);
+                        main->close();
+                    });
+                });
+                });
+                });
+            });
+            });
+        });
     });
 }
 static void frontend(enum obs_frontend_event e,void*){if(e==OBS_FRONTEND_EVENT_FINISHED_LOADING)QTimer::singleShot(3000,qApp,probe);}

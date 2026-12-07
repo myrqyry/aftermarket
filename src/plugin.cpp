@@ -82,6 +82,7 @@
 #include "obs-audio.h"
 #include "obs-transform.h"
 #include "spatial-tools.h"
+#include "spatial-output.h"
 #include <QComboBox>
 #include <QLabel>
 #include <QGuiApplication>
@@ -106,6 +107,7 @@ static std::unique_ptr<augment::NativeNotes> nativeNotes;
 static std::unique_ptr<augment::ToolsMenu> toolsMenu;
 static std::unique_ptr<augment::Panels> panels;
 static std::unique_ptr<augment::SpatialTools> spatialTools;
+static std::unique_ptr<augment::SpatialOutput> spatialOutput;
 static std::unique_ptr<augment::PropertySections> propertySections;
 static std::unique_ptr<augment::PropertyColumns> propertyColumns;
 static std::unique_ptr<augment::PropertyPresetFooter> propertyPresetFooter;
@@ -694,6 +696,7 @@ static void stopCustomUi(){
     propertySections.reset();
     transforms.reset();
     spatialTools.reset();
+    spatialOutput.reset();
     panels.reset(); // return original center preview (if docked)
     uiActive=false;
     if(toolsMenu)toolsMenu->setState(false,frontendReady);
@@ -786,6 +789,7 @@ static bool startCustomUi(){
             auto *preview=main->findChild<QWidget*>("preview");
             QPointer<QMainWindow> safe(main);
             QPointer<QWidget> target(preview);
+            spatialOutput=std::make_unique<augment::SpatialOutput>();
             spatialTools=std::make_unique<augment::SpatialTools>(bar,preview,[safe,target]()->QSize{
                 if(!safe||!target||!target->isVisible())return {};
                 auto *zoom=safe->findChild<QComboBox*>("previewScalingMode");
@@ -800,7 +804,17 @@ static bool startCustomUi(){
                 const int percent=caption.endsWith('%')?caption.chopped(1).toInt(&valid):-1;
                 if(!valid||!rect.isValid()||qAbs(percent-int(std::floor(100*rect.width()*target->devicePixelRatioF()/canvas.width())))>1)return {};
                 return canvas;
-            },QGuiApplication::platformName()=="xcb");
+            },QGuiApplication::platformName()=="xcb",
+            [](const QVector<augment::SpatialMark>& marks,QSize canvas,bool enabled){
+                if(!spatialOutput)return false;
+                if(enabled&&obs_frontend_preview_program_mode_active()){
+                    spatialOutput->publish({},canvas,false);return false;
+                }
+                return spatialOutput->publish(marks,canvas,enabled);
+            },[](QPointF point,std::function<void(QColor)> callback){
+                if(!spatialOutput||obs_frontend_preview_program_mode_active()){if(callback)callback({});return;}
+                spatialOutput->sample(point,std::move(callback));
+            });
         }
     }
     if(auto *main=qobject_cast<QMainWindow*>(static_cast<QWidget*>(obs_frontend_get_main_window())))
@@ -1063,6 +1077,7 @@ MODULE_EXPORT bool obs_module_load(void) {
         blog(LOG_ERROR,"[aftermarket] %s",qPrintable(migrationError));
         return false;
     }
+    augment::registerSpatialOutput();
     stripConfigPath=QDir(folder).filePath("action-strip.json");
     auto *mainWindow=qobject_cast<QMainWindow*>(
         static_cast<QWidget*>(obs_frontend_get_main_window()));

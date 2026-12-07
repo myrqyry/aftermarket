@@ -1,5 +1,9 @@
 #include "spatial-tools.h"
 #include <QApplication>
+#include <QColorDialog>
+#include <QIcon>
+#include <QPixmap>
+#include "spatial-render.h"
 #include <QBoxLayout>
 #include <QButtonGroup>
 #include <QGuiApplication>
@@ -34,37 +38,19 @@ public:
     QRectF canvas;
 protected:
     void paintEvent(QPaintEvent*) override{
-        QPainter p(this);p.setRenderHint(QPainter::Antialiasing);p.setClipRect(canvas);
-        const auto map=[&](QPointF v){return canvas.topLeft()+QPointF(v.x()*canvas.width(),v.y()*canvas.height());};
-        const QColor color=palette().color(QPalette::Highlight);
-        for(const auto &mark:marks){
-            if(mark.points.size()<2)continue;
-            const QPointF start=map(mark.points.first()),end=map(mark.points.last());
-            p.setPen(QPen(color,2,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));p.setBrush(Qt::NoBrush);
-            if(mark.mode==SpatialMode::Region){
-                QColor fill=color;fill.setAlpha(30);p.setBrush(fill);
-                p.drawRoundedRect(QRectF(start,end).normalized(),3,3);
-            }else if(mark.mode==SpatialMode::Arrow){
-                p.drawLine(start,end);
-                QLineF line(start,end);
-                if(line.length()>1){
-                    const QPointF unit=(end-start)/line.length(),normal(-unit.y(),unit.x());
-                    p.drawLine(end,end-unit*12+normal*6);p.drawLine(end,end-unit*12-normal*6);
-                }
-            }else{
-                QPainterPath path(start);for(const auto &v:mark.points)path.lineTo(map(v));p.drawPath(path);
-            }
-        }
+        QPainter p(this);
+        paintSpatialMarks(p,canvas,marks);
     }
 };
 }
-SpatialTools::SpatialTools(QWidget *b,QWidget *p,CanvasProvider provider,bool surfaceSupported)
-    :bar(b),preview(p),canvas(std::move(provider)),supported(surfaceSupported){
+SpatialTools::SpatialTools(QWidget *b,QWidget *p,CanvasProvider provider,bool surfaceSupported,Publish publish,Sample sample)
+    :bar(b),preview(p),canvas(std::move(provider)),publisher(std::move(publish)),sampler(std::move(sample)),supported(surfaceSupported){
     if(!bar||!preview)return;
     auto *layout=qobject_cast<QBoxLayout*>(bar->layout());
     if(!layout)return;
     rail=new QWidget(bar);rail->setObjectName("aftermarket-spatial-toolbar");
-    auto *row=new QHBoxLayout(rail);row->setContentsMargins(0,0,0,0);row->setSpacing(2);
+    auto *rows=new QVBoxLayout(rail);rows->setContentsMargins(0,0,0,0);rows->setSpacing(1);
+    auto *row=new QHBoxLayout;row->setContentsMargins(0,0,0,0);row->setSpacing(2);rows->addLayout(row);
     auto *group=new QButtonGroup(rail);group->setExclusive(true);
     auto button=[&](const QString &id,const QString &label,const QString &tip,bool checkable){
         auto *v=new QToolButton(rail);v->setObjectName("aftermarket-spatial-"+id);v->setText(label);
@@ -72,12 +58,23 @@ SpatialTools::SpatialTools(QWidget *b,QWidget *p,CanvasProvider provider,bool su
         row->addWidget(v);if(checkable)group->addButton(v);return v;
     };
     edit=button("edit","Edit","Native select, move and transform",true);
-    region=button("region","Region","Draw a private layout region",true);
-    arrow=button("arrow","Arrow","Draw a private movement arrow",true);
-    ink=button("ink","Ink","Draw private freehand intent",true);
-    undo=button("undo","↶","Undo last private mark",false);
-    clear=button("clear","Clear","Clear private marks",false);
-    status=new QLabel(rail);status->setObjectName("aftermarket-spatial-status");status->setToolTip("Private operator annotations; never included in broadcast");
+    region=button("region","Region","Draw a layout region on the selected layer",true);
+    arrow=button("arrow","Arrow","Draw a movement arrow on the selected layer",true);
+    ink=button("ink","Ink","Draw freehand on the selected layer",true);
+    pick=button("eyedropper","Pick","Sample a color from the visible preview",true);
+    colorButton=button("color","","Choose ink color",false);
+    colorButton->setIconSize(QSize(18,18));
+    undo=button("undo","↶","Undo last mark on selected layer",false);
+    clear=button("clear","Clear","Clear selected layer",false);
+    row->addStretch(1);
+    row=new QHBoxLayout;row->setContentsMargins(0,0,0,0);row->setSpacing(2);rows->addLayout(row);
+    studio=button("studio","Studio","Private operator-only annotation layer",false);
+    live=button("live","Live","Edit audience-visible broadcast ink",false);
+    auto *layers=new QButtonGroup(rail);layers->setExclusive(true);
+    for(auto *v:{studio.data(),live.data()}){v->setCheckable(true);layers->addButton(v);}
+    studio->setChecked(true);
+    air=button("air","On air","Show or hide live ink on program output",false);air->setCheckable(true);
+    status=new QLabel(rail);status->setObjectName("aftermarket-spatial-status");status->setToolTip("Studio marks are private. Live marks are separate and can appear on program output.");
     status->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);
     status->setMinimumWidth(0);row->addWidget(status);
     layout->insertWidget(0,rail);
@@ -85,19 +82,70 @@ SpatialTools::SpatialTools(QWidget *b,QWidget *p,CanvasProvider provider,bool su
     QObject::connect(region,&QToolButton::clicked,this,[this]{select(SpatialMode::Region);});
     QObject::connect(arrow,&QToolButton::clicked,this,[this]{select(SpatialMode::Arrow);});
     QObject::connect(ink,&QToolButton::clicked,this,[this]{select(SpatialMode::Ink);});
-    QObject::connect(undo,&QToolButton::clicked,this,[this]{cancelStroke();if(!objects.isEmpty())objects.removeLast();sync();});
-    QObject::connect(clear,&QToolButton::clicked,this,[this]{cancelStroke();objects.clear();sync();});
+    QObject::connect(pick,&QToolButton::clicked,this,[this]{select(SpatialMode::Eyedropper);});
+    QObject::connect(colorButton,&QToolButton::clicked,this,[this]{
+        if(chooser){chooser->raise();return;}
+        auto *dialog=new QColorDialog(inkColor,bar->window());
+        chooser=dialog;dialog->setObjectName("aftermarket-spatial-color-dialog");
+        dialog->setOption(QColorDialog::DontUseNativeDialog);
+        dialog->setAttribute(Qt::WA_DeleteOnClose);
+        connect(dialog,&QColorDialog::colorSelected,this,[this](const QColor &c){setColor(c);});
+        dialog->open();
+    });
+    QObject::connect(studio,&QToolButton::clicked,this,[this]{selectLayer(false);});
+    QObject::connect(live,&QToolButton::clicked,this,[this]{selectLayer(true);});
+    QObject::connect(air,&QToolButton::clicked,this,[this](bool on){
+        if(on&&liveCanvas.isEmpty()&&canvas)liveCanvas=canvas();
+        liveVisible=on;liveDirty=true;publishLive(true);sync();
+    });
+    QObject::connect(undo,&QToolButton::clicked,this,[this]{cancelStroke();auto &marks=selectedMarks();if(!marks.isEmpty())marks.removeLast();if(liveSelected){liveDirty=true;publishLive(true);}sync();});
+    QObject::connect(clear,&QToolButton::clicked,this,[this]{cancelStroke();selectedMarks().clear();if(liveSelected){liveDirty=true;publishLive(true);}sync();});
     preview->installEventFilter(this);bar->installEventFilter(this);
     timer.setInterval(100);connect(&timer,&QTimer::timeout,this,[this]{sync();});timer.start();
-    select(SpatialMode::Edit);
+    setColor(inkColor);select(SpatialMode::Edit);
 }
 SpatialTools::~SpatialTools(){
-    timer.stop();if(preview){preview->removeEventFilter(this);if(mode!=SpatialMode::Edit)preview->unsetCursor();}
+    timer.stop();if(publisher)publisher({},liveCanvas,false);delete chooser.data();if(preview){preview->removeEventFilter(this);if(mode!=SpatialMode::Edit)preview->unsetCursor();}
     if(bar)bar->removeEventFilter(this);
     delete layer.data();delete rail.data();
 }
 void SpatialTools::cancelStroke(){strokeValid=false;stroke.points.clear();}
-void SpatialTools::reset(){cancelStroke();objects.clear();markCanvas={};select(SpatialMode::Edit);}
+void SpatialTools::setColor(QColor c){
+    if(!c.isValid())return;
+    ++colorEpoch;c.setAlpha(255);inkColor=c;
+    if(colorButton){QPixmap swatch(18,18);swatch.fill(c);colorButton->setIcon(QIcon(swatch));colorButton->setToolTip("Ink color "+c.name().toUpper()+" · choose color");}
+}
+void SpatialTools::publishLive(bool force){
+    if(!publisher||(!force&&!liveDirty))return;
+    auto visibleMarks=liveObjects;
+    // At most one interim update per 100 ms GUI tick. Pointer input never
+    // enters OBS graphics, and release immediately publishes the final path.
+    if(liveVisible&&liveSelected&&strokeValid&&strokeCanvas==liveCanvas&&stroke.points.size()>1)
+        visibleMarks.append(stroke);
+    if(!publisher(visibleMarks,liveCanvas,liveVisible)){
+        liveVisible=false;publisher({},liveCanvas,false);
+        if(status)status->setToolTip("Live output unavailable: no free output channel, or ownership lost. Studio is unaffected.");
+    }
+    liveDirty=false;
+    if(air)air->setChecked(liveVisible);
+}
+void SpatialTools::selectLayer(bool on){
+    cancelStroke();
+    if(on&&!publisher)on=false;
+    liveSelected=on;
+    if(on&&!liveVisible&&liveObjects.isEmpty()){
+        liveCanvas=canvas?canvas():QSize{};
+        liveVisible=true;publishLive(true);
+    }
+    (liveSelected?live:studio)->setChecked(true);
+    sync();
+}
+void SpatialTools::reset(){
+    ++colorEpoch;cancelStroke();objects.clear();liveObjects.clear();markCanvas={};
+    liveVisible=false;liveSelected=false;publishLive(true);liveCanvas={};
+    if(studio)studio->setChecked(true);
+    select(SpatialMode::Edit);
+}
 void SpatialTools::select(SpatialMode m){
     if(!edit||!preview)return;
     if(m!=SpatialMode::Edit&&(!supported||!canvas||canvas().isEmpty()||nativePress||QApplication::mouseButtons()!=Qt::NoButton))
@@ -105,18 +153,23 @@ void SpatialTools::select(SpatialMode m){
     cancelStroke();
     mode=m;
     if(m==SpatialMode::Edit){edit->setChecked(true);preview->unsetCursor();}
-    else{(m==SpatialMode::Region?region:m==SpatialMode::Arrow?arrow:ink)->setChecked(true);preview->setCursor(Qt::CrossCursor);preview->setFocus(Qt::OtherFocusReason);}
+    else{(m==SpatialMode::Region?region:m==SpatialMode::Arrow?arrow:m==SpatialMode::Eyedropper?pick:ink)->setChecked(true);preview->setCursor(Qt::CrossCursor);preview->setFocus(Qt::OtherFocusReason);}
     sync();
 }
 void SpatialTools::sync(){
     if(!preview||!rail||!bar)return;
     const QSize size=supported&&canvas?canvas():QSize{};
     if(!markCanvas.isEmpty()&&!size.isEmpty()&&markCanvas!=size){objects.clear();cancelStroke();markCanvas={};}
+    if(!liveCanvas.isEmpty()&&!size.isEmpty()&&liveCanvas!=size){liveObjects.clear();liveVisible=false;publishLive(true);liveCanvas={};cancelStroke();}
     const bool usable=supported&&!size.isEmpty()&&bar->isVisible()&&preview->isVisible();
     if(!usable&&mode!=SpatialMode::Edit){cancelStroke();mode=SpatialMode::Edit;edit->setChecked(true);preview->unsetCursor();}
+    if(liveVisible)publishLive(true);
     for(auto *v:{region.data(),arrow.data(),ink.data()})v->setEnabled(usable&&!nativePress);
-    undo->setEnabled(!objects.isEmpty());clear->setEnabled(!objects.isEmpty()||strokeValid);
-    const QString hint=!supported?"Unavailable":!usable?"Fit preview":mode==SpatialMode::Edit?QString{}:"PRIVATE";
+    pick->setEnabled(usable&&!nativePress&&bool(sampler));
+    live->setEnabled(usable&&bool(publisher));air->setEnabled(bool(publisher)&&(usable||liveVisible));
+    air->setChecked(liveVisible);
+    undo->setEnabled(!selectedMarks().isEmpty());clear->setEnabled(!selectedMarks().isEmpty()||strokeValid);
+    const QString hint=!supported?"Unavailable":!usable?"Fit preview":liveSelected?(liveVisible?"LIVE":"LIVE HIDDEN"):(liveVisible?"STUDIO · LIVE ON":"STUDIO");
     if(status->text()!=hint)status->setText(hint);
     repaintLayer();
 }
@@ -128,14 +181,14 @@ void SpatialTools::repaintLayer(){
     const auto size=canvas?canvas():QSize{};
     const bool show=supported&&bar->isVisible()&&preview->isVisible()&&!size.isEmpty()&&
         preview->window()->isActiveWindow()&&!QApplication::activeModalWidget()&&!QApplication::activePopupWidget()&&
-        (!objects.isEmpty()||strokeValid);
+        (!selectedMarks().isEmpty()||strokeValid);
     if(!show){if(layer)layer->hide();return;}
     if(!layer)layer=new InkLayer(preview);
     const QRect geometry(preview->mapToGlobal(QPoint()),preview->size());
     if(layer->geometry()!=geometry)layer->setGeometry(geometry);
     auto *surface=static_cast<InkLayer*>(layer.data());
     const auto mapped=spatialCanvas(size,preview->size(),preview->devicePixelRatioF());
-    auto marks=objects;if(strokeValid)marks.append(stroke);
+    auto marks=liveSelected?(liveVisible?QVector<SpatialMark>{}:liveObjects):objects;if(strokeValid)marks.append(stroke);
     if(surface->canvas!=mapped||surface->marks!=marks||surface->palette()!=preview->palette()){
         surface->canvas=mapped;surface->marks=std::move(marks);
         surface->setPalette(preview->palette());surface->update();
@@ -160,8 +213,19 @@ bool SpatialTools::eventFilter(QObject *o,QEvent *e){
         ownedPress=true;cancelStroke();
         const auto size=canvas?canvas():QSize{};
         const auto rect=spatialCanvas(size,preview->size(),preview->devicePixelRatioF());
-        if(mode!=SpatialMode::Edit&&rect.isValid()&&rect.contains(m->position())&&objects.size()<128){
-            stroke={mode,{normalized(m->position(),rect)}};strokeCanvas=size;strokeRect=rect;strokeValid=true;
+        if(mode==SpatialMode::Eyedropper&&rect.isValid()&&rect.contains(m->position())){
+            if(sampler){
+                const auto epoch=++colorEpoch;
+                QPointer<SpatialTools> guard(this);
+                sampler(normalized(m->position(),rect),[guard,epoch](QColor c){
+                    if(!guard||guard->colorEpoch!=epoch)return;
+                    if(c.isValid())guard->setColor(c);
+                    else if(guard->colorButton)guard->colorButton->setToolTip("Color sample unavailable; click to choose ink color.");
+                });
+            }
+            select(SpatialMode::Edit);
+        }else if(mode!=SpatialMode::Edit&&mode!=SpatialMode::Eyedropper&&rect.isValid()&&rect.contains(m->position())&&selectedMarks().size()<128){
+            stroke={mode,{normalized(m->position(),rect)},inkColor};strokeCanvas=size;strokeRect=rect;strokeValid=true;
         }
     }else if(ownedPress){
         const auto size=canvas?canvas():QSize{};
@@ -175,9 +239,10 @@ bool SpatialTools::eventFilter(QObject *o,QEvent *e){
         }
         if(type==QEvent::MouseButtonRelease&&m->button()==Qt::LeftButton){
             if(strokeValid&&stroke.points.size()>1&&(stroke.mode==SpatialMode::Ink||QLineF(stroke.points.first(),stroke.points.last()).length()>.001)){
-                markCanvas=strokeCanvas;objects.append(stroke);
+                if(liveSelected){liveCanvas=strokeCanvas;liveObjects.append(stroke);liveDirty=true;}
+                else{markCanvas=strokeCanvas;objects.append(stroke);}
             }
-            ownedPress=false;cancelStroke();sync();
+            ownedPress=false;cancelStroke();if(liveSelected)publishLive(true);sync();
         }
     }
     repaintLayer();return true;

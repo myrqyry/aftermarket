@@ -22,7 +22,11 @@ int main(int argc,char **argv){
  auto *bar=new QWidget(&host);auto *b=new QHBoxLayout(bar);l->addWidget(bar);
  auto *preview=new Preview; l->addWidget(preview,1);host.resize(640,440);host.show();host.activateWindow();app.processEvents();
  bool allowed=true;
- augment::SpatialTools tools(bar,preview,[&]{return allowed?QSize(1920,1080):QSize{};},true);
+ QVector<augment::SpatialMark> aired;
+ bool airing=false;
+ augment::SpatialTools tools(bar,preview,[&]{return allowed?QSize(1920,1080):QSize{};},true,
+     [&](const QVector<augment::SpatialMark>& marks,QSize,bool enabled){aired=marks;airing=enabled;return true;},
+     [](QPointF,std::function<void(QColor)> complete){complete(QColor("#123456"));});
  auto *region=bar->findChild<QToolButton*>("aftermarket-spatial-region");
  auto *edit=bar->findChild<QToolButton*>("aftermarket-spatial-edit");
  auto *arrow=bar->findChild<QToolButton*>("aftermarket-spatial-arrow");
@@ -37,11 +41,26 @@ int main(int argc,char **argv){
  mouse(preview,QEvent::MouseButtonPress,a);mouse(preview,QEvent::MouseMove,z);mouse(preview,QEvent::MouseButtonRelease,z);
  REQUIRE(preview->presses==1&&preview->moves==1&&preview->releases==1);
  REQUIRE(tools.marks().size()==1&&tools.marks().first().points.last()==QPointF(.5,.5));
+ auto *live=bar->findChild<QToolButton*>("aftermarket-spatial-live");
+ auto *studio=bar->findChild<QToolButton*>("aftermarket-spatial-studio");
+ auto *air=bar->findChild<QToolButton*>("aftermarket-spatial-air");
+ auto *pick=bar->findChild<QToolButton*>("aftermarket-spatial-eyedropper");
+ auto *color=bar->findChild<QToolButton*>("aftermarket-spatial-color");
+ REQUIRE(live&&studio&&air&&pick&&color&&studio->isChecked()&&!airing&&aired.isEmpty());
+ pick->click();mouse(preview,QEvent::MouseButtonPress,z);mouse(preview,QEvent::MouseButtonRelease,z);
+ REQUIRE(tools.color()==QColor("#123456")&&tools.marks().size()==1);
+ live->click();REQUIRE(live->isChecked()&&airing&&aired.isEmpty());
+ arrow->click();mouse(preview,QEvent::MouseButtonPress,a);mouse(preview,QEvent::MouseButtonRelease,z);
+ REQUIRE(tools.liveMarks().size()==1&&aired.size()==1&&aired.first().color==QColor("#123456"));
+ REQUIRE(tools.marks().size()==1);
+ studio->click();REQUIRE(studio->isChecked()&&aired.size()==1&&airing);
+ air->click();REQUIRE(!airing&&tools.liveMarks().size()==1);
+ air->click();REQUIRE(airing&&aired.size()==1);
  arrow->click();
  mouse(preview,QEvent::MouseButtonPress,a);mouse(preview,QEvent::MouseButtonRelease,z);
  REQUIRE(tools.marks().size()==2);
  undo->click(); REQUIRE(tools.marks().size()==1);
- tools.reset(); REQUIRE(tools.marks().isEmpty()&&edit->isChecked());
+ tools.reset(); REQUIRE(tools.marks().isEmpty()&&tools.liveMarks().isEmpty()&&!airing&&edit->isChecked());
  region->click();mouse(preview,QEvent::MouseButtonPress,a);
  allowed=false;mouse(preview,QEvent::MouseMove,z);mouse(preview,QEvent::MouseButtonRelease,z);
  REQUIRE(tools.marks().isEmpty()&&preview->releases==1);
