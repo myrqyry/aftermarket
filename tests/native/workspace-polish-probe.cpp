@@ -94,6 +94,12 @@ static void next(){
 }
 static void start(){
  mainWindow=static_cast<QMainWindow*>(obs_frontend_get_main_window());
+ auto *cueAction=mainWindow->findChild<QAction*>("aftermarket-tools-cue-deck");
+ if(cueAction&&cueAction->isEnabled())cueAction->trigger();
+ auto *cueWorkspace=mainWindow->findChild<QDialog*>("aftermarket-inspector");
+ auto *cueTabs=cueWorkspace?cueWorkspace->findChild<QTabWidget*>("augment-workspace"):nullptr;
+ check("cue_navigation",cueAction&&cueWorkspace&&cueWorkspace->isVisible()&&cueTabs&&
+       cueTabs->currentWidget()->objectName()=="aftermarket-cue-deck-manager");
  auto *action=mainWindow->findChild<QAction*>("aftermarket-tools-workspace");
  if(!action){check("workspace_action",false);finish();return;}
  action->trigger();

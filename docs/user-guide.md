@@ -630,7 +630,7 @@ normal target preflight. A running cue is not interrupted by a new
 trigger; repeated and disconnected observations do not replay it.
 
 
-**Tools → Aftermarket → Workspace → Cue Deck** opens the embedded cue manager.
+**Tools → Aftermarket → Cue Deck…** opens the existing embedded cue manager directly; the Workspace → Cue Deck tab remains available. Soma can open this same editor through its optional navigation action. Opening it never runs a cue.
 
 ![Earlier Cue Deck tab with populated cues](screenshots/readme/workspace-cues.webp)
 Cues are named ordered action sequences—not new OBS scenes or copies of any

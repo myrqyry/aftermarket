@@ -1155,6 +1155,14 @@ MODULE_EXPORT bool obs_module_load(void) {
             }):std::function<void()>{});
         inspector->show();inspector->raise();inspector->activateWindow();
     });
+    if(auto *cueAction=toolsMenu->action(Command::CueDeck))
+        QObject::connect(cueAction,&QAction::triggered,controller,[]{
+            if(!uiActive||!frontendReady||!toolsMenu)return;
+            auto *workspace=toolsMenu->action(augment::ToolsMenu::Command::Workspace);
+            if(!workspace||!workspace->isEnabled())return;
+            workspace->trigger();
+            if(inspector)inspector->selectCueDeck();
+        });
     if(auto *commandAction=toolsMenu->action(Command::CommandCenter))
         QObject::connect(commandAction,&QAction::triggered,controller,[]{
             QTimer::singleShot(0,[]{if(frontendReady&&uiActive&&commandCenter)commandCenter->open();});

@@ -8,7 +8,7 @@ namespace augment {
 // Never moves or deletes third-party/native actions.
 class ToolsMenu final {
 public:
-    enum class Command { Workspace, Find, CommandCenter, Emergency, Resume, Restart, Diagnostics, Midi };
+    enum class Command { Workspace, Find, CommandCenter, Emergency, Resume, Restart, Diagnostics, Midi, CueDeck };
     explicit ToolsMenu(QAction *anchor);
     ~ToolsMenu();
     ToolsMenu(const ToolsMenu&)=delete;

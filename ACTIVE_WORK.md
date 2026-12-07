@@ -4864,3 +4864,8 @@ cross-platform qualification in this pass.
   Evidence on Windows volume
   loam-external/psd2live-qualification/articulation-repair/
   avatar-actions-integration-final.log.
+
+## 2026-12-06 — Cue Deck ownership / Soma navigation
+- Cue Deck remains the sequence authoring, waits, layouts, hotkeys and playback owner. New native Tools → Aftermarket → Cue Deck action selects the existing workspace tab; no cue starts. The stable action object name aftermarket-tools-cue-deck is the optional UI-only handoff for Soma, disabled outside active frontend state.
+- Focused menu/inspector/cue tests 4/4 and isolated native workspace probe 8/8 passed. Evidence /tmp/am-cue-nav-test.log and /tmp/am-workspace-polish.SkO34K/obs.log. No live install/push. No new sequence engine or saved data format.
+- Future: expose typed Soma desired-state actions to Cue Deck through an explicitly authorized, validated adapter, preserving Soma review/readback and separating dispatch from confirmed effects. No automatic migration or execution.

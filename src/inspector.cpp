@@ -1161,6 +1161,15 @@ Inspector::Inspector(Controller &controller,QWidget *parent,Panels *panels,Prope
     selectRow(-1);
 }
 Inspector::~Inspector() =default;
+bool Inspector::selectCueDeck(){
+    for(int i=0;i<ui->tabs->count();++i){
+        auto *page=ui->tabs->widget(i);
+        if(page&&page->objectName()=="aftermarket-cue-deck-manager"){
+            ui->tabs->setCurrentIndex(i);return true;
+        }
+    }
+    return false;
+}
 void Inspector::reject() {
     ui->timer->stop();
     QDialog::reject();

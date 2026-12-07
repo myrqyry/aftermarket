@@ -398,6 +398,7 @@ int main(int argc,char **argv) {
         REQUIRE(layoutList&&layoutList->count()==1);
         auto *checkpoint=tabs->widget(5)->findChild<QPushButton*>("aftermarket-workspace-checkpoints");
         REQUIRE(checkpoint);checkpoint->click();REQUIRE(checkpoints==1);
+        REQUIRE(inspector.selectCueDeck()&&tabs->currentIndex()==6&&!cues.running());
         auto *cueList=tabs->widget(6)->findChild<QListWidget*>("aftermarket-cue-list");
         REQUIRE(cueList&&cueList->count()==1);
         auto *steps=tabs->widget(6)->findChild<QListWidget*>("aftermarket-cue-step-preview");

@@ -50,6 +50,7 @@ public:
                        std::function<void()> openCollectionManager={});
     ~Inspector() override;
     void capture(const WidgetSnapshot &snapshot);
+    bool selectCueDeck();
 protected:
     void reject() override;
 private:
