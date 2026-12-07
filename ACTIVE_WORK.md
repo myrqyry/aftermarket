@@ -4955,3 +4955,24 @@ Rebuilt full local CTest 60/60. Evidence: /tmp/am-history-{red,window,dock,full-
 Other individual rejection categories, status-bar-only presentation,
 optional provider integrations and cross-platform paths not independently
 requalified. No installation or push.
+
+## 2026-12-07 — Stacked setting labels in responsive properties
+
+User requested captions above fields, especially during responsive reflow.
+Auto and 2/3-column modes stack native captions above complete control
+cells; narrow panes and wide rows use the original QFormLayout's
+WrapAllRows policy. Existing slider/spinbox pairs, group collapse,
+field widgets, callback identity and row dividers remain intact. Explicit
+native single-column mode restores saved form policy and alignment.
+Filter graph cards stack labels above full-width editors and put boolean
+labels inline. No new preference or setting schema.
+
+RED property-columns geometry test reproduced side-by-side captions.
+GREEN actual OBS source Properties 13/13, Source Inspector graph 86/86,
+native Filters graph 39/39, and full local CTest 60/60. Native graph
+blank-canvas context probe corrected to locate actual empty space rather
+than assume a fixed point after taller cards. Final no-behavior cleanup
+rebuild and focused property-columns test passed. Evidence
+/tmp/am-stack-{red,section,graph,window-final,full-test}.log.
+No live install/push; other platforms, extreme long labels and all
+provider-specific property forms not independently qualified.

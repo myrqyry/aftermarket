@@ -61,6 +61,9 @@ struct Entry {
     QPointer<QFormLayout> form;
     QList<Run> runs;
     int columns=1,expectedRows=0,widthBucket=-1;
+    QFormLayout::RowWrapPolicy nativeWrap=QFormLayout::DontWrapRows;
+    QFormLayout::FieldGrowthPolicy nativeGrowth=QFormLayout::AllNonFixedFieldsGrow;
+    Qt::Alignment nativeAlignment;
 };
 bool compactField(QLayoutItem *item){
     if(!item)return false;
@@ -93,7 +96,7 @@ bool compactField(QLayoutItem *item){
 int labelWidth(QLayoutItem *label){
     return label?qMax(label->minimumSize().width(),label->sizeHint().width()):0;
 }
-Kind kind(QFormLayout *form,int row,int cellWidth,int sharedLabel=0,int spacing=8){
+Kind kind(QFormLayout *form,int row,int cellWidth){
     if(!form->isRowVisible(row))return Kind::Wide;
     auto *span=form->itemAt(row,Role::SpanningRole);
     auto *field=form->itemAt(row,Role::FieldRole);
@@ -102,10 +105,9 @@ Kind kind(QFormLayout *form,int row,int cellWidth,int sharedLabel=0,int spacing=
        span->minimumSize().width()<=cellWidth)return Kind::Group;
     if(!field&&span)field=span;
     if(!compactField(field))return Kind::Wide;
-    // A long label belongs on a native wide row instead of stealing
-    // editor space from every compact column.
+    // Keep unusually long labels in a full-width stacked row.
     if(labelWidth(label)>cellWidth*3/5)return Kind::Wide;
-    const int minWidth=field->minimumSize().width()+(label?qMax(sharedLabel,labelWidth(label))+spacing:0);
+    const int minWidth=qMax(field->minimumSize().width(),labelWidth(label));
     return minWidth<=cellWidth?Kind::Compact:Kind::Wide;
 }
 void addGridItem(QGridLayout *grid,QLayoutItem *item,int row,int col,int span,Qt::Alignment alignment={}){
@@ -158,6 +160,7 @@ void restore(Entry &entry){
         delete grid;
     }
     entry.runs.clear();entry.columns=1;entry.expectedRows=form->rowCount();
+    form->setRowWrapPolicy(entry.nativeWrap);form->setFieldGrowthPolicy(entry.nativeGrowth);form->setLabelAlignment(entry.nativeAlignment);
     form->invalidate();
 }
 struct Plan {
@@ -166,14 +169,14 @@ struct Plan {
 Plan measure(QFormLayout *form,int columns,int width){
     const int spacing=qMax(8,form->horizontalSpacing());
     Plan plan;plan.columns=columns;
-    // A cell includes label/editor spacing; inter-cell spacing is additional.
+    // Each cell stacks its caption and full-width editor; spacing separates cells.
     plan.cellWidth=(width-(columns-1)*spacing)/columns;
     for(int row=0;row<form->rowCount();++row)
-        if(kind(form,row,plan.cellWidth,0,spacing)==Kind::Compact)
+        if(kind(form,row,plan.cellWidth)==Kind::Compact)
             plan.sharedLabel=qMax(plan.sharedLabel,labelWidth(form->itemAt(row,Role::LabelRole)));
     int run=0;Kind previous=Kind::Wide;
     for(int row=0;row<form->rowCount();++row){
-        auto type=kind(form,row,plan.cellWidth,plan.sharedLabel,spacing);
+        auto type=kind(form,row,plan.cellWidth);
         if(type!=previous||type==Kind::Wide){
             if(run>=2)plan.packed+=run;
             run=0;
@@ -195,10 +198,10 @@ void adapt(Entry &entry,const Plan &plan){
     const int sharedLabel=plan.sharedLabel,sharedField=plan.sharedField;
     int i=0;
     while(i<form->rowCount()){
-        const auto type=kind(form,i,cellWidth,sharedLabel,spacing);
+        const auto type=kind(form,i,cellWidth);
         if(type==Kind::Wide){++i;continue;}
         int end=i+1;
-        while(end<form->rowCount()&&kind(form,end,cellWidth,sharedLabel,spacing)==type)++end;
+        while(end<form->rowCount()&&kind(form,end,cellWidth)==type)++end;
         const int count=end-i;
         if(count<2){++i;continue;}
         auto *grid=new QGridLayout;
@@ -217,24 +220,22 @@ void adapt(Entry &entry,const Plan &plan){
             if(!right){right=left;left=nullptr;}
             Row row{bool(left),spanning,left?left->alignment():Qt::Alignment{},right->alignment()};
             run.rows.append(row);
-            const int band=n/columns,c=(n%columns)*2;
-            const int r=divide?band*2:band;
+            const int band=n/columns,c=n%columns;
+            const int r=type==Kind::Compact?band*(divide?3:2):band;
             if(divide&&band>0&&n%columns==0){
                 auto *line=new RowDivider(form->parentWidget());
-                grid->addWidget(line,r-1,0,1,columns*2);
+                grid->addWidget(line,r-1,0,1,columns);
                 run.dividers.append(line);
             }
             if(left){
-                addGridItem(grid,left,r,c,1,Qt::AlignRight|Qt::AlignVCenter);
-                addGridItem(grid,right,r,c+1,1);
-            }else addGridItem(grid,right,r,c,2);
+                addGridItem(grid,left,r,c,1,Qt::AlignLeft|Qt::AlignBottom);
+                addGridItem(grid,right,r+1,c,1);
+            }else addGridItem(grid,right,type==Kind::Compact?r+1:r,c,1);
         }
         for(int c=0;c<columns;++c){
-            if(type==Kind::Compact){
-                grid->setColumnMinimumWidth(c*2,sharedLabel);
-                grid->setColumnMinimumWidth(c*2+1,sharedField);
-            }
-            grid->setColumnStretch(c*2+1,1);
+            if(type==Kind::Compact)
+                grid->setColumnMinimumWidth(c,qMax(sharedLabel,sharedField));
+            grid->setColumnStretch(c,1);
         }
         form->insertRow(i,grid);
         for(auto &line:run.dividers)if(line)line->show();
@@ -308,7 +309,11 @@ void PropertyColumns::scan(){
         const int maxCols=state->mode==0?3:state->mode;
         const int cols=qBound(1,width/compactColumnWidth,maxCols);
         auto &entry=state->entries[w];
-        if(entry.form!=form){entry=Entry{};entry.form=form;}
+        if(entry.form!=form){
+            entry=Entry{};entry.form=form;
+            entry.nativeWrap=form->rowWrapPolicy();entry.nativeGrowth=form->fieldGrowthPolicy();
+            entry.nativeAlignment=form->labelAlignment();
+        }
         // Reconsider eligibility even within the same column-count band.
         // Use a small conservative width bucket to avoid rebuilding on every
         // pixel of a drag and never promise space that is not available.
@@ -323,6 +328,11 @@ void PropertyColumns::scan(){
             // columns over three narrow ones if that packs more native rows.
             if(candidate.packed>best.packed)best=candidate;
         }
+        // Single-column and wide rows use the original form items.
+        // Qt's native wrapping keeps labels paired with entire composite fields.
+        form->setRowWrapPolicy(QFormLayout::WrapAllRows);
+        form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+        form->setLabelAlignment(Qt::AlignLeft);
         adapt(entry,best);
     }
 }

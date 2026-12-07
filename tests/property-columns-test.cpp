@@ -50,10 +50,15 @@ int main(int argc,char **argv){
  auto dividers=[&](QWidget *w){return w->findChildren<QWidget*>("aftermarket-property-row-divider");};
  dialog.resize(470,480);dialog.show();settle();
  REQUIRE(form->rowCount()==8&&dividers(container).isEmpty());
+ auto *firstLabel=qobject_cast<QLabel*>(form->itemAt(0,QFormLayout::LabelRole)->widget());
+ REQUIRE(firstLabel&&firstLabel->geometry().bottom()<spins[0]->geometry().top());
+
  // Earlier Auto breakpoints: a compact native form should not wait for
  // 680/1020 usable pixels to use a second/third column.
  dialog.resize(620,480);settle();
  REQUIRE(spins[0]->y()==spins[1]->y()&&spins[0]->x()<spins[1]->x());
+ REQUIRE(firstLabel->geometry().bottom()<spins[0]->geometry().top());
+
  REQUIRE(spins[2]->y()>spins[0]->y());
  REQUIRE(dividers(container).size()==2);
  for(auto *line:dividers(container)){
@@ -91,6 +96,9 @@ int main(int argc,char **argv){
  REQUIRE(changes==1);
  columns.setMode(1);settle();
  REQUIRE(form->rowCount()==8&&spins[0]->y()<spins[1]->y()&&spins[0]->value()==42);
+ REQUIRE(form->rowWrapPolicy()!=QFormLayout::WrapAllRows);
+ REQUIRE(firstLabel->geometry().top()<=spins[0]->geometry().bottom()&&firstLabel->geometry().bottom()>=spins[0]->geometry().top());
+
  REQUIRE(hidden->isHidden());
  columns.setMode(2);settle();REQUIRE(spins[0]->y()==spins[1]->y());
  dialog.resize(450,480);settle();REQUIRE(form->rowCount()==8);
@@ -189,8 +197,8 @@ int main(int argc,char **argv){
  auto grids=aligned->findChildren<QGridLayout*>("aftermarket-property-columns");
  REQUIRE(grids.size()==2);
  for(auto *grid:grids){
-  REQUIRE(grid->cellRect(0,0).width()==grid->cellRect(0,2).width());
-  REQUIRE(qAbs(grid->cellRect(0,1).width()-grid->cellRect(0,3).width())<=1);
+  REQUIRE(qAbs(grid->cellRect(0,0).width()-grid->cellRect(0,1).width())<=1);
+  REQUIRE(grid->cellRect(0,0).width()==grid->cellRect(1,0).width());
  }
  REQUIRE(alignedForm->labelForField(longField)==longLabel);
  columns.setMode(1);settle();REQUIRE(alignedForm->rowCount()==10);

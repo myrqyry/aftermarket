@@ -6,6 +6,7 @@
 #include <QFormLayout>
 #include <QGridLayout>
 #include <QSlider>
+#include <QLabel>
 #include <QGroupBox>
 #include <QScrollArea>
 #include <QSpinBox>
@@ -43,13 +44,19 @@ static void wide(){
   auto sliders=group->findChildren<QSlider*>();
   bool aligned=grid&&sliders.size()==6;
   if(aligned){
-    aligned=grid->cellRect(0,0).width()==grid->cellRect(0,2).width()&&
-      qAbs(grid->cellRect(0,1).width()-grid->cellRect(0,3).width())<=1&&
+    aligned=qAbs(grid->cellRect(0,0).width()-grid->cellRect(0,1).width())<=1&&
+      grid->cellRect(0,0).width()==grid->cellRect(1,0).width()&&
       sliders[0]->x()==sliders[2]->x()&&sliders[0]->x()==sliders[4]->x()&&
       sliders[1]->x()==sliders[3]->x()&&sliders[1]->x()==sliders[5]->x();
-    blog(LOG_INFO,"SECTIONDETAIL label widths=%d,%d editor widths=%d,%d",grid->cellRect(0,0).width(),grid->cellRect(0,2).width(),grid->cellRect(0,1).width(),grid->cellRect(0,3).width());
+    blog(LOG_INFO,"SECTIONDETAIL label widths=%d,%d editor widths=%d,%d",grid->cellRect(0,0).width(),grid->cellRect(0,1).width(),grid->cellRect(1,0).width(),grid->cellRect(1,1).width());
   }
   check("equal_label_editor_columns",aligned);
+  bool stacked=grid&&sliders.size()==6;
+  if(stacked){
+   auto*caption=grid->itemAtPosition(0,0)?grid->itemAtPosition(0,0)->widget():nullptr;
+   stacked=caption&&caption->geometry().bottom()<sliders[0]->geometry().top()&&caption->x()<=sliders[0]->x();
+  }
+  check("stacked_native_labels",stacked);
   const auto dividers=group->findChildren<QWidget*>("aftermarket-property-row-divider");
   bool lines=dividers.size()==2;
   for(auto *line:dividers)lines&=line->height()==1&&line->isVisible()&&line->width()>group->width()/2;

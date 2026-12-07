@@ -538,12 +538,16 @@ static void nativeWindowProbe(){
  check("window_color_reset",resetColor&&!colorOf().isValid());
 
  // Blank canvas context menu must open the same compatible-filter search.
- QPoint emptyPoint(v->viewport()->width()/2,v->viewport()->height()-10);
+ QPoint emptyPoint(-1,-1);
+ for(int y=v->viewport()->height()-20;y>=10&&emptyPoint.x()<0;y-=10)
+  for(int x=10;x<v->viewport()->width()-10;x+=10)
+   if(v->items(QPoint(x,y)).isEmpty()){emptyPoint=QPoint(x,y);break;}
+ blog(LOG_INFO,"WINDOW_BLANK point=%d,%d",emptyPoint.x(),emptyPoint.y());
  QContextMenuEvent ctx(QContextMenuEvent::Mouse,emptyPoint,v->viewport()->mapToGlobal(emptyPoint));
  QApplication::sendEvent(v->viewport(),&ctx);wait(150);
  auto*menu=qobject_cast<QMenu*>(QApplication::activePopupWidget());
  QAction*addAction=nullptr;if(menu)for(auto*a:menu->actions())if(a->objectName()=="aftermarket-graph-menu-add")addAction=a;
- check("window_context_add",addAction!=nullptr);
+ check("window_context_add",emptyPoint.x()>=0&&addAction!=nullptr);
  if(addAction){menu->close();addAction->trigger();}wait(200);
  QPointer<QDialog> searchDialog;for(auto*w:QApplication::topLevelWidgets())if(auto*d=qobject_cast<QDialog*>(w);d&&d->isVisible()&&d->objectName()=="aftermarket-graph-filter-picker")searchDialog=d;
  auto*search=searchDialog?searchDialog->findChild<QLineEdit*>("aftermarket-graph-filter-search"):nullptr;
@@ -650,6 +654,9 @@ static void run(){
  auto find=[&](const char*key){return findFor(a,key);};
  auto*control=qobject_cast<QDoubleSpinBox*>(find("property-gamma"));
  check("inline_gamma",control&&control->isVisible());
+ auto*gammaLabel=control?control->parentWidget()->findChild<QLabel*>(QString("aftermarket-graph-%1-label-gamma").arg(QString::fromUtf8(obs_source_get_uuid(a)))):nullptr;
+ check("stacked_gamma_label",gammaLabel&&gammaLabel->buddy()==control&&gammaLabel->geometry().bottom()<control->geometry().top()&&control->width()>200);
+
  if(control){control->setValue(.42);QMetaObject::invokeMethod(control,"editingFinished");}
  wait(300);check("native_setting",std::abs(gamma(a)-.42)<.001&&std::abs(gamma(b))<.001);
  check("setting_undo",history(m,true)&&std::abs(gamma(a))<.001);

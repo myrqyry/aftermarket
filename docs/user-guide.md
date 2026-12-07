@@ -159,17 +159,19 @@ three when about 560 or 840 logical pixels of usable width are available.
 The 2/3 column preferences are maximums, not forced widths; 1 column
 restores the original form. Sliders, spinboxes, checkboxes, combo boxes and
 recognized native color picker rows are packed in original row-major order
-when their minimum sizes fit the actual available column width. Auto prefers two wider columns over three narrow ones when this packs more controls. Compact blocks within each form share a
-label-width budget and equal editor-column minimums, so controls align
-across columns and separate blocks. Subtle theme-aware horizontal hairlines
-separate visual rows within compact multi-column blocks; native single-column
-forms and full-width rows are unchanged. Labels are right-aligned beside their
-controls; unusually long labels retain native full-width rows rather than
-squeezing every compact field. Adjacent compact groups can share a row;
+when their minimum sizes fit the actual available column width. Auto prefers two wider columns over three narrow ones when this packs more controls. Each compact cell stacks its left-aligned setting name above the full-width
+control. Native slider/spinbox pairs remain together; checkbox controls that
+already contain their own label remain inline. Equal cell widths keep controls
+aligned across columns and separate blocks. Subtle theme-aware horizontal
+hairlines separate visual rows within multi-column blocks. Auto and the
+two/three-column preferences retain stacked captions even when the pane
+narrows to one column. The explicit 1 column (native) mode restores the
+original row layout and alignment. Unusually long labels remain full-width
+rows rather than squeezing compact fields. Adjacent compact groups can share a row;
 each native section independently reflows its internal compact rows using
 its own available width, rather than the outer dialog width. File
 paths, multiline text, complex controls, and other unrecognized or oversized
-rows keep the original full-width layout. OBS's existing widgets and
+rows remain full-width with captions above their controls in adapted modes. OBS's existing widgets and
 callbacks are preserved, and replacement property containers reflow after
 native property reloads. This applies to source Properties and Filters
 dialogs, not every unrelated OBS settings page. Apply/OK saves the preference
@@ -1054,7 +1056,8 @@ Out-of-band edits are not silently overwritten. There is no automatic
 retry or second undo stack. The native history is not a persistent
 preset library.
 
-The graph uses Aftermarket's property metadata adapter and native Qt
+The graph stacks setting captions above their controls, keeping checkbox
+labels inline. It uses Aftermarket's property metadata adapter and native Qt
 controls; it does not embed a copied OBS private property editor.
 Unsupported properties use the original OBS dialog. Property search,
 Sight map/control sockets and Timeline control ports remain follow-on

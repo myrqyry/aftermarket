@@ -400,7 +400,7 @@ void FilterGraphView::rebuild(){
      queueRebuild();
     };
     auto*form=new QFormLayout;form->setContentsMargins(0,0,0,0);form->setSpacing(4);
-    form->setRowWrapPolicy(QFormLayout::WrapLongRows);form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+    form->setRowWrapPolicy(QFormLayout::WrapAllRows);form->setLabelAlignment(Qt::AlignLeft);form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
     for(const auto&p:model.properties){
      if(displayed++>=maxRows)break;
      if(group!=p.group){group=p.group;if(!group.isEmpty()){auto*g=plain(group,w);auto f=g->font();f.setBold(true);g->setFont(f);form->addRow(g);}}
@@ -492,7 +492,12 @@ void FilterGraphView::rebuild(){
       field->setStyleSheet(QString("QAbstractSpinBox, QLineEdit, QComboBox, QPushButton { color: %1; background: %2; border: 1px solid %3; border-radius: 6px; padding: 2px 6px; min-height: 18px; } QAbstractSpinBox QLineEdit { color: %1; background: transparent; border: none; padding: 0px; } QAbstractSpinBox:focus, QLineEdit:focus, QComboBox:focus, QPushButton:focus { border-color: %4; } QAbstractSpinBox:disabled, QLineEdit:disabled, QComboBox:disabled, QPushButton:disabled { color: %5; }").arg(fg,bg,border,colors.color(QPalette::Highlight).name(),colors.color(QPalette::Disabled,QPalette::Text).name()));
      }
      field->setObjectName(controlName(id,"property-"+p.key));field->setAccessibleName(p.label);field->setEnabled(p.enabled);field->setToolTip(p.tooltip);
-     auto*caption=plain(p.label,w);caption->setMinimumWidth(94);caption->setMaximumWidth(132);caption->setBuddy(field);caption->setToolTip(p.tooltip);form->addRow(caption,field);
+     if(auto*check=qobject_cast<QCheckBox*>(field)){
+      check->setText(p.label);form->addRow(check);
+     }else{
+      auto*caption=plain(p.label,w);caption->setObjectName(controlName(id,"label-"+p.key));caption->setBuddy(field);caption->setToolTip(p.tooltip);
+      form->addRow(caption,field);
+     }
     }
     l->addLayout(form);
     if(model.properties.size()>maxRows){
