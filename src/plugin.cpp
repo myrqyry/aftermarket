@@ -81,6 +81,10 @@
 #include "config-identity.h"
 #include "obs-audio.h"
 #include "obs-transform.h"
+#include "spatial-tools.h"
+#include <QComboBox>
+#include <QLabel>
+#include <QGuiApplication>
 Q_DECLARE_METATYPE(OBSSource);
 OBS_DECLARE_MODULE()
 static augment::Controller *controller = nullptr;
@@ -101,6 +105,7 @@ static std::shared_ptr<augment::ContextNotes> contextNotes;
 static std::unique_ptr<augment::NativeNotes> nativeNotes;
 static std::unique_ptr<augment::ToolsMenu> toolsMenu;
 static std::unique_ptr<augment::Panels> panels;
+static std::unique_ptr<augment::SpatialTools> spatialTools;
 static std::unique_ptr<augment::PropertySections> propertySections;
 static std::unique_ptr<augment::PropertyColumns> propertyColumns;
 static std::unique_ptr<augment::PropertyPresetFooter> propertyPresetFooter;
@@ -688,6 +693,7 @@ static void stopCustomUi(){
     propertyColumns.reset();
     propertySections.reset();
     transforms.reset();
+    spatialTools.reset();
     panels.reset(); // return original center preview (if docked)
     uiActive=false;
     if(toolsMenu)toolsMenu->setState(false,frontendReady);
@@ -774,8 +780,29 @@ static bool startCustomUi(){
     // draw-info mutex. Keep decorative motion but use one final layout change
     // when an output is active or starting/stopping.
     panels->setLayoutMotionGuard([]{return !outputsBusy();});
-    if(auto *main=qobject_cast<QMainWindow*>(static_cast<QWidget*>(obs_frontend_get_main_window())))
-        panels->setSourceToolbarAbove(main,true);
+    if(auto *main=qobject_cast<QMainWindow*>(static_cast<QWidget*>(obs_frontend_get_main_window()))) {
+        if(panels->setSourceToolbarAbove(main,true)) {
+            auto *bar=main->findChild<QWidget*>("contextContainer");
+            auto *preview=main->findChild<QWidget*>("preview");
+            QPointer<QMainWindow> safe(main);
+            QPointer<QWidget> target(preview);
+            spatialTools=std::make_unique<augment::SpatialTools>(bar,preview,[safe,target]()->QSize{
+                if(!safe||!target||!target->isVisible())return {};
+                auto *zoom=safe->findChild<QComboBox*>("previewScalingMode");
+                auto *lock=safe->findChild<QAction*>("actionLockPreview");
+                auto *scale=safe->findChild<QLabel*>("previewScalePercent");
+                if(!zoom||zoom->currentIndex()!=0||!lock||lock->isChecked()||!scale)return {};
+                obs_video_info info{};
+                if(!obs_get_video_info(&info))return {};
+                const QSize canvas(int(info.base_width),int(info.base_height));
+                const auto rect=augment::spatialCanvas(canvas,target->size(),target->devicePixelRatioF());
+                bool valid=false;const auto caption=scale->text().trimmed();
+                const int percent=caption.endsWith('%')?caption.chopped(1).toInt(&valid):-1;
+                if(!valid||!rect.isValid()||qAbs(percent-int(std::floor(100*rect.width()*target->devicePixelRatioF()/canvas.width())))>1)return {};
+                return canvas;
+            },QGuiApplication::platformName()=="xcb");
+        }
+    }
     if(auto *main=qobject_cast<QMainWindow*>(static_cast<QWidget*>(obs_frontend_get_main_window())))
         dockTitleIcons=std::make_unique<augment::DockTitleIcons>(
             main,panels.get(),QDir(QFileInfo(stripConfigPath).absolutePath())
@@ -948,6 +975,11 @@ static void cleanupUi(){
     dockLayouts.reset();
 }
 static void frontendEvent(enum obs_frontend_event event, void *) {
+    if(spatialTools&&(event==OBS_FRONTEND_EVENT_SCENE_CHANGED||
+       event==OBS_FRONTEND_EVENT_PREVIEW_SCENE_CHANGED||event==OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGING||
+       event==OBS_FRONTEND_EVENT_SCENE_COLLECTION_CLEANUP||event==OBS_FRONTEND_EVENT_STUDIO_MODE_ENABLED||
+       event==OBS_FRONTEND_EVENT_STUDIO_MODE_DISABLED||event==OBS_FRONTEND_EVENT_EXIT))
+        spatialTools->reset();
     if(midiManager){
         if(event==OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGING||event==OBS_FRONTEND_EVENT_SCENE_COLLECTION_CLEANUP||event==OBS_FRONTEND_EVENT_EXIT)midiManager->suspend();
         if(event==OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGED&&frontendReady&&uiActive)midiManager->setContext(actionCollection(),true);

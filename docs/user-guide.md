@@ -371,8 +371,11 @@ restored it. Also verified by Qt dock-layout regression tests.
 Aftermarket positions the existing native source toolbar above the preview
 when its UI is active. Properties, Filters, source-specific controls and the
 native context-toolbar visibility action remain OBS-owned. The original
-placement returns on Aftermarket UI teardown. This is the first slice of the
-spatial editing toolbar; annotation modes are not available yet.
+placement returns on Aftermarket UI teardown. The spatial editing rail offers Edit (native OBS), Region, Arrow, Ink,
+Undo and Clear. Escape returns to native editing. Private marks are
+session-only and clear on scene changes or toolbar hiding. Drawing is
+currently enabled only on fitted, unlocked X11 previews; the annotations
+are not sent to Soma or published to output yet.
 
 The preview normally stays in the center of OBS. To move it into the native
 dock system, open **Tools → Aftermarket → Workspace → Panels** and press **Make preview dockable**. The Preview dock can be

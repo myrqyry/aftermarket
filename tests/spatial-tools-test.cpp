@@ -1,0 +1,51 @@
+#include "spatial-tools.h"
+#include <QApplication>
+#include <QMouseEvent>
+#include <QToolButton>
+#include <QVBoxLayout>
+#include <iostream>
+#define REQUIRE(x) do {if(!(x)){std::cerr<<"FAILED "<<__LINE__<<": "<<#x<<"\n";return 1;}}while(false)
+class Preview : public QWidget {
+public:
+ int presses=0,moves=0,releases=0;
+ void mousePressEvent(QMouseEvent*)override{++presses;}
+ void mouseMoveEvent(QMouseEvent*)override{++moves;}
+ void mouseReleaseEvent(QMouseEvent*)override{++releases;}
+};
+static void mouse(QWidget *w,QEvent::Type t,QPointF p){
+ QMouseEvent e(t,p,w->mapToGlobal(p.toPoint()),t==QEvent::MouseMove?Qt::NoButton:Qt::LeftButton,t==QEvent::MouseButtonRelease?Qt::NoButton:Qt::LeftButton,Qt::NoModifier);
+ QApplication::sendEvent(w,&e);
+}
+int main(int argc,char **argv){
+ QApplication app(argc,argv);
+ QWidget host;auto *l=new QVBoxLayout(&host);
+ auto *bar=new QWidget(&host);auto *b=new QHBoxLayout(bar);l->addWidget(bar);
+ auto *preview=new Preview; l->addWidget(preview,1);host.resize(640,440);host.show();host.activateWindow();app.processEvents();
+ bool allowed=true;
+ augment::SpatialTools tools(bar,preview,[&]{return allowed?QSize(1920,1080):QSize{};},true);
+ auto *region=bar->findChild<QToolButton*>("aftermarket-spatial-region");
+ auto *edit=bar->findChild<QToolButton*>("aftermarket-spatial-edit");
+ auto *arrow=bar->findChild<QToolButton*>("aftermarket-spatial-arrow");
+ auto *undo=bar->findChild<QToolButton*>("aftermarket-spatial-undo");
+ REQUIRE(region&&edit&&arrow&&undo&&edit->isChecked());
+ const auto rect=augment::spatialCanvas(QSize(1920,1080),preview->size(),1);
+ REQUIRE(rect.isValid()&&rect.width()/rect.height()>1.77);
+ QPointF a=rect.topLeft()+QPointF(20,20),z=rect.center();
+ mouse(preview,QEvent::MouseButtonPress,a);mouse(preview,QEvent::MouseMove,z);mouse(preview,QEvent::MouseButtonRelease,z);
+ REQUIRE(preview->presses==1&&preview->moves==1&&preview->releases==1);
+ region->click();
+ mouse(preview,QEvent::MouseButtonPress,a);mouse(preview,QEvent::MouseMove,z);mouse(preview,QEvent::MouseButtonRelease,z);
+ REQUIRE(preview->presses==1&&preview->moves==1&&preview->releases==1);
+ REQUIRE(tools.marks().size()==1&&tools.marks().first().points.last()==QPointF(.5,.5));
+ arrow->click();
+ mouse(preview,QEvent::MouseButtonPress,a);mouse(preview,QEvent::MouseButtonRelease,z);
+ REQUIRE(tools.marks().size()==2);
+ undo->click(); REQUIRE(tools.marks().size()==1);
+ tools.reset(); REQUIRE(tools.marks().isEmpty()&&edit->isChecked());
+ region->click();mouse(preview,QEvent::MouseButtonPress,a);
+ allowed=false;mouse(preview,QEvent::MouseMove,z);mouse(preview,QEvent::MouseButtonRelease,z);
+ REQUIRE(tools.marks().isEmpty()&&preview->releases==1);
+ edit->click();mouse(preview,QEvent::MouseButtonPress,a);mouse(preview,QEvent::MouseButtonRelease,z);
+ REQUIRE(preview->presses==2&&preview->releases==2);
+ std::cout<<"Private spatial mode ownership, normalized geometry, undo and invalidation passed\n";
+}

@@ -1,7 +1,8 @@
 # Native preview editing toolbar / spatial copilot
 
-Status: native toolbar relocation implemented and qualified on isolated OBS;
-editing modes, annotation rendering, and copilot handoff remain open.
+Status: native toolbar relocation and first private annotation modes implemented
+and qualified in isolated X11 OBS. Distinct native transform modes, broader
+platform/display support, and copilot handoff remain open.
 The requested outcome is the existing native OBS source/context toolbar
 above the existing preview, with Photoshop-like editing modes. No separate
 annotation dock or duplicate preview as the primary workflow.
@@ -163,3 +164,35 @@ Studio Mode and return to ordinary preview). Evidence:
  /tmp/am-spatial-toolbar-full.log and /tmp/am-source-toolbar.dlBBNS/obs.log.
 No live OBS installation, mixed-DPI/Wayland or live performance
 qualification; toolbar modes/annotation engine are still unimplemented.
+
+### Private annotation slice receipt
+
+The existing contextContainer now owns a small native tool rail. Edit
+delegates native OBS input unchanged; Region, Arrow and Ink consume
+preview mouse gestures, with normalized retained geometry, last-mark undo,
+clear, and Escape to native editing. Marks are session-only, capped at
+128 objects and 1024 points per freehand object. No source or output
+channel is created, and no model call or scene mutation is performed.
+The private input-transparent, non-focusable Qt transient surface follows
+the existing Aftermarket X11 transform-overlay mechanism. It is not an
+OBS graphics callback, and its content is not supplied to libobs.
+The first slice supports X11/xcb and fitted, unlocked previews only;
+custom zoom/pan and other platforms disable drawing instead of guessing.
+Scene/collection/studio changes and hiding the native toolbar clear marks;
+canvas dimension changes invalidate prior geometry. No continuous GPU
+readback or inference; unchanged overlay paint state is not re-rendered.
+Native Select/Move/Transform/Crop remain one native Edit mode pending
+an appropriate native frontend seam; do not add cosmetic duplicate modes.
+No text, source binding, stable cross-plugin object IDs, proposal transfer,
+ghost apply, redo, publish path, or Timeline handoff yet.
+
+RED missing spatial-tools API; GREEN 59/59 serial CTests, including
+native-event pass-through versus annotation ownership, normalized region,
+undo, invalidated gesture and restoration. Isolated native OBS probe
+9/9: tool presence, fitted readiness, region, input-transparent surface,
+rendered widget alpha, two-step undo, Escape and native toolbar hide.
+Evidence /tmp/am-spatial-mode-full.log and /tmp/am-spatial-tools.61JaFj/obs.log.
+The widget grab proves private widget rendering, not composited visibility
+on the user's actual desktop, output frame isolation via captured broadcast,
+mixed-DPI accuracy, live latency, or Wayland/macOS/Windows support. Live OBS
+was not changed. Existing unrelated AutoMoc warning observed.
