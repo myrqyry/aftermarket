@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+class QLabel;
 struct config_data;
 typedef struct config_data config_t;
 namespace augment {
@@ -40,5 +41,7 @@ private:
     QTimer timer;
     std::unique_ptr<NativeTransformColors> native;
     QPointer<TransformVisual> visual;
+    QPointer<QLabel> status;
+    void showStatus(const QString &text={},const QString &detail={});
 };
 }

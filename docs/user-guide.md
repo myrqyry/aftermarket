@@ -1645,7 +1645,12 @@ of gradient tracks and the Motion toggle.
 - **Scope:** OBS 32.2.0 on composited Linux/X11 was tested. The rounded
   overlay is deliberately hidden at custom zoom/pan levels when its
   approximate projection cannot be trusted, or when the OBS window is not
-  active. OBS's native selection remains usable. Group transforms and
+  active. A compact **Native handles** indicator beside the preview scaling
+  control explains the fallback; choose **Scale to Window** to restore the
+  rounded decorations. The native scaling mode must actually be fitted,
+  even if a custom zoom happens to report the same rounded percentage.
+  Locked or disabled previews hide the decorations as well. Native OBS
+  handles remain usable whenever native editing is available. Group transforms and
   other platforms need separate validation.
 
 <details><summary>Important behavior and limitations</summary>

@@ -11,6 +11,8 @@
 #include <QPointF>
 #include <cmath>
 #include <QLabel>
+#include <QComboBox>
+#include <QBoxLayout>
 namespace augment {
 namespace {
 const char *const keys[]={"OverrideColors","SelectRed","SelectGreen","SelectBlue"};
@@ -98,9 +100,31 @@ ObsTransformStyle::ObsTransformStyle(QWidget *host,std::function<bool()> on)
     timer.start();
 }
 ObsTransformStyle::~ObsTransformStyle(){timer.stop();disable();}
+void ObsTransformStyle::showStatus(const QString &text,const QString &detail){
+    if(!main)return;
+    auto *mode=main->findChild<QComboBox*>("previewScalingMode");
+    auto *bar=mode?mode->parentWidget():nullptr;
+    auto *layout=bar?qobject_cast<QBoxLayout*>(bar->layout()):nullptr;
+    if(!layout){if(status)status->hide();return;}
+    if(!status||status->parentWidget()!=bar){
+        delete status.data();
+        auto *hint=new QLabel(bar);
+        hint->setObjectName("aftermarket-transform-status");
+        hint->setTextFormat(Qt::PlainText);
+        hint->setMargin(3);
+        hint->setSizePolicy(QSizePolicy::Maximum,QSizePolicy::Preferred);
+        hint->hide();
+        layout->insertWidget(layout->indexOf(mode)+1,hint);
+        status=hint;
+    }
+    if(status->text()!=text)status->setText(text);
+    if(status->toolTip()!=detail){status->setToolTip(detail);status->setAccessibleDescription(detail);}
+    status->setVisible(!text.isEmpty());
+}
 void ObsTransformStyle::disable(){
     if(visual){delete visual.data();visual=nullptr;}
     preview=nullptr;
+    delete status.data();status=nullptr;
     if(native){native->restore();native->resetBlocked();}
 }
 void ObsTransformStyle::refresh(){
@@ -112,16 +136,19 @@ void ObsTransformStyle::refresh(){
        !main->window()->isActiveWindow()||QApplication::activePopupWidget()||
        QApplication::activeModalWidget()){
         if(visual)visual->hide();
+        if(status)status->hide();
         return;
     }
     auto *target=main->findChild<QWidget*>("preview");
     if(!target||!target->isVisible()||target->width()<50||target->height()<50){
         if(visual)visual->hide();
+        if(status)status->hide();
         return;
     }
     const auto palette=target->palette();
     if(!native||!native->apply(palette)){
         if(visual)visual->hide();
+        showStatus("Native handles","Aftermarket yielded selection color ownership to OBS. Toggle Modern transform frame and handles to request styling again.");
         return;
     }
     if(preview!=target||!visual){
@@ -139,8 +166,22 @@ void ObsTransformStyle::refresh(){
     // Custom fixed zoom and panning cannot be mapped accurately without
     // native OBS previewX/previewY, so hide only our visual adornments there.
     // The native theme color and OBS interaction remain functional.
+    auto *mode=main->findChild<QComboBox*>("previewScalingMode");
+    auto *locked=main->findChild<QAction*>("actionLockPreview");
+    if(!obs_frontend_preview_enabled()||(locked&&locked->isChecked())){
+        visual->hide();
+        showStatus("Preview inactive","Preview is disabled or locked. Rounded transform handles are unavailable until editing is enabled.");
+        return;
+    }
+    // The percentage alone cannot distinguish a manually panned preview
+    // whose truncated scale happens to match the fitted scale.
+    if(!mode||mode->currentIndex()!=0||!locked){
+        visual->hide();
+        showStatus("Native handles","Rounded handles require Scale to Window. Native OBS handles remain available at custom zoom and pan.");
+        return;
+    }
     obs_video_info ovi{};
-    if(!obs_get_video_info(&ovi)){visual->hide();return;}
+    if(!obs_get_video_info(&ovi)){visual->hide();showStatus("Native handles","Preview geometry unavailable; native OBS handles remain.");return;}
     auto *label=main->findChild<QLabel*>("previewScalePercent");
     const QString caption=label?label->text().trimmed():QString{};
     bool valid=false;
@@ -148,11 +189,13 @@ void ObsTransformStyle::refresh(){
         caption.left(caption.size()-1).toInt(&valid):-1;
     if(!valid||!matchesFittedPreview(QSize(int(ovi.base_width),int(ovi.base_height)),target->size(),percent)){
         visual->hide();
+        showStatus("Native handles","Preview scale does not match fitted geometry. Use Scale to Window; native OBS handles remain.");
         return;
     }
+    showStatus();
     auto *source=obs_frontend_get_current_preview_scene();
     if(!source)source=obs_frontend_get_current_scene();
-    if(!source){visual->setShapes({});return;}
+    if(!source){visual->setShapes({});visual->hide();return;}
     SceneShapes data{{},QSize(int(ovi.base_width),int(ovi.base_height)),target->size()};
     if(auto *scene=obs_scene_from_source(source))obs_scene_enum_items(scene,collectTransform,&data);
     obs_source_release(source);

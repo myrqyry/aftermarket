@@ -4895,3 +4895,29 @@ claim clean full suite. Concurrent diagnostics work advanced HEAD to
 4ac516f; only navigation files included in this checkpoint. No live
 installation, restart, or push. Full ownership de-duplication and
 cross-surface sync remain open. See docs/user-guide.md.
+
+## 2026-12-07 — Preview transform fallback guidance (FP-06)
+
+Native preview scaling mode must be fitted as well as matching the
+reported percentage. Fixed/manual zoom can otherwise collide with
+the truncated fitted percentage and display incorrect decorations
+after pan. Check the actual OBS scaling combo and preview lock/
+enable state, fail closed on unavailable controls, and hide only the
+decorative layer. Compact theme-native label beside scaling control
+explains Native handles / Preview inactive, with accessible tooltip
+and Scale to Window guidance. Label is removed on opt-out; no zoom,
+scene transform, native mouse routing, color ownership or render
+callback changes. Clear/hide the visual if no scene is available.
+
+RED isolated OBS probe failed five status/eligibility checks.
+GREEN actual isolated OBS 6/6, including fitted selection, fixed
+zoom, simulated rounded-percentage collision, restored fit and
+locked preview. Native color/visual CTests 2/2; rebuilt local suite
+59/59 passed. Other agents' spatial-output/Synapse work was not
+included in this commit. Evidence:
+ /tmp/am-transform-status.ausX1K/obs.log (red),
+ /tmp/am-transform-status.08hT46/obs.log (green),
+ /tmp/am-transform-full-test.log.
+Physical pan gesture, HiDPI, narrow preview toolbar, other platforms
+and live desktop presentation not newly qualified. No installation,
+restart or push. See docs/user-guide.md.
