@@ -34,6 +34,7 @@ int main(int argc,char**argv){
  {
   DiagnosticSnapshot sample;
   sample.budget=RenderloomDiagnostics::Budget{16384,268435456};
+  sample.shaderGraphReserved=262144;
   sample.instances.append({OBSGetWeakRef(source),"Sight","Duplicate name",true,{{"Captures",120,false},{"Texture",16384,true}}});
   sample.instances.append({OBSGetWeakRef(second),"Sight","Duplicate name",true,{{"Captures",7,false}}});
   int reads=0;
@@ -47,6 +48,7 @@ int main(int argc,char**argv){
   CHECK(table&&refresh&&live&&summary&&reads==1&&!live->isChecked());
   CHECK(table->rowCount()==3&&table->item(0,4)->text()=="—");
   CHECK(summary->text().contains("2.0 / 8.0 GiB")&&summary->text().contains("16.0 KiB / 256.0 MiB"));
+  CHECK(summary->text().contains("HyperShader graph reservations: 256.0 KiB"));
   auto *stableCell=table->item(0,0);
   sample.instances[0].metrics[0].value=125;
   sample.instances[1].metrics[0].value=9;

@@ -63,6 +63,8 @@ void *counterSource(obs_data_t*,obs_source_t*s){
     }else if(id=="hypershader_filter"){
         proc_handler_add(h,"void hypershader_mp_capture_stats_v1(out int busy_skips, out int staged, out int submitted)",
             [](void*,calldata_t*c){calldata_set_int(c,"busy_skips",90);calldata_set_int(c,"staged",120);calldata_set_int(c,"submitted",119);},nullptr);
+        proc_handler_add(h,"void hypershader_graph_budget_v1(out int reserved_bytes, out int module_reserved_bytes)",
+            [](void*,calldata_t*c){calldata_set_int(c,"reserved_bytes",malformed?-1:131072);calldata_set_int(c,"module_reserved_bytes",malformed?-1:262144);},nullptr);
     }else if(id=="emulens"){
         proc_handler_add(h,"void emulens_resource_stats_v1(out int reused_targets)",
             [](void*,calldata_t*c){calldata_set_int(c,"reused_targets",42);},nullptr);
@@ -166,9 +168,10 @@ int main(int argc,char**argv){
                 if(instance.name=="Recovered DAC44")CHECK(instance.status.startsWith("ready"));
             }
         }
-        if(instance.plugin=="HyperShaderFX")CHECK(instance.metrics.size()==3&&instance.metrics[0].value==90&&!instance.enabled);
+        if(instance.plugin=="HyperShaderFX")CHECK(instance.metrics.size()==4&&instance.metrics[0].value==90&&!instance.enabled&&instance.metrics[3].bytes&&instance.metrics[3].value==131072);
         if(instance.plugin=="EmuLensFX")CHECK(instance.metrics.size()==2&&instance.metrics[0].value==42&&instance.metrics[1].bytes&&instance.metrics[1].value==196608);
     }
+    CHECK(snapshot.shaderGraphReserved==262144);
     auto report=snapshot.details;
     CHECK(report.contains("Insufficient CUDA memory headroom"));
     CHECK(report.contains("LiteRT GPU")&&report.contains("12.5 ms")&&report.contains("Waiting for GPU admission"));
@@ -183,6 +186,8 @@ int main(int argc,char**argv){
     CHECK(report.contains("Inference telemetry unavailable")&&!report.contains("LiteRT GPU"));
     CHECK(report.contains("Submitted captures: 120")&&wrongCalls==0);
     const auto invalid=augment::pluginDiagnosticsSnapshot();
+    CHECK(!invalid.shaderGraphReserved);
+    for(const auto &instance:invalid.instances)if(instance.plugin=="HyperShaderFX")CHECK(instance.metrics.size()==4&&instance.metrics[3].bytes&&!instance.metrics[3].value);
     for(const auto &instance:invalid.instances)if(instance.plugin=="EmuLensFX")
         CHECK(instance.metrics.size()==2&&instance.metrics[1].bytes&&!instance.metrics[1].value);
     CHECK(report.contains("Owned color textures: unavailable"));

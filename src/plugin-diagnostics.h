@@ -143,6 +143,7 @@ struct DiagnosticInstance {
 struct DiagnosticSnapshot {
     QList<DiagnosticInstance> instances;
     std::optional<RenderloomDiagnostics::Budget> budget;
+    std::optional<uint64_t> shaderGraphReserved;
     bool truncated=false;
     QString details;
 };
@@ -179,6 +180,21 @@ inline QString ownedTextureLine(proc_handler_t *handler,QList<DiagnosticMetric> 
     metrics.append({"Owned color textures",available?std::optional<uint64_t>(bytes):std::nullopt,true});
     return available?"Owned color textures: "+QString::number(bytes)+" B":
                      QStringLiteral("Owned color textures: unavailable");
+}
+// Logical planned graph payload, not measured VRAM. Module total is
+// reported once, not summed across instances. Independent gauge reads.
+inline QString graphReservationLine(proc_handler_t *handler,QList<DiagnosticMetric> &metrics,
+                                    std::optional<uint64_t> &moduleTotal){
+    calldata_t c;calldata_init(&c);
+    long long bytes=-1,total=-1;
+    const bool called=handler&&proc_handler_call(handler,"hypershader_graph_budget_v1",&c);
+    const bool available=called&&calldata_get_int(&c,"reserved_bytes",&bytes)&&bytes>=0;
+    if(!moduleTotal&&called&&calldata_get_int(&c,"module_reserved_bytes",&total)&&total>=0)
+        moduleTotal=uint64_t(total);
+    calldata_free(&c);
+    metrics.append({"Logical graph reservation",available?std::optional<uint64_t>(bytes):std::nullopt,true});
+    return available?"Logical graph reservation: "+QString::number(bytes)+" B":
+                     QStringLiteral("Logical graph reservation: unavailable");
 }
 inline QString safeStatus(const char*value,int limit=240){
     return QString::fromUtf8(value?value:"").left(limit).replace('\n',' ').replace('\r',' ');
@@ -384,6 +400,7 @@ inline DiagnosticSnapshot pluginDiagnosticsSnapshot(){
             lines<<""<<"HyperShaderFX — "+label;
             lines.append(counterLines(handler,"hypershader_mp_capture_stats_v1","Native tracking capture",
                 {{"busy_skips","Busy capture skips"},{"staged","Staging requests"},{"submitted","Submitted captures"}},&item.metrics));
+            lines<<graphReservationLine(handler,item.metrics,result.shaderGraphReserved);
             break;
         case CounterPlugin::EmuLens:
             item.plugin="EmuLensFX";

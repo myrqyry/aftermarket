@@ -144,7 +144,10 @@ private:
         const QString budget=current.budget?
             "Renderloom cache budget: "+bytes(current.budget->reserved)+" / "+bytes(current.budget->limit):
             QStringLiteral("Renderloom cache budget: Unavailable");
-        memoryLabel_->setText(vram+"\n"+budget);
+        const QString shaderBudget=current.shaderGraphReserved?
+            "HyperShader graph reservations: "+bytes(*current.shaderGraphReserved):
+            QStringLiteral("HyperShader graph reservations: Unavailable");
+        memoryLabel_->setText(vram+"\n"+budget+"\n"+shaderBudget);
         const bool hadPrevious=elapsed_.isValid();
         const auto ms=hadPrevious?elapsed_.restart():0;
         if(!hadPrevious)elapsed_.start();
@@ -157,7 +160,7 @@ private:
         int count=0;for(const auto &instance:current.instances)count+=int(instance.metrics.size());
         table_->setRowCount(count);
         int row=0;
-        QStringList copied{vram,budget,current.details,"","Changes since previous refresh:"};
+        QStringList copied{vram,budget,shaderBudget,current.details,"","Changes since previous refresh:"};
         int selectedRow=-1,index=0;
         for(const auto &instance:current.instances){
             for(const auto &metric:instance.metrics){
