@@ -1164,7 +1164,14 @@ MODULE_EXPORT bool obs_module_load(void) {
             },collectionManagerActionAvailable("scene_collection_manager")?std::function<void()>([]{
                 if(collectionManagerActionAvailable("scene_collection_manager"))
                     nativeActions->triggerHotkey(augment::NativeActionBridge::binding("frontend","","scene_collection_manager"));
-            }):std::function<void()>{});
+            }):std::function<void()>{},
+            [safeMain](const QString &category){
+                if(!safeMain||!frontendReady||!uiActive||!nativeSettings)return;
+                auto *settings=safeMain->findChild<QAction*>("action_Settings");
+                if(!settings||!settings->isEnabled())return;
+                if(!nativeSettings->openCategory(category,[settings]{settings->trigger();}))
+                    blog(LOG_WARNING,"[aftermarket] Unable to open native Settings category");
+            });
         inspector->show();inspector->raise();inspector->activateWindow();
     });
     if(auto *cueAction=toolsMenu->action(Command::CueDeck))

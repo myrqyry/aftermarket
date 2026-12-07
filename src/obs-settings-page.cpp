@@ -98,6 +98,40 @@ void ObsSettingsPage::scan(){
         attach(dialog);
     }
 }
+bool ObsSettingsPage::selectCategory(const std::shared_ptr<Entry> &entry,const QString &category){
+    if(!entry||!entry->page||!entry->navigation||!entry->pages)return false;
+    auto *tabs=entry->page->findChild<QTabWidget*>("aftermarket-settings-tabs");
+    if(!tabs)return false;
+    const int row=entry->pages->indexOf(entry->page);
+    if(row<0||row>=entry->navigation->count()||
+       entry->navigation->item(row)->data(Qt::UserRole)!=QStringLiteral("aftermarket"))return false;
+    for(int i=0;i<tabs->count();++i)if(tabs->tabText(i)==category){
+        entry->navigation->setCurrentRow(row);
+        entry->pages->setCurrentIndex(row);
+        tabs->setCurrentIndex(i);
+        return true;
+    }
+    return false;
+}
+bool ObsSettingsPage::openCategory(const QString &category,const std::function<void()> &openNative){
+    const QStringList categories{"Appearance","Menus","Mixer","Gradients","Panels","Action strip"};
+    if(!categories.contains(category)||!pendingCategory_.isEmpty())return false;
+    scan();
+    for(const auto &entry:entries_)if(entry->dialog&&entry->dialog->isVisible()&&selectCategory(entry,category)){
+        entry->dialog->raise();entry->dialog->activateWindow();return true;
+    }
+    if(!openNative)return false;
+    pendingCategory_=category;
+    // The native action may enter a modal event loop; attach() consumes the
+    // request when the dialog is created, before that loop returns.
+    QPointer<ObsSettingsPage> safe(this);
+    openNative();
+    if(!safe)return false;
+    scan();
+    const bool selected=pendingCategory_.isEmpty();
+    pendingCategory_.clear(); // never redirect a later unrelated opening
+    return selected;
+}
 void ObsSettingsPage::attach(QDialog *dialog){
     if(!dialog||!controller_||!titles_)return;
     auto *nav=dialog->findChild<QListWidget*>("listWidget");
@@ -468,6 +502,10 @@ void ObsSettingsPage::attach(QDialog *dialog){
         });
     }
     actionStrip.second->addStretch(1);
+    auto *workspaceHint=new QLabel("For source-specific mixer selection, visual rule editing, dock layouts and Cue Deck, open Tools → Aftermarket → Workspace after closing Settings.",page);
+    workspaceHint->setObjectName("aftermarket-settings-workspace-hint");
+    workspaceHint->setWordWrap(true);
+    root->addWidget(workspaceHint);
     entry->message=new QLabel("Changes take effect when you choose Apply or OK.",page);
     entry->message->setObjectName("aftermarket-settings-status");
     entry->message->setWordWrap(true);
@@ -562,6 +600,8 @@ void ObsSettingsPage::attach(QDialog *dialog){
         for(int i=0;i<tabs->count();++i)tabs->setTabIcon(i,settings_glyphs::icon(tabs,tabs->tabText(i)));
     });
     entries_.insert(dialog,entry);
+    if(!pendingCategory_.isEmpty()&&selectCategory(entry,pendingCategory_))
+        pendingCategory_.clear();
     QObject::connect(dialog,&QObject::destroyed,this,[this,dialog]{
         entries_.remove(dialog);
     });

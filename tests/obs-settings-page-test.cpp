@@ -114,6 +114,14 @@ int main(int argc,char **argv){
         REQUIRE(pages->currentWidget()->objectName()=="aftermarket-native-settings");
         auto *tabs=pages->currentWidget()->findChild<QTabWidget*>("aftermarket-settings-tabs");
         REQUIRE(tabs&&tabs->count()==6);
+        auto originalSettings=controller.gradientSettings();
+        int opened=0;
+        REQUIRE(bridge->openCategory("Gradients",[&]{++opened;}));
+        REQUIRE(opened==0&&nav->currentRow()==9&&tabs->tabText(tabs->currentIndex())=="Gradients");
+        REQUIRE(!bridge->openCategory("Unknown",[&]{++opened;}));
+        REQUIRE(opened==0&&controller.gradientSettings()==originalSettings);
+        REQUIRE(bridge->openCategory("Appearance",[&]{++opened;}));
+
         for(int i=0;i<tabs->count();++i)REQUIRE(!tabs->tabIcon(i).isNull());
         const auto originalIcon=nav->item(9)->icon().pixmap(16,16).toImage();
         auto iconPalette=nav->palette();iconPalette.setColor(QPalette::Text,QColor("#d02777"));nav->setPalette(iconPalette);
@@ -378,6 +386,15 @@ int main(int argc,char **argv){
         dialog->close();app.processEvents();
         REQUIRE(controller.setTextureSettings({}));
         app.setStyleSheet({});
+    }
+    {
+        QDialog *opened=nullptr;
+        REQUIRE(bridge->openCategory("Panels",[&]{opened=openSettings();}));
+        REQUIRE(opened);
+        auto *tabs=opened->findChild<QTabWidget*>("aftermarket-settings-tabs");
+        REQUIRE(tabs&&tabs->tabText(tabs->currentIndex())=="Panels");
+        REQUIRE(opened->findChild<QListWidget*>("listWidget")->currentRow()==9);
+        opened->close();app.processEvents();
     }
     {
         auto *dialog=openSettings();

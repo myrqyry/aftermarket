@@ -40,6 +40,8 @@ public:
     ~ObsSettingsPage() override;
     // Explicit scan also supports recreation after OBS closes its dialog.
     void scan();
+    // Navigate through the existing native Settings dialog/action.
+    bool openCategory(const QString &category,const std::function<void()> &openNative);
 private:
     struct Entry;
     bool eventFilter(QObject *,QEvent *) override;
@@ -51,6 +53,8 @@ private:
     QPointer<DockTitleIcons> titles_;
     Services services_;
     QHash<QDialog*,std::shared_ptr<Entry>> entries_;
+    bool selectCategory(const std::shared_ptr<Entry> &,const QString &);
+    QString pendingCategory_;
     bool scheduled_=false;
 };
 }

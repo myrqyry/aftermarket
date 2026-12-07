@@ -3,6 +3,8 @@
 #include <QApplication>
 #include <QMainWindow>
 #include <QDialog>
+#include <QDialogButtonBox>
+#include <QStackedWidget>
 #include <QAction>
 #include <QMenu>
 #include <QMenuBar>
@@ -108,8 +110,36 @@ static void start(){
     tabs=workspace?workspace->findChild<QTabWidget*>("augment-workspace"):nullptr;
     check("workspace_tabs",workspace&&tabs&&tabs->count()==7);
     if(!workspace||!tabs){finish();return;}
-    workspace->resize(820,590);tabs->setCurrentIndex(0);
-    QTimer::singleShot(200,qApp,next);
+    workspace->resize(820,590);tabs->setCurrentIndex(2);
+    auto *link=workspace->findChild<QPushButton*>("augment-workspace-settings-link");
+    auto *colors=workspace->findChild<QLineEdit*>("augment-gradient-colors");
+    auto *useTheme=workspace->findChild<QPushButton*>("augment-gradient-use-theme");
+    if(!link||!colors||!useTheme){check("native_settings_navigation",false);finish();return;}
+    colors->setText("#ff0000, #0000ff");
+    QTimer::singleShot(350,qApp,[]{
+        QDialog *settings=nullptr;
+        for(auto *widget:QApplication::allWidgets())
+            if(widget->isVisible()&&widget->objectName()=="OBSBasicSettings")
+                settings=qobject_cast<QDialog*>(widget);
+        auto *nav=settings?settings->findChild<QListWidget*>("listWidget"):nullptr;
+        auto *pages=settings?settings->findChild<QStackedWidget*>("settingsPages"):nullptr;
+        auto *category=settings?settings->findChild<QTabWidget*>("aftermarket-settings-tabs"):nullptr;
+        check("native_settings_navigation",nav&&nav->currentItem()&&nav->currentItem()->text()=="Aftermarket"&&
+              pages&&pages->currentWidget()->objectName()=="aftermarket-native-settings"&&
+              category&&category->tabText(category->currentIndex())=="Gradients");
+        if(settings){
+            auto *buttons=settings->findChild<QDialogButtonBox*>("buttonBox");
+            if(buttons&&buttons->button(QDialogButtonBox::Cancel))buttons->button(QDialogButtonBox::Cancel)->click();
+            else settings->reject();
+        }
+    });
+    link->click();
+    QTimer::singleShot(600,qApp,[colors,useTheme]{
+        check("settings_navigation_preserves_draft",colors->text()=="#ff0000, #0000ff");
+        useTheme->click();
+        tabs->setCurrentIndex(0);
+        QTimer::singleShot(200,qApp,next);
+    });
  });
 }
 static void ev(enum obs_frontend_event e,void*){if(e==OBS_FRONTEND_EVENT_FINISHED_LOADING)QTimer::singleShot(1500,qApp,start);}

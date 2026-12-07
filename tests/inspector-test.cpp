@@ -364,14 +364,28 @@ int main(int argc,char **argv) {
         const auto cueId=cues.addCue("Editing cue");REQUIRE(!cueId.isEmpty());
         REQUIRE(cues.updateCue(cueId,"Editing cue",{{"layout",layoutId,0}}));
         int checkpoints=0;
+        QString openedCategory;
         augment::Inspector inspector(c,&main,&panels,nullptr,{},nullptr,nullptr,&strip,
-            &layouts,&cues,[&](QWidget*){++checkpoints;});
+            &layouts,&cues,[&](QWidget*){++checkpoints;},{},
+            [&](const QString &category){openedCategory=category;});
 
         auto *tabs=inspector.findChild<QTabWidget*>("augment-workspace");
         REQUIRE(tabs&&tabs->count()==7);
         REQUIRE(inspector.windowTitle()=="Aftermarket · Workspace");
         REQUIRE(tabs->tabText(5)=="Dock layouts"&&tabs->tabText(6)=="Cue Deck");
         inspector.show();app.processEvents();
+        auto *settingsLink=inspector.findChild<QPushButton*>("augment-workspace-settings-link");
+        REQUIRE(settingsLink&&settingsLink->isVisible());
+        const QStringList categories{"Menus","Mixer","Gradients","Panels","Action strip"};
+        for(int i=0;i<categories.size();++i){
+            tabs->setCurrentIndex(i);app.processEvents();
+            REQUIRE(settingsLink->isVisible());
+            settingsLink->click();
+            REQUIRE(openedCategory==categories[i]);
+        }
+        tabs->setCurrentIndex(5);app.processEvents();
+        REQUIRE(!settingsLink->isVisible());
+        tabs->setCurrentIndex(0);app.processEvents();
         auto *menuOptions=inspector.findChild<QWidget*>("augment-workspace-menu-options");
         auto *ruleEditor=inspector.findChild<QScrollArea*>("augment-workspace-rule-scroll");
         REQUIRE(menuOptions&&ruleEditor&&menuOptions->isVisible());
@@ -386,6 +400,9 @@ int main(int argc,char **argv) {
         const auto initialPreview=preview->grab().toImage();
         paletteField->setText("#ff0000, #0000ff");app.processEvents();
         REQUIRE(preview->property("validPalette").toBool()&&preview->grab().toImage()!=initialPreview);
+        settingsLink->click();
+        REQUIRE(openedCategory=="Gradients"&&paletteField->text()=="#ff0000, #0000ff");
+
         paletteField->setText("#80ff0000, #00ff00");app.processEvents();
         REQUIRE(!preview->property("validPalette").toBool());
         paletteField->clear();app.processEvents();

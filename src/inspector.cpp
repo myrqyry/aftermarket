@@ -557,7 +557,7 @@ struct Inspector::Ui {
     explicit Ui(Controller &c):controller(c){}
 };
 
-Inspector::Inspector(Controller &controller,QWidget *parent,Panels *panels,PropertySections *sections,std::function<bool(bool)> mixerToggle,RowStripes *rowStripes,MenuBarCompact *compactBar,ActionStrip *actionStrip,DockLayouts *layouts,CueDeck *cues,std::function<void(QWidget*)> checkpoints,std::function<void()> openCollectionManager):QDialog(parent),ui(new Ui(controller)) {
+Inspector::Inspector(Controller &controller,QWidget *parent,Panels *panels,PropertySections *sections,std::function<bool(bool)> mixerToggle,RowStripes *rowStripes,MenuBarCompact *compactBar,ActionStrip *actionStrip,DockLayouts *layouts,CueDeck *cues,std::function<void(QWidget*)> checkpoints,std::function<void()> openCollectionManager,std::function<void(const QString&)> openSettings):QDialog(parent),ui(new Ui(controller)) {
     setWindowTitle("Aftermarket · Workspace");
     setObjectName("aftermarket-inspector");
     // Colorway and other OBS themes may make every control bold. Apply only
@@ -863,7 +863,44 @@ Inspector::Inspector(Controller &controller,QWidget *parent,Panels *panels,Prope
     ui->save=new QPushButton("Save rule",right);ui->save->setObjectName("augment-save");
     buttons->addWidget(ui->copy);buttons->addWidget(ui->remove);buttons->addWidget(ui->save);
     rl->addStretch();editorLayout->addLayout(buttons);split->addWidget(left);split->addWidget(editor);split->setSizes({300,460});
-    ui->footer=new QWidget(this);root->addWidget(ui->footer);root->addWidget(ui->status);
+    ui->footer=new QWidget(this);root->addWidget(ui->footer);
+    auto *statusRow=new QHBoxLayout;
+    statusRow->addWidget(ui->status,1);
+    auto *settingsLink=new QPushButton("OBS Settings…",this);
+    settingsLink->setObjectName("augment-workspace-settings-link");
+    settingsLink->setAutoDefault(false);
+    statusRow->addWidget(settingsLink);
+    root->addLayout(statusRow);
+    auto category=[this]{
+        const auto page=ui->tabs->tabText(ui->tabs->currentIndex());
+        if(page=="Menus & widgets")return QString("Menus");
+        if(page=="Mixer"||page=="Gradients"||page=="Panels"||page=="Action strip")return page;
+        return QString{};
+    };
+    auto updateSettingsLink=[settingsLink,category,openSettings]{
+        const auto name=category();
+        settingsLink->setVisible(bool(openSettings)&&!name.isEmpty());
+        settingsLink->setToolTip("Open OBS Settings → Aftermarket → "+name+
+            ". Global preferences use native Apply/OK; Workspace drafts are not applied.");
+        settingsLink->setAccessibleName("Open Aftermarket "+name+" settings");
+    };
+    connect(ui->tabs,&QTabWidget::currentChanged,this,updateSettingsLink);
+    connect(settingsLink,&QPushButton::clicked,this,[this,category,openSettings]{
+        const auto name=category();
+        if(!openSettings||name.isEmpty())return;
+        QPointer<Inspector> safe(this);
+        openSettings(name);
+        if(!safe)return;
+        // Refresh only clean staged Mixer/Gradients controls. Keep any
+        // pending draft and its existing optimistic-concurrency baseline.
+        auto *apply=findChild<QPushButton*>("augment-gradient-apply");
+        auto *reload=findChild<QPushButton*>("augment-settings-reload");
+        if(apply&&reload&&!apply->isEnabled())reload->click();
+        {QSignalBlocker block(ui->motion);ui->motion->setChecked(ui->controller.motionEnabled());}
+        {QSignalBlocker block(ui->compactMenus);ui->compactMenus->setChecked(ui->controller.compactMenusEnabled());}
+        {QSignalBlocker block(ui->tooltipWidth);populateTooltipWidths(ui->tooltipWidth,ui->controller.tooltipWidth());}
+    });
+    updateSettingsLink();
     ui->settings=buildSettings(controller,ui->tabs,parent,ui->footer,ui->status);
     if(panels){
         auto *page=panels->createPage(qobject_cast<QMainWindow*>(parent),ui->tabs);

@@ -4873,3 +4873,25 @@ cross-platform qualification in this pass.
 ## 2026-12-06 — Typed Soma recipe steps in the existing Cue Deck
 - Atomic single-write named cue creation including frozen typed recipe steps; preview shows exact collection/operations/values. Optional versioned Synapse Qt action endpoints, no extra engine, no model during playback, missing provider fail closed. Manual Run/Action Strip only; rhythm triggers refuse typed cues. Fresh Soma validation/readback, stop on failure without rollback; dispatch-only hotkeys remain distinct. Legacy cue shape preserved; new step type requires upgraded Aftermarket.
 - RED missing cue type/atomic create API; GREEN cue-deck regression (provider unavailable, automatic playback refusal, failed readback halts subsequent hotkey, successful replay, reload), all 59/59 CTests and actual combined OBS fixture: save pending Soma proposal only in Aftermarket, stale rename rejection, stop model and real scene/item readback. Evidence /tmp/am-typed-cue-full.log and /tmp/soma-assistant-host.1k2qqK/host.log. Action Strip routes manual run but wasn't separately clicked in combined fixture; no actual rhythm trigger integration for typed rejection beyond core test. No live install/push.
+
+## 2026-12-07 — Native Settings navigation from Workspace (FP-04 partial)
+
+Preserve existing global preferences and specialized editors; add contextual
+OBS Settings button on Menus & widgets, Mixer, Gradients, Panels and Action
+strip. Uses original OBS action and selects real Aftermarket category,
+including existing dialog reuse and modal creation. Unknown categories
+refuse; pending request cleared after action. Native Settings hints at
+Workspace tools. Clean mixer/gradient controls reload on return, dirty
+draft retains existing optimistic-concurrency baseline. Motion, compact
+menus and tooltip controls refresh; other duplicated immediate controls
+still need comprehensive synchronization/ownership reconciliation.
+RED missing navigation interfaces; GREEN both widget regressions.
+Isolated native OBS workspace probe 10/10, including Gradients link,
+Cancel preserving unapplied draft, layout at 820x590 and 640x480,
+and existing cue/rule workflows. Evidence /tmp/am-workspace-polish.cwITgo/obs.log.
+Rebuilt complete local suite: 58/59 initially; quick-find-obs segfault
+during libobs teardown, isolated rerun passed. Cause unverified; do not
+claim clean full suite. Concurrent diagnostics work advanced HEAD to
+4ac516f; only navigation files included in this checkpoint. No live
+installation, restart, or push. Full ownership de-duplication and
+cross-surface sync remain open. See docs/user-guide.md.

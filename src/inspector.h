@@ -47,7 +47,8 @@ public:
                        MenuBarCompact *compactBar=nullptr,ActionStrip *actionStrip=nullptr,
                        DockLayouts *layouts=nullptr,CueDeck *cues=nullptr,
                        std::function<void(QWidget*)> checkpoints={},
-                       std::function<void()> openCollectionManager={});
+                       std::function<void()> openCollectionManager={},
+                       std::function<void(const QString&)> openSettings={});
     ~Inspector() override;
     void capture(const WidgetSnapshot &snapshot);
     bool selectCueDeck();

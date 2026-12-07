@@ -18,5 +18,5 @@ set -e
 echo "OBS_EXIT=$rc"
 grep -E 'WORKCHECK|WORKDETAIL' "$root/obs.log" || true
 [[ "$rc" == 0 ]]
-[[ $(grep -c 'WORKCHECK .*=[1]$' "$root/obs.log") == 8 ]]
+[[ $(grep -c 'WORKCHECK .*=[1]$' "$root/obs.log") == 10 ]]
 ! grep -q 'WORKCHECK .*=[0]$' "$root/obs.log"
