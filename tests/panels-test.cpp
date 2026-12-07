@@ -166,6 +166,28 @@ int main(int argc,char **argv) {
  previewMain.addDockWidget(Qt::LeftDockWidgetArea,otherDock);
  previewMain.resize(900,600);previewMain.show();app.processEvents();
  REQUIRE(!panels.previewDocked(&previewMain));
+ {
+     augment::Panels editingPanels;
+     const int stretch=centralLayout->stretch(centralLayout->indexOf(context));
+     REQUIRE(editingPanels.setSourceToolbarAbove(&previewMain,true));
+     REQUIRE(centralLayout->indexOf(context)<centralLayout->indexOf(canvas));
+     REQUIRE(context->parentWidget()==central&&context->isVisible());
+     REQUIRE(centralLayout->stretch(centralLayout->indexOf(context))==stretch);
+     context->hide();
+     REQUIRE(editingPanels.setSourceToolbarAbove(&previewMain,true));
+     REQUIRE(context->isHidden());
+     REQUIRE(editingPanels.setPreviewDocked(&previewMain,true));
+     REQUIRE(centralLayout->indexOf(context)<centralLayout->indexOf(canvas));
+     REQUIRE(editingPanels.setPreviewDocked(&previewMain,false));
+     REQUIRE(centralLayout->indexOf(context)<centralLayout->indexOf(canvas));
+     REQUIRE(context->isHidden());
+     REQUIRE(editingPanels.setSourceToolbarAbove(&previewMain,false));
+     REQUIRE(centralLayout->indexOf(canvas)==0&&centralLayout->indexOf(context)==1);
+     REQUIRE(context->isHidden());
+     context->show();
+     REQUIRE(editingPanels.setSourceToolbarAbove(&previewMain,true));
+ }
+ REQUIRE(centralLayout->indexOf(canvas)==0&&centralLayout->indexOf(context)==1);
  auto *panelPage=panels.createPage(&previewMain,&previewMain);
  auto *previewButton=panelPage->findChild<QPushButton*>("augment-preview-toggle");
  auto *showButton=panelPage->findChild<QPushButton*>("augment-preview-show");

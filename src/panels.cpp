@@ -87,6 +87,13 @@ struct Panels::State {
         bool studioPreviewHiddenByUs=false,studioProgramHiddenByUs=false;
         int originalPreviewStretch=0,originalProgramStretch=0;
     } preview;
+    struct SourceToolbar {
+        QPointer<QMainWindow> main;
+        QPointer<QWidget> context,canvas;
+        QPointer<QBoxLayout> layout;
+        int originalIndex=-1,stretch=0,canvasDistance=0;
+        Qt::Alignment alignment;
+    } sourceToolbar;
 };
 Panels::Panels(QObject *p,std::function<bool()> motionEnabled):QObject(p),state(new State) {
     state->motionEnabled=std::move(motionEnabled);
@@ -97,6 +104,46 @@ Panels::~Panels() {
     delete state->manager.data();
     restoreAll();
     restorePreview(state->preview.main.data());
+    setSourceToolbarAbove(state->sourceToolbar.main.data(),false);
+}
+bool Panels::setSourceToolbarAbove(QMainWindow *main,bool enabled) {
+    auto &entry=state->sourceToolbar;
+    if(!enabled) {
+        if(!entry.layout||!entry.context||!entry.canvas) {
+            entry={};return false;
+        }
+        if(entry.main!=main)return false;
+        auto *layout=entry.layout.data();
+        auto *context=entry.context.data();
+        if(layout->indexOf(context)<0||layout->indexOf(entry.canvas)<0) {
+            entry={};return false;
+        }
+        layout->removeWidget(context);
+        const int position=qBound(0,layout->indexOf(entry.canvas)+entry.canvasDistance,layout->count());
+        layout->insertWidget(position,context,entry.stretch,entry.alignment);
+        entry={};
+        return true;
+    }
+    if(!main)return false;
+    if(entry.layout&&entry.context&&entry.canvas)
+        return entry.main==main&&entry.layout->indexOf(entry.context)>=0&&
+               entry.layout->indexOf(entry.context)<entry.layout->indexOf(entry.canvas);
+    auto *content=previewDocked(main)?state->preview.content.data():main->centralWidget();
+    if(!content)return false;
+    auto *layout=qobject_cast<QBoxLayout*>(content->layout());
+    auto *canvas=content->findChild<QWidget*>("canvasEditor",Qt::FindDirectChildrenOnly);
+    auto *context=content->findChild<QWidget*>("contextContainer",Qt::FindDirectChildrenOnly);
+    if(!layout||layout->direction()!=QBoxLayout::TopToBottom||!canvas||!context)return false;
+    const int before=layout->indexOf(context),canvasIndex=layout->indexOf(canvas);
+    if(before<0||canvasIndex<0)return false;
+    // If the native host already places the toolbar above the preview,
+    // no ownership or restoration is necessary.
+    if(before<canvasIndex)return true;
+    entry={main,context,canvas,layout,before,layout->stretch(before),before-canvasIndex,
+           layout->itemAt(before)->alignment()};
+    layout->removeWidget(context);
+    layout->insertWidget(layout->indexOf(canvas),context,entry.stretch,entry.alignment);
+    return true;
 }
 bool Panels::previewDocked(QMainWindow *main)const {
     return main&&state->preview.main==main&&state->preview.dock&&state->preview.content;

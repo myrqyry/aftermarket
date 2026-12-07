@@ -368,6 +368,12 @@ restored it. Also verified by Qt dock-layout regression tests.
 
 ### Dockable video preview
 
+Aftermarket positions the existing native source toolbar above the preview
+when its UI is active. Properties, Filters, source-specific controls and the
+native context-toolbar visibility action remain OBS-owned. The original
+placement returns on Aftermarket UI teardown. This is the first slice of the
+spatial editing toolbar; annotation modes are not available yet.
+
 The preview normally stays in the center of OBS. To move it into the native
 dock system, open **Tools → Aftermarket → Workspace → Panels** and press **Make preview dockable**. The Preview dock can be
 dragged between dock areas, floated, resized, or closed just like the other

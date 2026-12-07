@@ -30,6 +30,8 @@ public:
     QDockWidget *previewDock(QMainWindow *) const;
     bool setPreviewDocked(QMainWindow *,bool enabled);
     void restorePreview(QMainWindow *);
+    // Reorder the existing native source context bar without reparenting it.
+    bool setSourceToolbarAbove(QMainWindow *,bool enabled);
     QWidget *createPage(QMainWindow *, QWidget *parent);
     void showManager(QMainWindow *);
 protected:

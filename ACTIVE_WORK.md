@@ -1,8 +1,8 @@
 # Active work
 
-## 2026-12-06 — Native preview editing toolbar / spatial copilot (design)
+## 2026-12-06 — Native preview editing toolbar / spatial copilot (relocation verified)
 
-- User wants Photoshop-like tools in the existing native source toolbar above the preview, not a second canvas dock. Product direction and cross-project ownership recorded in [spatial-copilot-toolbar.md](docs/spatial-copilot-toolbar.md). Inspected current Aftermarket Panels, local OBS context bar/preview handlers, obs-draw reference and Soma transform/inspection contracts. No code, install or runtime qualification yet. All five delivery slices remain open.
+- User wants Photoshop-like tools in the existing native source toolbar above the preview, not a second canvas dock. Product direction and cross-project ownership recorded in [spatial-copilot-toolbar.md](docs/spatial-copilot-toolbar.md). Inspected current Aftermarket Panels, local OBS context bar/preview handlers, obs-draw reference and Soma transform/inspection contracts. Native contextContainer reordered in its existing layout on Aftermarket UI activation, reversible on teardown. RED missing API, GREEN 58/58 CTests and isolated native OBS 6/6 checks (above preview, actual widgets, native hide/show, Studio Mode). Evidence /tmp/am-spatial-toolbar-full.log and /tmp/am-source-toolbar.dlBBNS/obs.log. Expanded supplied Sightline competitive blueprint reconciled into private intent, explicit broadcast ink, and agent staging; reuse Sight/Sound/Soma/Timeline rather than duplicate inference. Remaining editing modes, private vector renderer, copilot and motion handoff open; broadcast ink and advanced perception are separate expansion candidates. No live install/push.
 
 ## 2026-12-06 — More interface motion, bounded rendering impact
 

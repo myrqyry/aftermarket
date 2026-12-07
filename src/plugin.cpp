@@ -775,6 +775,8 @@ static bool startCustomUi(){
     // when an output is active or starting/stopping.
     panels->setLayoutMotionGuard([]{return !outputsBusy();});
     if(auto *main=qobject_cast<QMainWindow*>(static_cast<QWidget*>(obs_frontend_get_main_window())))
+        panels->setSourceToolbarAbove(main,true);
+    if(auto *main=qobject_cast<QMainWindow*>(static_cast<QWidget*>(obs_frontend_get_main_window())))
         dockTitleIcons=std::make_unique<augment::DockTitleIcons>(
             main,panels.get(),QDir(QFileInfo(stripConfigPath).absolutePath())
                                .filePath("dock-title-settings.ini"));

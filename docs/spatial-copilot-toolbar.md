@@ -1,6 +1,7 @@
 # Native preview editing toolbar / spatial copilot
 
-Status: accepted product direction, implementation and qualification pending.
+Status: native toolbar relocation implemented and qualified on isolated OBS;
+editing modes, annotation rendering, and copilot handoff remain open.
 The requested outcome is the existing native OBS source/context toolbar
 above the existing preview, with Photoshop-like editing modes. No separate
 annotation dock or duplicate preview as the primary workflow.
@@ -19,8 +20,10 @@ annotation dock or duplicate preview as the primary workflow.
   constraints. Arrows express movement; distinguish one-time placement
   from an explicitly requested animation. Text binds intent to geometry.
   Freehand marks are spatial evidence, not implicit executable operations.
-- Annotations and ghost layouts are private operator UI, never scene
+- Intent annotations and ghost layouts are private operator UI, never scene
   sources, output filters, stream/recording pixels or ordinary projectors.
+  Explicitly published telestration is a separate output path, not a way
+  to expose the intent layer.
   Native source Properties, Filters, Interact and source-specific controls
   keep their existing action and visibility semantics. Respect the native
   context-toolbar hide action and Aftermarket's fixed/dockable preview.
@@ -66,7 +69,7 @@ as the private annotation surface. Respect GPL terms for any reused code.
 
 ## Delivery slices and acceptance
 
-1. Reversible relocation of native contextContainer above canvasEditor,
+1. Implemented: reversible relocation of native contextContainer above canvasEditor,
    with actual native source controls retained. Verify fixed/dockable,
    floating, Studio Mode, narrow width and unloading/restoring.
 2. Real exclusive editor modes on the native preview; default native
@@ -88,3 +91,75 @@ Final acceptance is the full native toolbar and real annotation-to-
 review-to-apply workflow. A toolbar relocation, mockup, schema or
 passing geometry unit test alone is not completion. Preserve the separate
 unfinished Soma UX onboarding work in its own roadmap.
+
+## Expanded telestration blueprint (2026-12-06)
+
+Source: supplied "Competitive Product & Design Blueprint: Sightline
+(obs-sightline)" targeting obs-draw v0.3.3, attachment
+Pasted text(20261207-030941).txt, phases 1–5. This is supporting design
+research; the native preview-first product direction above takes
+precedence over its independent dock/global-overlay-first assumptions.
+Its incumbent bug claims, latency figures, pack sizes, and zero-drop
+guarantees are not verified implementation receipts.
+
+### Three distinct channels
+
+- Private intent: geometry and text for layout/transform and motion
+  requests; never publishable as pixels by an approval shortcut.
+- Human presentation ink: explicit broadcast-enable/publish state,
+  separate from normal editing; optional scene-local and global output
+  paths only after channel ownership, transition and teardown tests.
+- Agent staging: bounded draft annotation objects, never on-air until
+  explicit operator approval; emergency mute for published agent ink.
+  No default auto-air, output-channel acquisition on load, or ambiguous
+  Space shortcut shared with preview pan, snap and approval.
+
+Use retained vector nodes with stable IDs, normalized canvas coordinates
+plus captured scene/collection identity, geometry, style, provenance,
+lifetime and separate undo/redo histories. Bounded byte/point budgets and
+transactional command queues are preferable to full-frame raster undo.
+Start with deterministic fitting and editable raw paths; a classifier
+and morph are optional after meaningful recognition measurements.
+Separate erasing from opacity. Preserve native theme/palette, adapt the
+compact strip to small widths without replacing the requested above-
+preview placement, and use existing Colorway-compatible glyphs.
+
+### Reuse and staged expansion
+
+| Blueprint feature | Integration owner / design boundary |
+|---|---|
+| Native toolbar, shape/arrow/text/spotlight tools, editable vectors, stylus, ink presets, undo, zoom and pan | Aftermarket and a reusable annotation core; native tool input ownership and preview-only rendering first |
+| Human global/per-scene telestration, live cursor, projection, desktop overlay, legacy draw API | Optional later output adapter; explicit arming, ownership and collision tests; do not claim full obs-draw parity yet |
+| Smart Ink beautification | Local deterministic fitting first; optional measured local classifier with raw revert |
+| Semantic snap, OCR anchors, depth/matting, subject lock, per-ROI visual decay | Sight and existing frame pathways first; inspect contracts before adding any new capture or inference |
+| Voice director | Sound's existing local speech/transcript capabilities; explicit PTT/utterance boundaries, no redundant mic pipeline if existing contract suffices |
+| Agent canvas, structured inspect/upsert/remove, approval | Soma/Synapse and existing inter-plugin interfaces; optional external loopback MCP adapter later, not a second inference server |
+| Motion path animation | Timeline; reviewed keyframes and transform readback |
+| Smart expiry and fade | Annotation core, with optional Sight change signals and Sound speech-pause signals |
+
+Check obs-framebridge for existing frame access; AppBridge is currently
+application media transport, not established annotation transport.
+Frame tapping/readback must be bounded and measured, not called
+zero-copy or nonblocking without evidence. ML is off the render thread;
+prioritize the broadcast and verify actual frame timing. No guarantee of
+zero dropped frames. Local-first, no silent cloud substitution, and no
+model download/activation merely because a tool is selected.
+
+Remaining blueprint features are candidates, not completed or
+automatically accepted requirements. First prove private native
+annotation-to-reviewed-action; later qualify explicit broadcast
+telestration, then each perception and external control extension.
+
+### Relocation receipt
+
+Aftermarket now moves the original contextContainer ahead of canvasEditor
+in the existing vertical layout on UI activation. It does not reparent
+or replace source-specific controls. Normal toolbar hide/show is still
+OBS-owned, and destruction restores the original relative position.
+Synthetic Qt tests cover fixed/dockable, visibility, restoration and
+destruction. Full 58/58 CTests; isolated OBS native source-toolbar probe
+6/6 (actual widget identities, above-preview geometry, native toggle,
+Studio Mode and return to ordinary preview). Evidence:
+ /tmp/am-spatial-toolbar-full.log and /tmp/am-source-toolbar.dlBBNS/obs.log.
+No live OBS installation, mixed-DPI/Wayland or live performance
+qualification; toolbar modes/annotation engine are still unimplemented.
