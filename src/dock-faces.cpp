@@ -18,6 +18,7 @@
 #include <QEvent>
 #include <QFontMetrics>
 #include <QVariantAnimation>
+#include <QSignalBlocker>
 #include <QPainter>
 #include <QPaintEvent>
 #include <QTransform>
@@ -52,9 +53,39 @@ public:
         setFocusPolicy(Qt::NoFocus);
         parent->installEventFilter(this);
     }
-    void setProgress(qreal value){
+    void sample(QVariantAnimation *animation,qreal value){
+        const int time=animation->currentTime();
+        if(time!=0&&time!=animation->duration()&&qAbs(time-paintedTime_)<motionFrameIntervalMs)return;
+        paintedTime_=time;
         progress_=qBound(qreal(0),value,qreal(1));
         update();
+    }
+    bool prepareReverse(){
+        auto *animation=findChild<QVariantAnimation*>("aftermarket-view-flip-motion");
+        if(!isVisible()||!animation||animation->state()==QAbstractAnimation::Stopped)return false;
+        animation->pause();
+        // The actual painted time can lag the Qt clock by one frame budget.
+        // Resume from that exact image, not an unpainted clock sample.
+        {
+            QSignalBlocker guard(animation);
+            animation->setDirection(animation->direction()==QAbstractAnimation::Forward?
+                QAbstractAnimation::Backward:QAbstractAnimation::Forward);
+            animation->setCurrentTime(paintedTime_);
+        }
+        parentWidget()->removeEventFilter(this);
+        return true;
+    }
+    void finishReverse(QWidget *destination){
+        if(!destination->isVisible()||size()!=destination->size()) {cancel();return;}
+        setParent(destination);
+        destination->installEventFilter(this);
+        setGeometry(destination->rect());show();raise();update();
+        auto *animation=findChild<QVariantAnimation*>("aftermarket-view-flip-motion");
+        if(!animation||(animation->direction()==QAbstractAnimation::Backward&&paintedTime_==0)||
+            (animation->direction()==QAbstractAnimation::Forward&&paintedTime_==animation->duration())){
+            cancel();return;
+        }
+        animation->resume();
     }
     void cancel(){
         hide();
@@ -106,6 +137,7 @@ protected:
 private:
     QPixmap outgoing_,incoming_;
     qreal progress_=0;
+    int paintedTime_=0;
 };
 }
 struct DockFaces::State {
@@ -278,9 +310,6 @@ bool DockFaces::showBack(QDockWidget *dock,bool visible) {
     auto *stack=it->stack.data();
     auto *destination=visible?it->alternate.data():it->native.data();
     if(stack->currentWidget()==destination)return true;
-    // Keep only the latest transition during rapid user reversals.
-    if(it->transition)delete it->transition.data();
-    it->transition=nullptr;
     // Snapshot each face only once, with a physical-pixel limit. Native
     // page roots are supported, but separate native child windows and GPU
     // surfaces cannot be reliably captured/composited. Never substitute a
@@ -301,42 +330,52 @@ bool DockFaces::showBack(QDockWidget *dock,bool visible) {
         stack->isVisible()&&stack->width()>0&&stack->height()>0&&
         stack->style()->styleHint(QStyle::SH_Widget_Animate,nullptr,stack)&&
         compositable(stack->currentWidget())&&compositable(destination);
-    const QPixmap outgoing=animate?stack->currentWidget()->grab():QPixmap{};
-    stack->setCurrentWidget(destination);
-    const QPixmap incoming=animate?destination->grab():QPixmap{};
-    if(!outgoing.isNull()&&!incoming.isNull()){
-        auto *surface=new FlipFrame(outgoing,incoming,destination);
-        surface->setGeometry(destination->rect());
-        surface->show();
-        surface->raise();
-        auto *animation=new QVariantAnimation(surface);
-        animation->setObjectName("aftermarket-view-flip-motion");
-        animation->setDuration(210);
-        animation->setStartValue(0.0);
-        animation->setEndValue(1.0);
-        animation->setEasingCurve(QEasingCurve::InOutSine);
-        QPointer<FlipFrame> safe=surface;
-        QPointer<QDockWidget> target=dock;
-        connect(animation,&QVariantAnimation::valueChanged,surface,
-            [this,safe,animation,budget=MotionFrameBudget{}](const QVariant &value) mutable {
-                if(!safe)return;
-                if(!safe->isVisible()||!state->motionEnabled||!state->motionEnabled()){
-                    safe->cancel();return;
+    // Reversal retains the two original snapshots. Move the click-through
+    // overlay to the newly selected page (including native page roots).
+    const bool reverse=animate&&it->transition&&it->transition->prepareReverse();
+    if(!reverse&&it->transition){delete it->transition.data();it->transition=nullptr;}
+    if(reverse){
+        QPointer<FlipFrame> surface=it->transition;
+        stack->setCurrentWidget(destination);
+        if(surface)surface->finishReverse(destination);
+    }else{
+        const QPixmap outgoing=animate?stack->currentWidget()->grab():QPixmap{};
+        stack->setCurrentWidget(destination);
+        const QPixmap incoming=animate?destination->grab():QPixmap{};
+        if(!outgoing.isNull()&&!incoming.isNull()){
+            auto *surface=new FlipFrame(outgoing,incoming,destination);
+            surface->setGeometry(destination->rect());
+            surface->show();
+            surface->raise();
+            auto *animation=new QVariantAnimation(surface);
+            animation->setObjectName("aftermarket-view-flip-motion");
+            animation->setDuration(210);
+            animation->setStartValue(0.0);
+            animation->setEndValue(1.0);
+            animation->setEasingCurve(QEasingCurve::InOutSine);
+            QPointer<FlipFrame> safe=surface;
+            QPointer<QDockWidget> target=dock;
+            connect(animation,&QVariantAnimation::valueChanged,surface,
+                [this,safe,animation](const QVariant &value) {
+                    if(!safe)return;
+                    if(!safe->isVisible()||!state->motionEnabled||!state->motionEnabled()){
+                        safe->cancel();return;
+                    }
+                    // QVariantAnimation samples elapsed time on the GUI clock.
+                    // Paint only the two immutable pixmaps; no frame recapture,
+                    // layout mutation or queue of missed intermediate frames.
+                    safe->sample(animation,value.toReal());
+                });
+            connect(animation,&QVariantAnimation::finished,this,[this,target,safe]{
+                if(target){
+                    auto it=state->entries.find(target);
+                    if(it!=state->entries.end()&&it->transition==safe)it->transition=nullptr;
                 }
-                // QVariantAnimation samples elapsed time on the GUI clock.
-                // Paint only the two immutable pixmaps; no frame recapture,
-                // layout mutation or queue of missed intermediate frames.
-                if(budget.advance(animation->currentTime(),animation->duration()))safe->setProgress(value.toReal());
+                if(safe){safe->hide();safe->deleteLater();}
             });
-        connect(animation,&QVariantAnimation::finished,this,[this,target,safe]{
-            if(target){
-                auto it=state->entries.find(target);
-                if(it!=state->entries.end()&&it->transition==safe)it->transition=nullptr;
-            }
-            if(safe){safe->hide();safe->deleteLater();}
-        });
-        it->transition=surface;
-        animation->start();
+            it->transition=surface;
+            animation->start();
+        }
     }
     // The native dock title already renders the real name.
     positionTitleButtons(dock);

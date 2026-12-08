@@ -127,7 +127,14 @@ static void probe(){
          emerging>0&&emerging<back&&frames[0]!=frames[4];
    }
    check("two_face_geometry",geometry);
+   // The same overlay and immutable snapshots must survive reversal.
+   QPointer<QWidget> previous=surface;
+   QPointer<QVariantAnimation> previousAnimation=anim;
+   const auto frameBefore=surface?surface->grab().toImage():QImage{};
    switchPage(false,"reverse_bounded_capture");
+   check("reverse_same_frame",previous&&previousAnimation&&previous->parentWidget()==original&&
+       previousAnimation->direction()==QAbstractAnimation::Backward&&previous->grab().toImage()==frameBefore);
+
    check("one_overlay",stack->findChildren<QWidget*>("aftermarket-view-flip").size()==1);
  });
  QTimer::singleShot(1900,qApp,[]{

@@ -167,7 +167,23 @@ int main(int argc,char **argv) {
   REQUIRE(bounds(incoming,blue,l)<bounds(incoming,blue,r));
   REQUIRE(back->paints==beforeSample); // frames never recapture the live widgets
   REQUIRE(stack->currentWidget()==back&&back->isVisible());
-  flip->click();app.processEvents(); // rapid reversal cancels previous
+  // Reverse from a partially rotated incoming face, not its endpoint.
+  const auto beforeReverse=surface->grab().toImage();
+  QPointer<QWidget> originalSurface=surface;
+  QPointer<QVariantAnimation> originalMotion=flipMotion;
+  flip->click();
+  REQUIRE(originalSurface&&originalMotion&&originalSurface->parentWidget()==native);
+  REQUIRE(originalMotion->direction()==QAbstractAnimation::Backward);
+  REQUIRE(originalSurface->grab().toImage()==beforeReverse);
+  originalMotion->pause();
+  originalMotion->setCurrentTime(140);
+  const auto reversing=originalSurface->grab().toImage();
+  REQUIRE(count(reversing,blue)>0&&count(reversing,blue)<count(beforeReverse,blue));
+  flip->click();
+  REQUIRE(originalSurface&&originalMotion&&originalMotion->direction()==QAbstractAnimation::Forward);
+  REQUIRE(originalSurface->grab().toImage()==reversing);
+  flip->click();
+  app.processEvents();
   REQUIRE(!faces.backVisible(a)&&native->isVisible());
   REQUIRE(stack->findChildren<QWidget*>("aftermarket-view-flip").size()==1);
   QEventLoop finishLoop;

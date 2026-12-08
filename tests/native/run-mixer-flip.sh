@@ -21,5 +21,5 @@ set -e
 echo "OBS_EXIT=$rc"
 grep -E "FLIPCHECK|FLIPMETRIC|FLIPDETAIL" "$root/obs.log" || true
 [[ "$rc" == 0 ]]
-[[ $(grep -c 'FLIPCHECK .*=[1]$' "$root/obs.log") == 10 ]]
+[[ $(grep -c 'FLIPCHECK .*=[1]$' "$root/obs.log") == 11 ]]
 ! grep -q 'FLIPCHECK .*=[0]$' "$root/obs.log"

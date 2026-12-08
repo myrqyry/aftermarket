@@ -4986,3 +4986,19 @@ rebuild and focused property-columns test passed. Evidence
 /tmp/am-stack-{red,section,graph,window-final,full-test}.log.
 No live install/push; other platforms, extreme long labels and all
 provider-specific property forms not independently qualified.
+
+## 2026-12-07 — Interruptible Audio Mixer / AudioBus flip
+
+Kodi-inspired reversible animation using existing Qt GUI-thread motion. Rapid
+reversal retains the original two snapshots, retargets from the last painted
+clock sample (not an unpainted intermediate Qt clock value), and reuses the
+same click-through overlay inside the newly selected native page. Reverse
+again without recapturing. Native selection is immediate; unsafe/hidden/
+resized surfaces or reduced motion still settle without decoration. No new
+render-thread work or layout animation. RED dock-faces test showed the old
+overlay was destroyed; GREEN exact painted image on both reversals, correct
+backward geometry, one overlay and settled identity. Full 60/60 CTests;
+actual isolated native OBS mixer 11/11, reverse same-frame equality and zero
+synchronous front/back paints (initial flip one each). Evidence
+/tmp/am-flip-{red,green,full,native}.log. No live-output or cross-platform
+performance qualification; no installation or push.

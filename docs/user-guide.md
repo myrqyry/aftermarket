@@ -1710,10 +1710,9 @@ docks remain governed by the existing native restrictions. Switching between
 **Audio Mixer and AudioBus** uses a **210 ms two-sided perspective flip**.
 The outgoing face rotates away to its edge; the incoming face rotates in
 from the opposite edge. The two bounded snapshots are captured once per
-switch, then only their immutable pixmaps are transformed with InOutSine
+completed flip sequence, then only their immutable pixmaps are transformed with InOutSine
 easing. The real destination is selected immediately and the overlay is
-click-through. Reversing, hiding, resizing or changing the theme discards
-the overlay. Oversized panels (above 1,048,576 physical pixels) and either
+click-through. Reversing an active flip retraces the last painted frame using the same snapshots and a reversed elapsed-time clock; the destination is still selected immediately. Hiding, incompatible geometry, resizing or changing the theme discards the overlay. Oversized panels (above 1,048,576 physical pixels) and either
 page with separate native/GPU child surfaces switch immediately rather
 than substituting a different animation. Native QWidget page roots are
 supported by painting inside the destination, without a new native window.
