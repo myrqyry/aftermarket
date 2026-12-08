@@ -187,6 +187,10 @@ of being clipped. The optional hamburger menu frees additional space.
 [Workspace guide](docs/user-guide.md#workspace-and-dock-controls) ·
 [Dock layouts reference](docs/dock-layouts.md)
 
+### Preview drawing and telestration
+
+The native source toolbar sits above the preview. Use Region, Arrow or Ink for private Studio annotations, or switch to Live and **On air** for audience-visible ink. Pick samples the current video color; Undo and Clear affect only the selected layer. Drawing requires a fitted, unlocked X11 preview; Live and pixel sampling require ordinary (non-Studio-Mode) preview. Changing scenes or hiding the toolbar clears the marks. Soma annotation handoff is not implemented. See [preview controls](docs/user-guide.md#dockable-video-preview).
+
 ### Cue Deck
 
 Use **Tools → Aftermarket → Workspace → Cue Deck** to create named sequences of saved
@@ -388,7 +392,7 @@ palette. Optional refinements include:
 - End or middle ellipses for long labels, while preserving actual names.
 - Hover-revealed dock overflow buttons, including the Audio Mixer; keyboard access and open-menu feedback remain available without shifting titles.
 - Theme-aware Settings gear anchored at the far-right edge of the native menu bar, independent of the optional Action Strip and transient health warnings.
-- Responsive source/filter property columns (Auto, 1, up to 2, or up to 3), including independently reflowing collapsible native property groups. Auto measures available width, prefers two useful columns over three cramped ones, keeps paths and oversized controls full-width, and adds subtle theme-aware row dividers.
+- Responsive source/filter property columns (Auto, 1, up to 2, or up to 3), including independently reflowing collapsible native property groups. Auto measures available width, prefers two useful columns over three cramped ones, keeps paths and oversized controls full-width, stacks captions directly above adapted controls with separation between settings, and adds subtle theme-aware row dividers.
 - Named source/filter property and whole filter-chain presets directly in the native Defaults/OK/Close footer, with portable JSON import/export.
 - Gradient tracks and optional native dock titlebar accents or full-header gradients: Flow, Reverse, Ping-pong, Breathing, Shimmer, Drift, Aurora, Tide, Bloom, Orbit, Nebula, Vortex, Ripple and Static, using one shared palette, loop and clock. Organic styles deform and blend cyclic color bands; spatial styles render radial, spiral and mesh color fields in two dimensions; loop durations extend to 60 seconds, with adjustable 50–400% gradient size, independent 0–300% titlebar intensity (200% full color, above 200% boosted pigment) and 0–100% accent strength. Both strengths default to 100% (the existing appearance); zero restores native surfaces and keeps a functional gain arc. Native meter colors are independent. Optional **Dither gradients** reduces 8-bit banding with stationary physical-pixel ordered or noise patterns and adjustable 0–100% strength and 1–16 physical-pixel cell size and 1–32 color step; off by default.
 - Animated menu artwork (soft, pop, spin, fade and lift), dock collapse, and a reversible two-sided perspective flip between Audio Mixer and AudioBus that retraces the last painted frame when interrupted. Aftermarket-owned dock, Studio and Action Strip toggle controls have subtle animated state feedback. Native menu-row accents and hover-revealed dock overflow glyphs also animate. Bounded elapsed-time steps, partial repaint regions, cached audio metadata, hidden-widget skipping and idle timers reduce GUI work; active outputs bypass repeated dock layout resizing. Disable Motion for immediate transitions.

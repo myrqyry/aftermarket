@@ -377,7 +377,11 @@ placement returns on Aftermarket UI teardown. The spatial editing rail offers Ed
 Undo and Clear. Escape returns to native editing. Private marks are
 session-only and clear on scene changes or toolbar hiding. Drawing is
 currently enabled only on fitted, unlocked X11 previews; the annotations
-are not sent to Soma yet. The Studio layer is private; select Live to\ndraw audience-visible ink and use **On air** to hide or restore it.\nUndo/Clear affect only the selected layer, and existing marks keep their\ncolors. **Pick** samples a video pixel; click the swatch to choose a color.\nLive ink and video sampling require ordinary (non-Studio-Mode) OBS preview\nfor now. Hiding the toolbar or changing scenes clears both layers.
+are not sent to Soma yet. The Studio layer is private; select Live to\ndraw audience-visible ink and use **On air** to hide or restore it.
+Undo/Clear affect only the selected layer, and existing marks keep their
+colors. **Pick** samples a video pixel; click the swatch to choose a color.
+Live ink and video sampling require ordinary (non-Studio-Mode) OBS preview
+for now. Hiding the toolbar or changing scenes clears both layers.
 
 The preview normally stays in the center of OBS. To move it into the native
 dock system, open **Tools → Aftermarket → Workspace → Panels** and press **Make preview dockable**. The Preview dock can be
