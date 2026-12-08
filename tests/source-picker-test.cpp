@@ -168,6 +168,14 @@ int main(int argc,char **argv){
    EXPECT(!rows->item(1)->icon().isNull());
    auto thumbnail=rows->item(1)->icon().pixmap(64,36).toImage();
    EXPECT(!thumbnail.isNull()&&thumbnail.pixelColor(32,18)==QColor("#c32a86"));
+   QStringList requested;QPixmap shared(96,54);shared.fill(QColor("#a12b3c"));
+   picker.setThumbnailProvider([&](QWidget*,const QStringList&names){
+    requested=names;QHash<QString,QPixmap> result;if(names.contains("Backdrop"))result.insert("Backdrop",shared);return result;
+   });
+   QEventLoop sharedWait;QTimer::singleShot(200,&sharedWait,&QEventLoop::quit);sharedWait.exec();
+   EXPECT(requested.contains("Backdrop"));
+   EXPECT(rows->item(1)->icon().pixmap(64,36).toImage().pixelColor(32,18)==QColor("#a12b3c"));
+   picker.setThumbnailProvider({});
    // OBS updates a thumbnail asynchronously without replacing the card.
    auto *card=n.cards->findChildren<QPushButton*>().last();
    QPixmap changed(90,160);changed.fill(QColor("#2345cd"));

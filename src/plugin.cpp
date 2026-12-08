@@ -424,6 +424,26 @@ static UnsceneReveal unsceneReveal(){
     auto *module=obs_get_module("unscene");auto *library=module?obs_get_module_lib(module):nullptr;
     return library?reinterpret_cast<UnsceneReveal>(os_dlsym(library,"unscene_reveal_placement_v1")):nullptr;
 }
+// Optional, versioned Unscene service; same Qt GUI thread and runtime.
+static QHash<QString,QPixmap> sharedPickerThumbnails(QWidget*consumer,const QStringList&names){
+    using Request=bool (*)(QWidget*,const QStringList*,QHash<QString,QPixmap>*);
+    QHash<QString,QPixmap> result;
+    auto*module=obs_get_module("unscene");auto*library=module?obs_get_module_lib(module):nullptr;
+    auto request=library?reinterpret_cast<Request>(os_dlsym(library,"unscene_picker_thumbnails_v1")):nullptr;
+    if(!request)return result;
+    QStringList ids;QHash<QString,QString> byName;
+    for(const auto&name:names.mid(0,32)){
+        auto*s=obs_get_source_by_name(name.toUtf8().constData());
+        if(!s)continue;
+        if(!obs_source_removed(s)&&(obs_source_get_output_flags(s)&OBS_SOURCE_VIDEO)){
+            const auto id=QString::fromUtf8(obs_source_get_uuid(s));if(!id.isEmpty()){ids.append(id);byName.insert(name,id);}
+        }
+        obs_source_release(s);
+    }
+    QHash<QString,QPixmap> cached;
+    if(request(consumer,&ids,&cached))for(auto it=byName.cbegin();it!=byName.cend();++it){auto pix=cached.value(it.value());if(!pix.isNull())result.insert(it.key(),pix);}
+    return result;
+}
 static bool revealQuickFindPlacement(const augment::QuickFindEntry &entry){
     const auto reveal=unsceneReveal();if(!reveal)return false;
     for(const auto &placement:entry.placements)
@@ -833,6 +853,7 @@ static bool startCustomUi(){
         sourcePicker=std::make_unique<augment::SourcePicker>(
             main,QDir(QFileInfo(stripConfigPath).absolutePath())
                 .filePath("source-picker.ini"));
+    if(sourcePicker)sourcePicker->setThumbnailProvider(sharedPickerThumbnails);
     if(auto *main=qobject_cast<QMainWindow*>(static_cast<QWidget*>(obs_frontend_get_main_window()))){
         healthStats=std::make_unique<augment::HealthStats>(main,QDir(QFileInfo(stripConfigPath).absolutePath()).filePath("health-stats.ini"),sampleHealth);
         setHealthResources(healthStats->enabled());

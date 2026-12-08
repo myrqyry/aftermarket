@@ -100,9 +100,12 @@ struct ExistingRows {
     QPointer<QLabel> empty;
     QVector<QPointer<QAbstractButton>> buttons;
     QStringList names;
+    SourcePicker::ThumbnailProvider provider;
+    QHash<QString,QPixmap> shared;
     void updateThumbnail(QListWidgetItem *item,QAbstractButton *button){
         const auto *label=button?button->findChild<QLabel*>("thumbnail"):nullptr;
-        const QPixmap native=label?label->pixmap():QPixmap{};
+        const QPixmap better=shared.value(item->text());
+        const QPixmap native=!better.isNull()?better:(label?label->pixmap():QPixmap{});
         const qint64 key=native.isNull()?0:native.cacheKey();
         if(item->data(ThumbnailKeyRole).isValid()&&
            item->data(ThumbnailKeyRole).toLongLong()==key)return;
@@ -111,8 +114,8 @@ struct ExistingRows {
             item->setIcon(QIcon{});
             return;
         }
-        // Copy OBS's existing thumbnail, never capture or render the source
-        // ourselves. Preserve aspect ratio and give every preview equal space.
+        // Prefer shared cached pixels; otherwise copy OBS's native card.
+        // No capture happens in the picker UI. Preserve aspect ratio.
         const qreal dpr=list->devicePixelRatioF();
         QPixmap tile(ThumbnailSize*dpr);
         tile.setDevicePixelRatio(dpr);
@@ -158,12 +161,19 @@ struct ExistingRows {
             auto *item=list->item(i);
             const bool shown=item->text().contains(query,Qt::CaseInsensitive);
             item->setHidden(!shown);
-            if(shown)updateThumbnail(item,buttons[i]);
+
             item->setSelected(buttons[i]&&buttons[i]->isChecked());
             item->setFlags(buttons[i]&&buttons[i]->isEnabled()?
                 Qt::ItemIsEnabled|Qt::ItemIsSelectable:Qt::NoItemFlags);
             if(shown)++matching;
         }
+        QStringList visibleNames;
+        for(int i=0;i<list->count()&&visibleNames.size()<32;++i){
+            auto *item=list->item(i);
+            if(!item->isHidden()&&list->viewport()->rect().intersects(list->visualItemRect(item)))visibleNames.append(item->text());
+        }
+        shared=provider?provider(list,visibleNames):QHash<QString,QPixmap>{};
+        for(int i=0;i<list->count();++i)if(!list->item(i)->isHidden())updateThumbnail(list->item(i),buttons[i]);
         if(empty)empty->setVisible(matching==0);
     }
     void choose(QListWidgetItem *item){
@@ -293,6 +303,10 @@ void SourcePicker::embed(QDialog *dialog){
     types->setCurrentIndex(recentIndex);
     auto state=std::make_shared<ExistingRows>();
     state->frame=frame;state->list=rows;state->search=search;state->empty=empty;
+    QPointer<SourcePicker> self=this;
+    state->provider=[self](QWidget*w,const QStringList&names){
+        return self&&self->thumbnailProvider_?self->thumbnailProvider_(w,names):QHash<QString,QPixmap>{};
+    };
     auto selectType=[list,types,typeItems,state]{
         const int index=types->currentIndex();
         if(index>=0&&index<typeItems.size()){

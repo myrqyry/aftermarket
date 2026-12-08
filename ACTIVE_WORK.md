@@ -1,5 +1,10 @@
 # Active work
 
+## 2026-12-07 — Shared existing-source snapshots
+
+- Add existing optionally resolves Unscene’s versioned thumbnail service on the GUI thread. Map visible native card names to current source UUIDs, prefer shared cached pixmaps, preserve native card fallback and selection. No additional graphics capture pipeline.
+- 60/60 CTests; combined native OBS 6/6 verifies both actual picker pixels, same cached pixmap identity, showing-reference release and unchanged Program. Evidence /tmp/shared-picker-thumb-qualified.log and /tmp/unscene-picker-thumbnails.zwGNI9. Unscene owns output gating; production render overhead not benchmarked.
+
 ## 2026-12-06 — Studio/Live layers and color tools
 
 - Separate private Studio and audience-visible Live vectors, selected-layer undo/clear, per-mark colors, native swatch/color chooser, actual rendered-program eyedropper, and independent On air visibility. Live private OBS source occupies a free high output channel, checks ownership and releases only its own channel; Studio never enters the output adapter. Retained hidden Live ink can be restored explicitly. Bounded rasterization on change and interim drag updates every 100 ms; final on release. One-shot GPU pixel copy/readback, no desktop sampling. RED release-only drag, GREEN native OBS probe 23/23 including actual program pixels, occupied channel preservation, color and layer isolation. Evidence /tmp/am-spatial-live-final-native.log, /tmp/am-spatial-tools.FJV29N/obs.log, /tmp/am-spatial-live-final-full.log. Fitted unlocked X11 only; Live and eyedropper unavailable in OBS Studio Mode, SDR sampling only. No encoder/HDR/cross-platform/live latency qualification, no live install or push. Soma/Timeline handoff and distinct native edit modes remain open.

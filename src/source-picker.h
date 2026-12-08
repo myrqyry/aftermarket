@@ -2,6 +2,11 @@
 #include <QObject>
 #include <QPointer>
 #include <QString>
+#include <QStringList>
+#include <QHash>
+#include <QPixmap>
+#include <functional>
+class QWidget;
 class QMainWindow;
 class QDialog;
 class QEvent;
@@ -14,11 +19,14 @@ public:
     ~SourcePicker() override;
     bool enabled()const{return enabled_;}
     bool setEnabled(bool);
+    using ThumbnailProvider=std::function<QHash<QString,QPixmap>(QWidget*,const QStringList&)>;
+    void setThumbnailProvider(ThumbnailProvider provider){thumbnailProvider_=std::move(provider);}
 private:
     bool eventFilter(QObject*,QEvent*) override;
     void embed(QDialog*);
     QPointer<QMainWindow> main_;
     QString settingsFile_;
     bool enabled_=true;
+    ThumbnailProvider thumbnailProvider_;
 };
 }
