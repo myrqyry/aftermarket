@@ -35,7 +35,7 @@ int main(int argc,char **argv){
  auto *outer=new QVBoxLayout(&dialog);
  auto *view=new OBSPropertiesView(&dialog);outer->addWidget(view);view->setWidgetResizable(true);
  auto *container=new QWidget;container->setObjectName("PropertiesContainer");
- auto *form=new QFormLayout(container);
+ auto *form=new QFormLayout(container);form->setVerticalSpacing(12);
  QList<QSpinBox*> spins;
  for(int i=0;i<6;++i){
   auto *spin=new QSpinBox;spin->setValue(i+11);spins.append(spin);
@@ -52,15 +52,24 @@ int main(int argc,char **argv){
  REQUIRE(form->rowCount()==8&&dividers(container).isEmpty());
  auto *firstLabel=qobject_cast<QLabel*>(form->itemAt(0,QFormLayout::LabelRole)->widget());
  REQUIRE(firstLabel&&firstLabel->geometry().bottom()<spins[0]->geometry().top());
+ auto gap=[](QWidget*label,QWidget*control){return control->geometry().top()-label->geometry().bottom()-1;};
+ auto *secondLabel=qobject_cast<QLabel*>(form->itemAt(1,QFormLayout::LabelRole)->widget());
+ REQUIRE(secondLabel&&secondLabel->contentsMargins().top()>=3);
+ REQUIRE(gap(firstLabel,spins[0])<=3);
+
 
  // Earlier Auto breakpoints: a compact native form should not wait for
  // 680/1020 usable pixels to use a second/third column.
  dialog.resize(620,480);settle();
  REQUIRE(spins[0]->y()==spins[1]->y()&&spins[0]->x()<spins[1]->x());
  REQUIRE(firstLabel->geometry().bottom()<spins[0]->geometry().top());
+ REQUIRE(gap(firstLabel,spins[0])<=3);
+
 
  REQUIRE(spins[2]->y()>spins[0]->y());
  REQUIRE(dividers(container).size()==2);
+ auto *packedGrid=container->findChild<QGridLayout*>("aftermarket-property-columns");
+ REQUIRE(packedGrid&&packedGrid->cellRect(2,0).height()>=4);
  for(auto *line:dividers(container)){
   REQUIRE(line->height()==1&&line->isVisible()&&line->focusPolicy()==Qt::NoFocus);
   REQUIRE(line->testAttribute(Qt::WA_TransparentForMouseEvents));
@@ -97,6 +106,8 @@ int main(int argc,char **argv){
  columns.setMode(1);settle();
  REQUIRE(form->rowCount()==8&&spins[0]->y()<spins[1]->y()&&spins[0]->value()==42);
  REQUIRE(form->rowWrapPolicy()!=QFormLayout::WrapAllRows);
+ REQUIRE(form->verticalSpacing()==12);
+ REQUIRE(secondLabel->contentsMargins().top()==0);
  REQUIRE(firstLabel->geometry().top()<=spins[0]->geometry().bottom()&&firstLabel->geometry().bottom()>=spins[0]->geometry().top());
 
  REQUIRE(hidden->isHidden());

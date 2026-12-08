@@ -171,7 +171,7 @@ rows rather than squeezing compact fields. Adjacent compact groups can share a r
 each native section independently reflows its internal compact rows using
 its own available width, rather than the outer dialog width. File
 paths, multiline text, complex controls, and other unrecognized or oversized
-rows remain full-width with captions above their controls in adapted modes. OBS's existing widgets and
+rows remain full-width with captions above their controls in adapted modes. Caption-to-control spacing is deliberately tight, with extra separation above the next caption or between packed bands. Stacked Colorway numeric sliders omit redundant vertical padding while preserving the theme's track height and horizontal edge padding. Native layout mode restores the original spacing and local styles. OBS's existing widgets and
 callbacks are preserved, and replacement property containers reflow after
 native property reloads. This applies to source Properties and Filters
 dialogs, not every unrelated OBS settings page. Apply/OK saves the preference
@@ -1056,7 +1056,7 @@ Out-of-band edits are not silently overwritten. There is no automatic
 retry or second undo stack. The native history is not a persistent
 preset library.
 
-The graph stacks setting captions above their controls, keeping checkbox
+The graph stacks setting captions directly above their controls (1 px internal spacing, 6 px between settings), keeping checkbox
 labels inline. It uses Aftermarket's property metadata adapter and native Qt
 controls; it does not embed a copied OBS private property editor.
 Unsupported properties use the original OBS dialog. Property search,

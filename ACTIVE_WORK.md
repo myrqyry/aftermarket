@@ -1,5 +1,10 @@
 # Active work
 
+## 2026-12-07 — Tight stacked property captions
+
+- Native responsive forms use 1 px caption/editor spacing with extra padding above subsequent captions and space around packed row dividers. Restore native spacing and margins on mode change. In active Colorway only, stacked numeric pairs omit redundant vertical slider padding (preserve track minimum and horizontal padding); original local stylesheet restored. Graph settings use 1 px internal and 6 px inter-setting spacing.
+- RED label gap fixture; GREEN 60/60 final CTests, 14/14 native section checks with actual Colorway caption-to-spin gap 2 px (previous attempt measured 9 px), screenshot inspected. Graph native 87/87 passed before final native-only Colorway slider refinement; graph code unchanged since. Native sessions report two outstanding allocations, pre-existing and undiagnosed. Evidence /tmp/am-caption-spacing-final-full.log, /tmp/am-caption-spacing-colorway-native.log, /tmp/am-caption-spacing-native-graph.log and /tmp/am-section-layout.UdCgoJ/wide.png.
+
 ## 2026-12-07 — Shared existing-source snapshots
 
 - Add existing optionally resolves Unscene’s versioned thumbnail service on the GUI thread. Map visible native card names to current source UUIDs, prefer shared cached pixmaps, preserve native card fallback and selection. No additional graphics capture pipeline.

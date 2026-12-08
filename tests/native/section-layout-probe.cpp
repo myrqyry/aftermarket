@@ -6,6 +6,7 @@
 #include <QFormLayout>
 #include <QGridLayout>
 #include <QSlider>
+#include <QStyle>
 #include <QLabel>
 #include <QGroupBox>
 #include <QScrollArea>
@@ -57,6 +58,17 @@ static void wide(){
    stacked=caption&&caption->geometry().bottom()<sliders[0]->geometry().top()&&caption->x()<=sliders[0]->x();
   }
   check("stacked_native_labels",stacked);
+  auto*caption=grid&&grid->itemAtPosition(0,0)?grid->itemAtPosition(0,0)->widget():nullptr;
+  const int gap=caption&&fields.size()==6?fields[0]->geometry().top()-caption->geometry().bottom()-1:999;
+  auto*fieldItem=grid?grid->itemAtPosition(1,0):nullptr;
+  if(fieldItem&&caption){
+   auto r=fieldItem->geometry(),cr=caption->geometry(),sr=fields[0]->geometry();
+   auto margins=fieldItem->layout()?fieldItem->layout()->contentsMargins():QMargins{};
+   blog(LOG_INFO,"SECTIONDETAIL caption gap=%d label=%d,%d field=%d,%d spin=%d,%d margins=%d,%d row0=%d row1=%d",gap,cr.y(),cr.height(),r.y(),r.height(),sr.y(),sr.height(),margins.top(),margins.bottom(),grid->cellRect(0,0).height(),grid->cellRect(1,0).height());
+  }
+  if(!sliders.isEmpty()){auto*s=sliders[0];blog(LOG_INFO,"SECTIONDETAIL slider geom=%d hint=%d minhint=%d min=%d max=%d spin hint=%d thickness=%d",s->height(),s->sizeHint().height(),s->minimumSizeHint().height(),s->minimumHeight(),s->maximumHeight(),fields[0]->sizeHint().height(),s->style()->pixelMetric(QStyle::PM_SliderThickness,nullptr,s));}
+  check("tight_caption_gap",gap>=0&&gap<=3&&grid->cellRect(2,0).height()>=4);
+
   const auto dividers=group->findChildren<QWidget*>("aftermarket-property-row-divider");
   bool lines=dividers.size()==2;
   for(auto *line:dividers)lines&=line->height()==1&&line->isVisible()&&line->width()>group->width()/2;

@@ -656,6 +656,11 @@ static void run(){
  check("inline_gamma",control&&control->isVisible());
  auto*gammaLabel=control?control->parentWidget()->findChild<QLabel*>(QString("aftermarket-graph-%1-label-gamma").arg(QString::fromUtf8(obs_source_get_uuid(a)))):nullptr;
  check("stacked_gamma_label",gammaLabel&&gammaLabel->buddy()==control&&gammaLabel->geometry().bottom()<control->geometry().top()&&control->width()>200);
+ const int gammaGap=control&&gammaLabel?control->geometry().top()-gammaLabel->geometry().bottom()-1:999;
+ auto*contrastLabel=qobject_cast<QLabel*>(find("label-contrast"));
+ const int nextGap=control&&contrastLabel?contrastLabel->geometry().top()-control->geometry().bottom()-1:-1;
+ check("tight_graph_caption_gap",gammaGap>=0&&gammaGap<=2&&nextGap>=4);
+
 
  if(control){control->setValue(.42);QMetaObject::invokeMethod(control,"editingFinished");}
  wait(300);check("native_setting",std::abs(gamma(a)-.42)<.001&&std::abs(gamma(b))<.001);

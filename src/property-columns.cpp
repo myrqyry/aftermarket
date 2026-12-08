@@ -64,6 +64,9 @@ struct Entry {
     QFormLayout::RowWrapPolicy nativeWrap=QFormLayout::DontWrapRows;
     QFormLayout::FieldGrowthPolicy nativeGrowth=QFormLayout::AllNonFixedFieldsGrow;
     Qt::Alignment nativeAlignment;
+    int nativeVerticalSpacing=-1;
+    QList<QPair<QPointer<QWidget>,QMargins>> captionMargins;
+    QList<QPair<QPointer<QSlider>,QString>> sliderStyles;
 };
 bool compactField(QLayoutItem *item){
     if(!item)return false;
@@ -122,6 +125,11 @@ void addGridItem(QGridLayout *grid,QLayoutItem *item,int row,int col,int span,Qt
 void restore(Entry &entry){
     if(!entry.form)return;
     auto *form=entry.form.data();
+    for(auto &caption:entry.captionMargins)if(caption.first)caption.first->setContentsMargins(caption.second);
+    entry.captionMargins.clear();
+    for(auto &slider:entry.sliderStyles)if(slider.first)slider.first->setStyleSheet(slider.second);
+    entry.sliderStyles.clear();
+    form->setVerticalSpacing(entry.nativeVerticalSpacing);
     for(auto &run:entry.runs){
         auto *grid=run.grid.data();
         if(!grid)continue;
@@ -210,7 +218,7 @@ void adapt(Entry &entry,const Plan &plan){
         grid->setHorizontalSpacing(spacing);
         const bool divide=type==Kind::Compact&&count>columns;
         const int rowSpacing=qMax(4,form->verticalSpacing());
-        grid->setVerticalSpacing(divide?qMax(1,(rowSpacing-1)/2):rowSpacing);
+        grid->setVerticalSpacing(type==Kind::Compact?1:rowSpacing);
         Run run;run.grid=grid;
         for(int n=0;n<count;++n){
             const bool spanning=form->itemAt(i,Role::SpanningRole)!=nullptr;
@@ -224,7 +232,8 @@ void adapt(Entry &entry,const Plan &plan){
             const int r=type==Kind::Compact?band*(divide?3:2):band;
             if(divide&&band>0&&n%columns==0){
                 auto *line=new RowDivider(form->parentWidget());
-                grid->addWidget(line,r-1,0,1,columns);
+                grid->addWidget(line,r-1,0,1,columns,Qt::AlignVCenter);
+                grid->setRowMinimumHeight(r-1,qMax(4,rowSpacing-2));
                 run.dividers.append(line);
             }
             if(left){
@@ -313,6 +322,7 @@ void PropertyColumns::scan(){
             entry=Entry{};entry.form=form;
             entry.nativeWrap=form->rowWrapPolicy();entry.nativeGrowth=form->fieldGrowthPolicy();
             entry.nativeAlignment=form->labelAlignment();
+            entry.nativeVerticalSpacing=form->verticalSpacing();
         }
         // Reconsider eligibility even within the same column-count band.
         // Use a small conservative width bucket to avoid rebuilding on every
@@ -333,7 +343,35 @@ void PropertyColumns::scan(){
         form->setRowWrapPolicy(QFormLayout::WrapAllRows);
         form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
         form->setLabelAlignment(Qt::AlignLeft);
+        // Colorway reserves an extra handle-radius of vertical padding on
+        // property sliders. Keep its minimum track height and horizontal
+        // edge padding, but remove the redundant vertical padding in stacked
+        // numeric pairs. Restore the exact local style in native mode.
+        if(qApp->styleSheet().contains("icons/colorway/")){
+            for(int row=0;row<form->rowCount();++row){
+                auto *item=form->itemAt(row,Role::FieldRole);
+                auto *layout=item?item->layout():nullptr;
+                if(!layout||!compactField(item))continue;
+                for(int n=0;n<layout->count();++n){
+                    auto *slider=qobject_cast<QSlider*>(layout->itemAt(n)->widget());
+                    if(!slider||slider->orientation()!=Qt::Horizontal||!slider->styleSheet().isEmpty())continue;
+                    entry.sliderStyles.append({slider,slider->styleSheet()});
+                    slider->setStyleSheet("QSlider:horizontal { padding-top: 0px; padding-bottom: 0px; }");
+                }
+            }
+        }
         adapt(entry,best);
+        // WrapAllRows uses one spacing for both the caption and editor.
+        // Add the extra separation above subsequent captions, not below.
+        form->setVerticalSpacing(1);
+        for(int row=1;row<form->rowCount();++row){
+            auto *item=form->itemAt(row,Role::LabelRole);
+            auto *label=item?qobject_cast<QLabel*>(item->widget()):nullptr;
+            if(!label)continue;
+            const auto margins=label->contentsMargins();
+            entry.captionMargins.append({label,margins});
+            label->setContentsMargins(margins.left(),margins.top()+qBound(3,entry.nativeVerticalSpacing-1,7),margins.right(),margins.bottom());
+        }
     }
 }
 bool PropertyColumns::eventFilter(QObject *obj,QEvent *event){

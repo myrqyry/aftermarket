@@ -399,11 +399,10 @@ void FilterGraphView::rebuild(){
      if(owner_==owner&&edit)edit(owner,id,key,value,rev);
      queueRebuild();
     };
-    auto*form=new QFormLayout;form->setContentsMargins(0,0,0,0);form->setSpacing(4);
-    form->setRowWrapPolicy(QFormLayout::WrapAllRows);form->setLabelAlignment(Qt::AlignLeft);form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+    auto*form=new QVBoxLayout;form->setContentsMargins(0,0,0,0);form->setSpacing(6);
     for(const auto&p:model.properties){
      if(displayed++>=maxRows)break;
-     if(group!=p.group){group=p.group;if(!group.isEmpty()){auto*g=plain(group,w);auto f=g->font();f.setBold(true);g->setFont(f);form->addRow(g);}}
+     if(group!=p.group){group=p.group;if(!group.isEmpty()){auto*g=plain(group,w);auto f=g->font();f.setBold(true);g->setFont(f);form->addWidget(g);}}
      QWidget*field=nullptr;
      if(p.kind==OBS_PROPERTY_BOOL){
       auto*c=new QCheckBox(w);c->setChecked(p.value.toBool());field=c;
@@ -493,10 +492,11 @@ void FilterGraphView::rebuild(){
      }
      field->setObjectName(controlName(id,"property-"+p.key));field->setAccessibleName(p.label);field->setEnabled(p.enabled);field->setToolTip(p.tooltip);
      if(auto*check=qobject_cast<QCheckBox*>(field)){
-      check->setText(p.label);form->addRow(check);
+      check->setText(p.label);form->addWidget(check);
      }else{
       auto*caption=plain(p.label,w);caption->setObjectName(controlName(id,"label-"+p.key));caption->setBuddy(field);caption->setToolTip(p.tooltip);
-      form->addRow(caption,field);
+      auto*pair=new QVBoxLayout;pair->setContentsMargins(0,0,0,0);pair->setSpacing(1);
+      pair->addWidget(caption);pair->addWidget(field);form->addLayout(pair);
      }
     }
     l->addLayout(form);
