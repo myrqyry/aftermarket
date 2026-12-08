@@ -221,7 +221,7 @@ layout with a compact panel beside Sources.
 
 - **Add new:** click a source type once to create it and open OBS Properties.
 - **Add existing:** browse compact source thumbnails, filter by type and
-  source name, select a result, and use OBS's native Add existing action.
+  source name, select a result, and use OBS's native Add existing action. When Unscene provides cached source snapshots, the picker prefers them; otherwise it uses native OBS thumbnails.
 
 Both modes share the native visibility option. OBS retains source identity,
 creation, selection, undo, and Properties. The original standalone chooser
@@ -391,7 +391,7 @@ palette. Optional refinements include:
 - Responsive source/filter property columns (Auto, 1, up to 2, or up to 3), including independently reflowing collapsible native property groups. Auto measures available width, prefers two useful columns over three cramped ones, keeps paths and oversized controls full-width, and adds subtle theme-aware row dividers.
 - Named source/filter property and whole filter-chain presets directly in the native Defaults/OK/Close footer, with portable JSON import/export.
 - Gradient tracks and optional native dock titlebar accents or full-header gradients: Flow, Reverse, Ping-pong, Breathing, Shimmer, Drift, Aurora, Tide, Bloom, Orbit, Nebula, Vortex, Ripple and Static, using one shared palette, loop and clock. Organic styles deform and blend cyclic color bands; spatial styles render radial, spiral and mesh color fields in two dimensions; loop durations extend to 60 seconds, with adjustable 50–400% gradient size, independent 0–300% titlebar intensity (200% full color, above 200% boosted pigment) and 0–100% accent strength. Both strengths default to 100% (the existing appearance); zero restores native surfaces and keeps a functional gain arc. Native meter colors are independent. Optional **Dither gradients** reduces 8-bit banding with stationary physical-pixel ordered or noise patterns and adjustable 0–100% strength and 1–16 physical-pixel cell size and 1–32 color step; off by default.
-- Animated menu artwork (soft, pop, spin, fade and lift), dock collapse, and a two-sided perspective flip between Audio Mixer and AudioBus. Aftermarket-owned dock, Studio and Action Strip toggle controls have subtle animated state feedback. Native menu-row accents and hover-revealed dock overflow glyphs also animate. Bounded elapsed-time steps, partial repaint regions, cached audio metadata, hidden-widget skipping and idle timers reduce GUI work; active outputs bypass repeated dock layout resizing. Disable Motion for immediate transitions.
+- Animated menu artwork (soft, pop, spin, fade and lift), dock collapse, and a reversible two-sided perspective flip between Audio Mixer and AudioBus that retraces the last painted frame when interrupted. Aftermarket-owned dock, Studio and Action Strip toggle controls have subtle animated state feedback. Native menu-row accents and hover-revealed dock overflow glyphs also animate. Bounded elapsed-time steps, partial repaint regions, cached audio metadata, hidden-widget skipping and idle timers reduce GUI work; active outputs bypass repeated dock layout resizing. Disable Motion for immediate transitions.
 
 | Alternating scene rows | Alternating source rows |
 | :---: | :---: |
