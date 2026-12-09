@@ -312,6 +312,27 @@ QByteArray filterGraphRevision(const QString&source,const QString&filter){
  auto f=attached(parent,filter);if(!f)return {};
  OBSDataAutoRelease d=obs_source_get_settings(f);return revision(d);
 }
+bool filterGraphRevisionsMatch(const QString&owner,const QHash<QString,QByteArray>&expected){
+ if(expected.isEmpty())return true;
+ OBSSourceAutoRelease parent=obs_get_source_by_uuid(owner.toUtf8().constData());
+ if(!parent||obs_source_removed(parent))return false;
+ QHash<QString,OBSSource> found;
+ struct Context{const QHash<QString,QByteArray>&expected;QHash<QString,OBSSource>&found;} context{expected,found};
+ obs_source_enum_filters(parent,[](obs_source_t*,obs_source_t*f,void*p){
+  auto&ctx=*static_cast<Context*>(p);
+  const auto id=utf(obs_source_get_uuid(f));
+  if(ctx.expected.contains(id)&&!obs_source_removed(f))ctx.found.insert(id,OBSSource(f));
+ },&context);
+ // Hold strong references but read settings outside the enumeration lock.
+ if(found.size()!=expected.size()||obs_source_removed(parent))return false;
+ for(auto it=expected.cbegin();it!=expected.cend();++it){
+  const auto f=found.value(it.key());
+  if(!f||obs_source_removed(f))return false;
+  OBSDataAutoRelease d=obs_source_get_settings(f);
+  if(revision(d)!=it.value())return false;
+ }
+ return true;
+}
 FilterGraphSettings readFilterGraphSettings(const QString&source,const QString&filter){
  return readFilterGraphSnapshot(source,filter,true,false).settings;
 }

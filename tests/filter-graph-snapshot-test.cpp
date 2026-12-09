@@ -1,6 +1,7 @@
 #include "filter-graph-properties.h"
 #include <obs.hpp>
 #include <QCoreApplication>
+#include <QHash>
 #include <iostream>
 #define CHECK(x) do{if(!(x)){std::cerr<<"FAIL "<<__LINE__<<" "<<#x<<'\n';return 1;}}while(false)
 static int propertyCalls=0;
@@ -51,8 +52,21 @@ int main(int argc,char**argv){
  CHECK(snapshot.settings.properties.size()==4);
  auto amount=snapshot.settings.properties.last();
  CHECK(amount.key=="amount"&&amount.value.toInt()==3);
+ OBSSourceAutoRelease second=obs_source_create_private(filter.id,"Second dynamics",nullptr);
+ CHECK(second);
+ obs_source_filter_add(owner,second);
+ const QString sid=QString::fromUtf8(obs_source_get_uuid(second));
+ const QHash<QString,QByteArray> expected{{fid,snapshot.settings.revision},{sid,augment::filterGraphRevision(oid,sid)}};
+ CHECK(augment::filterGraphRevisionsMatch(oid,expected));
+ CHECK(augment::filterGraphRevisionsMatch(oid,{}));
+ CHECK(!augment::filterGraphRevisionsMatch(QString::fromUtf8(obs_source_get_uuid(other)),expected));
+ CHECK(propertyCalls==1);
+
  OBSDataAutoRelease data=obs_source_get_settings(f);
  obs_data_set_int(data,"amount",7);obs_source_update(f,data);
+ CHECK(!augment::filterGraphRevisionsMatch(oid,expected));
+ CHECK(propertyCalls==1);
+
  auto updated=augment::readFilterGraphSnapshot(oid,fid,true,true);
  CHECK(propertyCalls==2&&updated.settings.revision!=snapshot.settings.revision);
  CHECK(updated.settings.properties.last().value.toInt()==7);
@@ -68,6 +82,11 @@ int main(int argc,char**argv){
  auto recovered=augment::readFilterGraphSnapshot(oid,fid,true,true);
  CHECK(propertyCalls==5&&recovered.settings.properties.last().value.toInt()==9);
 
+ const QHash<QString,QByteArray> current{{fid,recovered.settings.revision},{sid,augment::filterGraphRevision(oid,sid)}};
+ CHECK(augment::filterGraphRevisionsMatch(oid,current));
+ obs_source_filter_remove(owner,second);
+ CHECK(!augment::filterGraphRevisionsMatch(oid,current));
+ CHECK(propertyCalls==5);
  obs_source_filter_remove(owner,f);
  auto detached=augment::readFilterGraphSnapshot(oid,fid,true,true);
  CHECK(propertyCalls==5&&detached.settings.revision.isEmpty()&&detached.auxiliary.isEmpty());

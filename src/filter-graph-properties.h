@@ -1,5 +1,6 @@
 #pragma once
 #include <QList>
+#include <QHash>
 #include <QString>
 #include <QVariant>
 #include <QByteArray>
@@ -47,6 +48,8 @@ bool filterGraphAuxSupported(const QString&type);
 QList<FilterGraphAuxSlot> readFilterGraphAux(const QString&owner,const QString&filter);
 bool bindFilterGraphAux(const QString&owner,const QString&filter,int slot,const QString&source,const QByteArray&expected);
 QByteArray filterGraphRevision(const QString &source,const QString &filter);
+// Compare every tracked revision using a single owner-filter enumeration.
+bool filterGraphRevisionsMatch(const QString&owner,const QHash<QString,QByteArray>&expected);
 FilterGraphSettings readFilterGraphSettings(const QString &source,const QString &filter);
 bool applyFilterGraphProperty(const QString &source,const QString &filter,const QString &key,
                               const QVariant &value,const QByteArray &expected);

@@ -269,9 +269,7 @@ void FilterGraphView::refreshSettings(){
    if(readFilterGraphAux(owner_,r.id)!=auxiliary_.value(r.id)){queueRebuild();return;}
   }
  }
- for(auto it=revisions_.begin();it!=revisions_.end();++it){
-  if(filterGraphRevision(owner_,it.key())!=it.value()){queueRebuild();return;}
- }
+ if(!filterGraphRevisionsMatch(owner_,revisions_))queueRebuild();
 }
 void FilterGraphView::rebuild(){
  const QScopedValueRollback<bool> building(rebuilding_,true);
