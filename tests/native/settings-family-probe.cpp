@@ -17,6 +17,9 @@
 #include <QTest>
 #include <QDir>
 #include <QFile>
+#include <QImage>
+#include <QStyleOptionViewItem>
+#include <QPainter>
 OBS_DECLARE_MODULE()
 static void check(const char *name,bool ok){blog(ok?LOG_INFO:LOG_ERROR,"FAMILY_SETTINGS %s=%d",name,ok);}
 static QMainWindow *window=nullptr;
@@ -28,6 +31,38 @@ static void inspect(){
  auto am=nav->findItems("Aftermarket",Qt::MatchExactly),lab=nav->findItems("Live Latent Lab",Qt::MatchExactly);
  check("native_entries",am.size()==1&&lab.size()==1&&nav->count()==stack->count());
  if(am.size()!=1||lab.size()!=1){dialog->reject();window->close();return;}
+ // Paint the actual native rows in both selection states. The left
+ // decoration area must contain the same ink as the scoped row palette.
+ // Exclude row backgrounds by requiring several solid glyph pixels.
+ bool inkMatches=true,pluginsPresent=!qEnvironmentVariableIsSet("SETTINGS_EXPECT_PLUGINARIUM")||qEnvironmentVariable("SETTINGS_EXPECT_PLUGINARIUM").isEmpty();
+ const auto root=qEnvironmentVariable("PRESET_ROOT");
+ dialog->resize(1040,720);QTest::qWait(100);
+ for(int row=0;row<nav->count();++row){
+   auto *item=nav->item(row);
+   if(item->text()=="Plugins")pluginsPresent=true;
+   if(item->icon().isNull()){inkMatches=false;continue;}
+   bool both=true;
+   for(bool selected:{false,true}){
+     nav->setCurrentRow(selected?row:(row+1)%nav->count());QTest::qWait(25);
+     const QRect r=nav->visualItemRect(item);
+     const auto im=nav->viewport()->grab().toImage();
+     const QColor ink=nav->palette().color(selected?QPalette::HighlightedText:QPalette::Text);
+     int solid=0;
+     // Settings rows reserve a leading 16px glyph before their text.
+     const auto box=QRect(r.left()+8,r.top()+2,26,r.height()-4).intersected(im.rect());
+     for(int y=box.top();y<=box.bottom();++y)for(int x=box.left();x<=box.right();++x){
+       const auto c=im.pixelColor(x,y);
+       if(std::abs(c.red()-ink.red())<=2&&std::abs(c.green()-ink.green())<=2&&std::abs(c.blue()-ink.blue())<=2)++solid;
+     }
+     blog(LOG_INFO,"FAMILY_DETAIL nav=%s selected=%d ink=%s solid=%d",qPrintable(item->text()),selected,qPrintable(ink.name()),solid);
+     both&=solid>=3;
+     if(item->text()=="Appearance"||item->text()=="Plugins"||item->text()=="Aftermarket")
+       nav->viewport()->grab().save(root+QString("/nav-%1-%2.png").arg(item->text()).arg(selected));
+   }
+   inkMatches&=both;
+ }
+ check("settings_navigation_ink",inkMatches);
+ check("pluginarium_entry_if_requested",pluginsPresent);
  check("distinct_custom_icons",!am.first()->icon().isNull()&&!lab.first()->icon().isNull()&&am.first()->icon().pixmap(16,16).toImage()!=lab.first()->icon().pixmap(16,16).toImage());
  nav->setCurrentItem(lab.first());auto *tabs=qobject_cast<QTabWidget*>(stack->currentWidget());
  check("shared_lab_tabs",tabs&&tabs->count()==2);

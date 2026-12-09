@@ -27,6 +27,9 @@
 #include <QGroupBox>
 #include <QScrollArea>
 #include <QScrollBar>
+#include <QPainter>
+#include <QStyledItemDelegate>
+#include <QStyleOptionViewItem>
 #include <iostream>
 #define REQUIRE(x) do{if(!(x)){std::cerr<<"FAILED line "<<__LINE__<<" "<<#x<<"\n";return 1;}}while(false)
 static QDialog *openSettings(){
@@ -35,6 +38,7 @@ static QDialog *openSettings(){
     dlg->setAttribute(Qt::WA_DeleteOnClose);
     auto *row=new QHBoxLayout(dlg);
     auto *list=new QListWidget(dlg);list->setObjectName("listWidget");
+    list->setProperty("fixture-original-delegate",QVariant::fromValue(static_cast<QObject*>(list->itemDelegate())));
     auto *stack=new QStackedWidget(dlg);stack->setObjectName("settingsPages");
     for(auto name:{"General","Appearance","Stream","Output","Audio",
                    "Video","Hotkeys","Accessibility","Advanced"}){
@@ -110,6 +114,35 @@ int main(int argc,char **argv){
         REQUIRE(nav->item(9)->text()=="Aftermarket"&&!nav->item(9)->icon().isNull());
         bridge->scan();
         REQUIRE(nav->count()==10&&pages->count()==10);
+        // A late extension entry or native fixed-color icon must be
+        // monochrome using the row's actual palette roles, without
+        // mutating the QIcon supplied by the other plugin.
+        QPixmap blue(16,16);blue.fill(Qt::transparent);
+        {QPainter p(&blue);p.fillRect(3,3,10,10,QColor("#0000ff"));}
+        nav->item(0)->setIcon(QIcon(blue));
+        const auto iconKey=nav->item(0)->icon().cacheKey();
+        auto navPalette=nav->palette();
+        navPalette.setColor(QPalette::Text,QColor("#a52a72"));
+        navPalette.setColor(QPalette::HighlightedText,QColor("#174a80"));
+        nav->setPalette(navPalette);app.processEvents();
+        auto paintedInk=[&](bool selected,const QColor& expected){
+            QImage image(240,32,QImage::Format_ARGB32_Premultiplied);image.fill(Qt::transparent);
+            QStyleOptionViewItem opt;opt.initFrom(nav);opt.rect=image.rect();
+            opt.decorationSize=QSize(16,16);opt.state=QStyle::State_Enabled|QStyle::State_Active;
+            if(selected)opt.state|=QStyle::State_Selected;
+            opt.palette=nav->palette();opt.widget=nav;
+            QPainter p(&image);nav->itemDelegate()->paint(&p,opt,nav->model()->index(0,0));p.end();
+            int ink=0,blueCount=0;
+            for(int y=0;y<image.height();++y)for(int x=0;x<24;++x){
+                const auto c=image.pixelColor(x,y);
+                ink+=c==expected;blueCount+=c==QColor("#0000ff");
+            }
+            return ink>10&&blueCount==0;
+        };
+        REQUIRE(paintedInk(false,QColor("#a52a72")));
+        REQUIRE(paintedInk(true,QColor("#174a80")));
+        REQUIRE(nav->item(0)->icon().cacheKey()==iconKey);
+
         nav->setCurrentRow(9);
         REQUIRE(pages->currentWidget()->objectName()=="aftermarket-native-settings");
         auto *tabs=pages->currentWidget()->findChild<QTabWidget*>("aftermarket-settings-tabs");
@@ -404,6 +437,7 @@ int main(int argc,char **argv){
         REQUIRE(nav->count()==10&&pages->count()==10);
         nav->setCurrentRow(9);
         bridge.reset();QApplication::processEvents();
+        REQUIRE(nav->itemDelegate()==nav->property("fixture-original-delegate").value<QObject*>());
         REQUIRE(nav->count()==9&&pages->count()==9);
         REQUIRE(nav->currentRow()==0);
         REQUIRE(!dialog->findChild<QWidget*>("aftermarket-native-settings"));

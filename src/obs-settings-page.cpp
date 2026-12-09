@@ -13,6 +13,10 @@
 #include <QApplication>
 #include <QDialog>
 #include <QListWidget>
+#include <QStyledItemDelegate>
+#include <QStyleOptionViewItem>
+#include <QStyle>
+#include <typeinfo>
 #include <QStackedWidget>
 #include <QDialogButtonBox>
 #include <QAbstractButton>
@@ -42,9 +46,52 @@
 #include <algorithm>
 
 namespace augment {
+namespace {
+// Keep the native style's layout, row backgrounds and labels. Only replace
+// the decoration in the paint option; never modify another plugin's item.
+class NavigationInkDelegate final : public QStyledItemDelegate {
+public:
+    explicit NavigationInkDelegate(QListWidget *nav):QStyledItemDelegate(nav){}
+    void paint(QPainter *painter,const QStyleOptionViewItem &option,
+               const QModelIndex &index)const override {
+        QStyleOptionViewItem opt(option);initStyleOption(&opt,index);
+        if(!opt.icon.isNull()){
+            const auto group=!(opt.state&QStyle::State_Enabled)?QPalette::Disabled:
+                (opt.state&QStyle::State_Active)?QPalette::Active:QPalette::Inactive;
+            const auto role=(opt.state&QStyle::State_Selected)?QPalette::HighlightedText:QPalette::Text;
+            const QColor ink=opt.palette.color(group,role);
+            const auto mode=!(opt.state&QStyle::State_Enabled)?QIcon::Disabled:
+                (opt.state&QStyle::State_Selected)?QIcon::Selected:QIcon::Normal;
+            const qreal dpr=painter->device()->devicePixelRatioF();
+            const QSize size=opt.decorationSize;
+            const QString key=QStringLiteral("%1:%2:%3:%4:%5:%6").arg(opt.icon.cacheKey())
+                .arg(size.width()).arg(size.height()).arg(dpr,0,'f',3).arg(ink.rgba()).arg(int(mode));
+            auto found=cache_.constFind(key);
+            if(found==cache_.cend()){
+                QPixmap pix=opt.icon.pixmap(size,dpr,mode);
+                if(!pix.isNull()){
+                    QPainter tint(&pix);tint.setCompositionMode(QPainter::CompositionMode_SourceIn);
+                    tint.fillRect(QRectF(QPointF(0,0),pix.deviceIndependentSize()),ink);tint.end();
+                    QIcon glyph;
+                    for(auto m:{QIcon::Normal,QIcon::Active,QIcon::Selected,QIcon::Disabled})glyph.addPixmap(pix,m);
+                    if(cache_.size()>=256)cache_.clear();
+                    cache_.insert(key,glyph);
+                    found=cache_.constFind(key);
+                }
+            }
+            if(found!=cache_.cend())opt.icon=found.value();
+        }
+        const QStyle *style=opt.widget?opt.widget->style():QApplication::style();
+        style->drawControl(QStyle::CE_ItemViewItem,&opt,painter,opt.widget);
+    }
+private:
+    mutable QHash<QString,QIcon> cache_;
+};
+}
 struct ObsSettingsPage::Entry {
     QPointer<QDialog> dialog;
     QPointer<QListWidget> navigation;
+    QPointer<QAbstractItemDelegate> originalDelegate,inkDelegate;
     QPointer<QStackedWidget> pages;
     QPointer<QWidget> page;
     QPointer<QLabel> message;
@@ -145,6 +192,12 @@ void ObsSettingsPage::attach(QDialog *dialog){
     auto entry=std::make_shared<Entry>();
     entry->dialog=dialog;
     entry->navigation=nav;
+    // A custom delegate may own specialized semantics. Do not replace it.
+    if(auto *original=nav->itemDelegate();original&&typeid(*original)==typeid(QStyledItemDelegate)){
+        entry->originalDelegate=original;
+        entry->inkDelegate=new NavigationInkDelegate(nav);
+        nav->setItemDelegate(entry->inkDelegate);
+    }
     entry->pages=stack;
     entry->page=new QWidget(stack);
     entry->page->setObjectName("aftermarket-native-settings");
@@ -851,6 +904,11 @@ void ObsSettingsPage::detach(){
     for(const auto &entry:entries_){
         if(!entry||!entry->page||!entry->dialog)continue;
         // Only tear down our OWN additions; never destroy OBS pages.
+        if(entry->navigation&&entry->inkDelegate){
+            if(entry->navigation->itemDelegate()==entry->inkDelegate&&entry->originalDelegate)
+                entry->navigation->setItemDelegate(entry->originalDelegate);
+            delete entry->inkDelegate.data();
+        }
         if(entry->navigation&&entry->pages){
             const int idx=entry->pages->indexOf(entry->page);
             if(idx>=0){
