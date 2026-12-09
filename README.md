@@ -69,7 +69,9 @@ Keep the familiar native mixer or customize selected channels:
 - Compact rotary mixer channels in both orientations: native dB value below gain, orientation-aware control pairs spaced to the gain face (left/right in stacked channels, above/below in side-by-side channels), title state styling and a right-aligned three-dot source menu in the header. Pan and sync use 32px theme-aware single-scale faces (no center pointer on sync) and the gain knob’s relative drag direction. Endless relative sync encoder (Shift for fine adjustment); right-click for exact milliseconds. Double-click any mixer knob to reset (gain 0 dB, pan center, sync 0 ms); reset actions are also available in the knob context menus.
 - Responsive mixer grid: up to four columns for horizontal-fader rows, and automatic wrapping of compact side-by-side rotary strips when all rows fit. Auto mixer grid toggle in the title menu.
 - Persistent channel order: unlock in the mixer title menu, drag source names,
-  then lock again. AudioBus follows the same saved order; reset restores native order.
+  then lock again. AudioBus follows the same saved order. Optionally remember
+  independent channel arrangements for each Program scene; uncustomized scenes
+  inherit the global order.
 
 | Horizontal rotary controls | Native gradient faders |
 | :---: | :---: |

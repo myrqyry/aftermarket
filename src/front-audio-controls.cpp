@@ -403,6 +403,17 @@ struct FrontAudioControls::State {
     QPointer<QToolButton> layoutProxy,advancedProxy,overflowProxy;
     QList<Row> rows;
     QStringList channelOrder;
+    QMap<QString,QStringList> sceneOrders;
+    QString orderScene;
+    bool sceneOrderEnabled=false;
+    QStringList effectiveOrder()const{
+        return sceneOrderEnabled&&!orderScene.isEmpty()?sceneOrders.value(orderScene,channelOrder):channelOrder;
+    }
+    bool canOrder()const{return !sceneOrderEnabled||!orderScene.isEmpty();}
+    void reapplyOrder(){
+        dragHandle.clear();dragging=false;
+        restoreGrid();restoreOrder();applyOrder();refreshGrid();updateHandles();
+    }
     bool orderingUnlocked=false;
     QPointer<QWidget> dragHandle;
     QPoint dragStart;
@@ -615,13 +626,14 @@ struct FrontAudioControls::State {
         for(const auto &row:rows)if(auto *box=channelBox(row.volume))boxes.insert(box);
         for(auto *box:boxes){
             rememberLayout(box);
-            if(channelOrder.isEmpty())continue;
+            const auto order=effectiveOrder();
+            if(order.isEmpty())continue;
             auto widgets=orderedWidgets(box);
             // Unknown or ambiguous native rows stay in their original slots.
             widgets.erase(std::remove_if(widgets.begin(),widgets.end(),[this](QWidget *w){return idFor(w).isEmpty();}),widgets.end());
-            std::stable_sort(widgets.begin(),widgets.end(),[this](QWidget *a,QWidget *b){
-                const int ai=channelOrder.indexOf(idFor(a)),bi=channelOrder.indexOf(idFor(b));
-                return (ai<0?channelOrder.size():ai)<(bi<0?channelOrder.size():bi);
+            std::stable_sort(widgets.begin(),widgets.end(),[this,&order](QWidget *a,QWidget *b){
+                const int ai=order.indexOf(idFor(a)),bi=order.indexOf(idFor(b));
+                return (ai<0?order.size():ai)<(bi<0?order.size():bi);
             });
             arrange(box,widgets);
         }
@@ -639,14 +651,14 @@ struct FrontAudioControls::State {
     }
     void updateHandles(){
         for(auto &row:rows)if(row.nameHandle){
-            if(orderingUnlocked&&channelBox(row.volume))row.nameHandle->setCursor(Qt::OpenHandCursor);
+            if(orderingUnlocked&&canOrder()&&channelBox(row.volume))row.nameHandle->setCursor(Qt::OpenHandCursor);
             else if(row.hadCursor)row.nameHandle->setCursor(row.originalCursor);
             else row.nameHandle->unsetCursor();
         }
     }
     bool moveChannel(QWidget *from,QWidget *to){
         auto *box=channelBox(from);
-        if(!box||box!=channelBox(to)||from==to)return false;
+        if(!canOrder()||!box||box!=channelBox(to)||from==to)return false;
         QStringList visible;
         for(auto *widget:orderedWidgets(box)){
             const auto id=idFor(widget);
@@ -655,13 +667,17 @@ struct FrontAudioControls::State {
         const auto first=idFor(from),second=idFor(to);
         const int a=visible.indexOf(first),b=visible.indexOf(second);
         if(a<0||b<0||a==b)return false;
-        const auto previous=channelOrder;
-        for(const auto &id:visible)if(!channelOrder.contains(id))channelOrder.append(id);
+        auto order=effectiveOrder();
+        for(const auto &id:visible)if(!order.contains(id))order.append(id);
         visible.move(a,b);
         // Retain slots of hidden / inactive sources.
         int index=0;
-        for(auto &id:channelOrder)if(visible.contains(id))id=visible[index++];
-        if(!save()){channelOrder=previous;return false;}
+        for(auto &id:order)if(visible.contains(id))id=visible[index++];
+        const auto previous=channelOrder;
+        const auto previousScenes=sceneOrders;
+        if(sceneOrderEnabled)sceneOrders.insert(orderScene,order);
+        else channelOrder=order;
+        if(!save()){channelOrder=previous;sceneOrders=previousScenes;return false;}
         applyOrder();refreshGrid();
         return true;
     }
@@ -734,10 +750,19 @@ struct FrontAudioControls::State {
         if(object.value("version").toInt()!=1||!object.value("knobs").isBool())return false;
         useKnobs=object.value("knobs").toBool();
         autoGrid=object.value("autoGrid").toBool(true);
-        for(const auto &value:object.value("channelOrder").toArray()){
-            const auto id=value.toString();
-            if(!id.isEmpty()&&!channelOrder.contains(id))channelOrder.append(id);
-        }
+        auto readOrder=[](const QJsonArray &array){
+            QStringList order;
+            for(const auto &value:array){
+                const auto id=value.toString();
+                if(!id.isEmpty()&&!order.contains(id))order.append(id);
+            }
+            return order;
+        };
+        channelOrder=readOrder(object.value("channelOrder").toArray());
+        sceneOrderEnabled=object.value("sceneOrderEnabled").toBool(false);
+        const auto scenes=object.value("sceneOrders").toObject();
+        for(auto it=scenes.constBegin();it!=scenes.constEnd();++it)
+            if(!it.key().isEmpty()&&it.value().isArray())sceneOrders.insert(it.key(),readOrder(it.value().toArray()));
         return true;
     }
     bool save(){
@@ -745,9 +770,16 @@ struct FrontAudioControls::State {
         if(!f.open(QIODevice::WriteOnly))return false;
         QJsonArray order;
         for(const auto &id:channelOrder)order.append(id);
-        const auto bytes=QJsonDocument(QJsonObject{{"version",1},{"knobs",useKnobs},{"autoGrid",autoGrid},{"channelOrder",order}})
+        QJsonObject scenes;
+        for(auto it=sceneOrders.constBegin();it!=sceneOrders.constEnd();++it){
+            QJsonArray ids;
+            for(const auto &id:it.value())ids.append(id);
+            scenes.insert(it.key(),ids);
+        }
+        const auto bytes=QJsonDocument(QJsonObject{{"version",1},{"knobs",useKnobs},{"autoGrid",autoGrid},{"channelOrder",order},{"sceneOrderEnabled",sceneOrderEnabled},{"sceneOrders",scenes}})
             .toJson(QJsonDocument::Indented);
-        return f.write(bytes)==bytes.size()&&f.commit();
+        // Never write a file that the bounded loader would refuse.
+        return bytes.size()<=65536&&f.write(bytes)==bytes.size()&&f.commit();
     }
     void restoreStatus(Row &r){
         if(!r.statusDecorated)return;
@@ -1399,7 +1431,12 @@ bool FrontAudioControls::setKnobs(bool enabled){
     return true;
 }
 int FrontAudioControls::rowCount()const{return state->rows.size();}
-QStringList FrontAudioControls::channelOrder()const{return state->channelOrder;}
+QStringList FrontAudioControls::channelOrder()const{return state->effectiveOrder();}
+void FrontAudioControls::setOrderScene(const QString &uuid){
+    if(state->orderScene==uuid)return;
+    state->orderScene=uuid;
+    if(state->sceneOrderEnabled&&state->native)state->reapplyOrder();
+}
 bool FrontAudioControls::setMenuButton(QToolButton *button){
     if(!state->native||!state->footer||!button)return false;
     if(state->menuButton)state->menuButton->removeEventFilter(this);
@@ -1471,7 +1508,7 @@ bool FrontAudioControls::eventFilter(QObject *watched,QEvent *event){
         event->type()==QEvent::ParentChange||event->type()==QEvent::WindowStateChange)){
         QTimer::singleShot(0,this,[this]{state->syncFooterVisibility();});
     }
-    if(state->orderingUnlocked){
+    if(state->orderingUnlocked&&state->canOrder()){
         QWidget *volume=nullptr;
         for(const auto &row:state->rows)if(row.nameHandle==watched&&row.volume){
             volume=row.volume;break;
@@ -1557,7 +1594,19 @@ void FrontAudioControls::populateSettingsMenu(QMenu *menu){
         if(!state->save()){state->autoGrid=previous;autoGrid->setChecked(previous);return;}
         state->refreshGrid();
     });
+    auto *sceneMode=menu->addAction("Remember channel order per scene");
+    sceneMode->setObjectName("aftermarket-scene-order");
+    sceneMode->setCheckable(true);sceneMode->setChecked(state->sceneOrderEnabled);
+    sceneMode->setToolTip("Use Program scene UUID overrides; scenes without an override keep the global order.");
+    connect(sceneMode,&QAction::triggered,this,[this,sceneMode](bool enabled){
+        const bool previous=state->sceneOrderEnabled;
+        state->sceneOrderEnabled=enabled;
+        if(!state->save()){state->sceneOrderEnabled=previous;sceneMode->setChecked(previous);return;}
+        state->reapplyOrder();
+    });
     auto *unlock=menu->addAction("Unlock channel ordering");
+    unlock->setObjectName("aftermarket-unlock-order");
+    unlock->setEnabled(state->canOrder());
     unlock->setCheckable(true);
     unlock->setChecked(state->orderingUnlocked);
     unlock->setToolTip("Drag a channel name onto another channel; lock again to prevent changes.");
@@ -1567,12 +1616,16 @@ void FrontAudioControls::populateSettingsMenu(QMenu *menu){
         state->updateHandles();
     });
     auto *reset=menu->addAction("Reset channel order");
-    reset->setEnabled(!state->channelOrder.isEmpty());
+    reset->setObjectName("aftermarket-reset-order");
+    reset->setEnabled(state->canOrder()&&(state->sceneOrderEnabled?state->sceneOrders.contains(state->orderScene):!state->channelOrder.isEmpty()));
     connect(reset,&QAction::triggered,this,[this]{
+        if(!state->canOrder())return;
         const auto before=state->channelOrder;
-        state->channelOrder.clear();
-        if(state->save()){state->restoreOrder();state->refreshGrid();}
-        else state->channelOrder=before;
+        const auto beforeScenes=state->sceneOrders;
+        if(state->sceneOrderEnabled)state->sceneOrders.remove(state->orderScene);
+        else state->channelOrder.clear();
+        if(state->save())state->reapplyOrder();
+        else{state->channelOrder=before;state->sceneOrders=beforeScenes;}
     });
     auto *channels=menu->addMenu("Channel settings");
     channels->setObjectName("aftermarket-channel-settings");

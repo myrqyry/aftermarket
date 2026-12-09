@@ -413,6 +413,47 @@ int main(int argc,char **argv){
  oneName->setText("Renamed TTS");restored.refresh();
  REQUIRE(layout->itemAt(0)->widget()==two&&layout->itemAt(1)->widget()==one);
  restored.detach();
+ // PRISM-inspired scene-local UUID order is opt-in, and the global
+ // order remains available. Switching scenes never modifies audio values.
+ augment::FrontAudioControls scoped(file,[&]{return current;},{},{});
+ scoped.setOrderScene("scene-a");
+ REQUIRE(scoped.attach(&native));
+ REQUIRE(layout->itemAt(0)->widget()==two);
+ QMenu scopeMenu;scoped.populateSettingsMenu(&scopeMenu);
+ auto *sceneMode=scopeMenu.findChild<QAction*>("aftermarket-scene-order");
+ REQUIRE(sceneMode&&!sceneMode->isChecked());
+ sceneMode->trigger();
+ auto *scopeUnlock=scopeMenu.findChild<QAction*>("aftermarket-unlock-order");
+ REQUIRE(scopeUnlock);scopeUnlock->trigger();
+ drag(oneName,two);
+ REQUIRE(scoped.channelOrder().first()=="uuid-tts");
+ REQUIRE(layout->itemAt(0)->widget()==one);
+ scoped.setOrderScene("scene-b");
+ REQUIRE(scoped.channelOrder().first()=="uuid-media");
+ REQUIRE(layout->itemAt(0)->widget()==two);
+ scoped.setOrderScene("scene-a");
+ REQUIRE(layout->itemAt(0)->widget()==one);
+ scoped.setOrderScene({});
+ REQUIRE(scoped.channelOrder().first()=="uuid-media");
+ drag(oneName,two);
+ REQUIRE(scoped.channelOrder().first()=="uuid-media");
+ scoped.setOrderScene("scene-a");
+ REQUIRE(layout->itemAt(0)->widget()==one);
+ sceneMode->trigger();
+ REQUIRE(layout->itemAt(0)->widget()==two);
+ sceneMode->trigger();
+ REQUIRE(layout->itemAt(0)->widget()==one);
+ scoped.detach();
+ augment::FrontAudioControls reopened(file,[&]{return current;},{},{});
+ reopened.setOrderScene("scene-a");
+ REQUIRE(reopened.attach(&native));
+ REQUIRE(layout->itemAt(0)->widget()==one);
+ QMenu resetScope;reopened.populateSettingsMenu(&resetScope);
+ auto *resetScene=resetScope.findChild<QAction*>("aftermarket-reset-order");
+ REQUIRE(resetScene&&resetScene->isEnabled());resetScene->trigger();
+ REQUIRE(layout->itemAt(0)->widget()==two);
+ REQUIRE(reopened.channelOrder().first()=="uuid-media");
+ reopened.detach();
  // Preserve the native button, child label, width and action. Only its
  // arrow primitive becomes three vertical dots; detach restores the arrow.
  QWidget menuMixer;auto *menuLayout=new QVBoxLayout(&menuMixer);

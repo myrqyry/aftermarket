@@ -136,6 +136,12 @@ static std::unique_ptr<augment::HealthResources> healthResources;
 static std::unique_ptr<os_cpu_usage_info_t,decltype(&os_cpu_usage_info_destroy)> healthCpu(nullptr,os_cpu_usage_info_destroy);
 static std::unique_ptr<augment::NativePluginIcons> nativePluginIcons;
 static std::unique_ptr<augment::FrontAudioControls> frontAudio;
+static QString mixerOrderScene(){
+    OBSSourceAutoRelease scene=obs_frontend_get_current_scene();
+    const char *id=scene?obs_source_get_uuid(scene):nullptr;
+    return id?QString::fromUtf8(id):QString{};
+}
+
 static std::unique_ptr<augment::EmergencyRecovery> emergency;
 static bool uiActive=false,frontendReady=false;
 static void setHealthResources(bool enabled){
@@ -604,6 +610,7 @@ static bool setAudioMixerBackside(bool enabled) {
         spatial->populate(sub,uuid,main,[]{if(frontendReady)obs_frontend_save();});
     });
     frontAudio->setAdjustmentHistory(augment::makeMixerAdjustmentHistory());
+    frontAudio->setOrderScene(mixerOrderScene());
     frontAudio->attach(dockFaces->front(dock));
     auto *loudness=new augment::ObsMixerLoudness(QDir(QFileInfo(stripConfigPath).absolutePath()).filePath("mixer-loudness.ini"));
     if(!dockFaces->addFooterAccessory(dock,loudness))delete loudness;
@@ -1015,6 +1022,13 @@ static void cleanupUi(){
     dockLayouts.reset();
 }
 static void frontendEvent(enum obs_frontend_event event, void *) {
+    if(frontAudio){
+        if(event==OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGING||event==OBS_FRONTEND_EVENT_SCENE_COLLECTION_CLEANUP)
+            frontAudio->setOrderScene({});
+        else if(event==OBS_FRONTEND_EVENT_SCENE_CHANGED||event==OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGED||event==OBS_FRONTEND_EVENT_FINISHED_LOADING)
+            frontAudio->setOrderScene(mixerOrderScene());
+    }
+
     if(spatialTools&&(event==OBS_FRONTEND_EVENT_SCENE_CHANGED||
        event==OBS_FRONTEND_EVENT_PREVIEW_SCENE_CHANGED||event==OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGING||
        event==OBS_FRONTEND_EVENT_SCENE_COLLECTION_CLEANUP||event==OBS_FRONTEND_EVENT_STUDIO_MODE_ENABLED||

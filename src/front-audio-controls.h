@@ -34,6 +34,8 @@ public:
     bool knobs()const;
     int rowCount()const;
     QStringList channelOrder()const;
+    // Program scene UUID; empty while the collection is changing.
+    void setOrderScene(const QString &uuid);
     void populateSettingsMenu(QMenu *menu);
     using ChannelMenuExtension=std::function<void(QMenu*,const QString&)>;
     void setChannelMenuExtension(ChannelMenuExtension extension);

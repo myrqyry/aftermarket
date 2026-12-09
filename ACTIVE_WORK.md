@@ -1,5 +1,11 @@
 # Active work
 
+## 2026-12-09 — Optional scene-local mixer ordering
+
+- PRISM reference: [PLSMixerOrderHelper](https://github.com/naver/prism-live-studio/blob/master/src/prism-live-studio/PRISMLiveStudio/prism-ui/audio-mixer/PLSAudioMixer.h). Extend the existing native widget/UUID ordering instead of importing another mixer or copying PRISM code. Opt-in Program-scene overrides inherit the existing global order until customized, retain hidden UUID slots, and feed the same AudioBus order provider. Scene changes cancel in-flight drags; collection changes clear scene identity and prevent scene-local edits until resolved. Reset removes only the active scene override; disabling the mode preserves overrides. Bounded atomic JSON persistence, backward-compatible default.
+- RED missing scene-context API; GREEN focused Qt fixture including independent scenes, global fallback, context invalidation, restart and reset. Full build and 60/60 CTests passed. New isolated OBS probe 8/8: actual shared audio sources, native menu toggle and drag, Program switches, restored/reset order, unchanged gains; OBS exited 0. See `tests/native/run-mixer-scene-order.sh`. No sustained live-output, Studio Mode, cross-platform or native AudioBus scene-switch qualification. No install or push.
+
+
 ## 2026-12-07 — Tight stacked property captions
 
 - Native responsive forms use 1 px caption/editor spacing with extra padding above subsequent captions and space around packed row dividers. Restore native spacing and margins on mode change. In active Colorway only, stacked numeric pairs omit redundant vertical slider padding (preserve track minimum and horizontal padding); original local stylesheet restored. Graph settings use 1 px internal and 6 px inter-setting spacing.
