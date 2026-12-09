@@ -247,11 +247,26 @@ QList<FilterGraphAuxSlot> auxSlots(obs_source_t*parent,obs_source_t*f,obs_proper
 }
 }
 bool filterGraphAuxSupported(const QString&type){return type=="hypershader_filter"||type=="hyperdsp_graph_filter"||dspAuxSupported(type);}
-QList<FilterGraphAuxSlot> readFilterGraphAux(const QString&owner,const QString&filter){
+FilterGraphSnapshot readFilterGraphSnapshot(const QString&owner,const QString&filter,bool includeSettings,bool includeAux){
  OBSSourceAutoRelease parent=obs_get_source_by_uuid(owner.toUtf8().constData());
- auto f=attached(parent,filter);if(!f||!filterGraphAuxSupported(utf(obs_source_get_unversioned_id(f))))return {};
- OBSDataAutoRelease d=obs_source_get_settings(f);OBSProperties p(obs_source_properties(f));
- return auxSlots(parent,f,p,d);
+ auto f=attached(parent,filter);if(!f)return {};
+ const bool aux=includeAux&&filterGraphAuxSupported(utf(obs_source_get_unversioned_id(f)));
+ if(!includeSettings&&!aux)return {};
+ OBSDataAutoRelease d=obs_source_get_settings(f);
+ const auto before=revision(d);
+ if(before.isEmpty())return {};
+ OBSProperties p(obs_source_properties(f));
+ FilterGraphSnapshot result;
+ if(includeSettings)result.settings=read(f,p,d);
+ else result.settings.revision=before;
+ if(aux)result.auxiliary=auxSlots(parent,f,p,d);
+ // A plugin callback may change settings or detach the filter. Do not
+ // pair the previous schema with a new revision or a different owner.
+ if(revision(d)!=before||result.settings.revision!=before||!attached(parent,filter))return {};
+ return result;
+}
+QList<FilterGraphAuxSlot> readFilterGraphAux(const QString&owner,const QString&filter){
+ return readFilterGraphSnapshot(owner,filter,false,true).auxiliary;
 }
 bool bindFilterGraphAux(const QString&owner,const QString&filter,int index,const QString&source,const QByteArray&expected){
  OBSSourceAutoRelease parent=obs_get_source_by_uuid(owner.toUtf8().constData());
@@ -298,11 +313,7 @@ QByteArray filterGraphRevision(const QString&source,const QString&filter){
  OBSDataAutoRelease d=obs_source_get_settings(f);return revision(d);
 }
 FilterGraphSettings readFilterGraphSettings(const QString&source,const QString&filter){
- OBSSourceAutoRelease parent=obs_get_source_by_uuid(source.toUtf8().constData());
- auto f=attached(parent,filter);if(!f)return {};
- OBSDataAutoRelease d=obs_source_get_settings(f);
- OBSProperties p(obs_source_properties(f));
- return read(f,p,d);
+ return readFilterGraphSnapshot(source,filter,true,false).settings;
 }
 bool applyFilterGraphProperty(const QString&source,const QString&filter,const QString&key,const QVariant&value,const QByteArray&expected){
  OBSSourceAutoRelease parent=obs_get_source_by_uuid(source.toUtf8().constData());

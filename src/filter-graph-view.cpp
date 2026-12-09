@@ -279,8 +279,11 @@ void FilterGraphView::rebuild(){
  cancelDrag();cards_.clear();revisions_.clear();bounds_.clear();anchors_.clear();ports_.clear();portItems_.clear();scene()->clear();
  auxiliary_.clear();nodeColors_=readNodeColors();
  QMap<QString,FilterGraphAuxSource> external;
+ QHash<QString,FilterGraphSnapshot> snapshots;
+ auto showsSettings=[this](const QString&id){return !collapsed_.contains(id)&&(rows_.size()<=12||expanded_.contains(id));};
  for(const auto&r:rows_)if(filterGraphAuxSupported(r.type)){
-  auto available=readFilterGraphAux(owner_,r.id);
+  auto snapshot=readFilterGraphSnapshot(owner_,r.id,showsSettings(r.id),true);
+  const auto &available=snapshot.auxiliary;
   if(!available.isEmpty()){
    auxiliary_.insert(r.id,available);
    for(const auto&slot:available)for(const auto&src:slot.sources){
@@ -288,7 +291,11 @@ void FilterGraphView::rebuild(){
     if(external.size()<64||external.contains(tag))external.insert(tag,src);
    }
   }
+  snapshots.insert(r.id,std::move(snapshot));
  }
+ // The prepass just refreshed auxiliary metadata; do not immediately
+ // repeat its plugin callbacks on the next timer-driven refresh.
+ auxRefresh_.restart();
  const qreal chainTop=horizontal_&&!external.isEmpty()?margin+100:margin;
  qreal y=margin,x=margin,maxHeight=0,maxRight=0;
  auto colors=palette();
@@ -369,7 +376,7 @@ void FilterGraphView::rebuild(){
    connect(on,&QCheckBox::toggled,this,[this,owner,id](bool checked){if(owner_==owner&&bypass)bypass(owner,id,checked);});
    auto*fold=new QToolButton(w);fold->setAutoRaise(true);fold->setCheckable(true);
    fold->setStyleSheet("QToolButton, QToolButton:checked { background: transparent; border: none; padding: 1px; min-width: 16px; min-height: 16px; } QToolButton:hover { background: palette(midlight); border-radius: 4px; }");
-   const bool show=(!collapsed_.contains(id)&&(rows_.size()<=12||expanded_.contains(id)));
+   const bool show=showsSettings(id);
    fold->setChecked(show);fold->setArrowType(show?Qt::DownArrow:Qt::RightArrow);fold->setAccessibleName("Show filter settings");header->insertWidget(0,fold);
    connect(fold,&QToolButton::toggled,this,[this,id](bool checked){if(checked){collapsed_.remove(id);expanded_.insert(id);}else{collapsed_.insert(id);expanded_.remove(id);}queueRebuild();});
    addIoRows(body,l,r.media,true,true,horizontal_);
@@ -377,7 +384,7 @@ void FilterGraphView::rebuild(){
    auto*type=plain((display.isEmpty()?r.type:display)+((r.media&OBS_SOURCE_VIDEO)?" · Video":"")+((r.media&OBS_SOURCE_AUDIO)?" · Audio":"")+(r.asynchronous?" · Async":"")+(r.enabled?QString{}:" · Bypassed"),w);type->setForegroundRole(QPalette::WindowText);type->setToolTip(r.type);auto tf=type->font();if(tf.pointSizeF()>8)tf.setPointSizeF(tf.pointSizeF()-1);type->setFont(tf);l->addWidget(type);
    const auto available=auxiliary_.value(id);
    if(!available.isEmpty()){
-    const auto rev=filterGraphRevision(owner,id);revisions_.insert(id,rev);
+    const auto rev=snapshots.value(id).settings.revision;revisions_.insert(id,rev);
     for(const auto&slot:available){
      QString binding=slot.mode==0?"None":slot.mode==1?"Image":slot.mode==3?"Spectrum":slot.mode==4?"Noise":"Unavailable source";
      if(slot.mode==2)for(const auto&src:slot.sources)if(src.id==slot.bound)binding=src.name;
@@ -392,7 +399,7 @@ void FilterGraphView::rebuild(){
     }
    }
    if(show){
-    auto model=readFilterGraphSettings(owner,id);revisions_.insert(id,model.revision);
+    auto model=snapshots.contains(id)?snapshots.take(id).settings:readFilterGraphSettings(owner,id);revisions_.insert(id,model.revision);
     QString group;int displayed=0;const int maxRows=expanded_.contains(id)?128:12;
     auto commit=[this,owner,id,rev=model.revision](QString key,QVariant value){
      if(rebuilding_)return;

@@ -36,6 +36,13 @@ struct FilterGraphSettings {
  QList<FilterGraphProperty> properties;
  bool more=false;
 };
+struct FilterGraphSnapshot {
+ FilterGraphSettings settings;
+ QList<FilterGraphAuxSlot> auxiliary;
+};
+// One live property callback per request, on the GUI thread. No persistent
+// property cache; actual edits still re-resolve and validate the revision.
+FilterGraphSnapshot readFilterGraphSnapshot(const QString&owner,const QString&filter,bool includeSettings,bool includeAux);
 bool filterGraphAuxSupported(const QString&type);
 QList<FilterGraphAuxSlot> readFilterGraphAux(const QString&owner,const QString&filter);
 bool bindFilterGraphAux(const QString&owner,const QString&filter,int slot,const QString&source,const QByteArray&expected);
