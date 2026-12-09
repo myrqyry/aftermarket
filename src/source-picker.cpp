@@ -168,12 +168,22 @@ struct ExistingRows {
             if(shown)++matching;
         }
         QStringList visibleNames;
-        for(int i=0;i<list->count()&&visibleNames.size()<32;++i){
+        QVector<int> visibleRows;
+        // Native cards remain authoritative for selection and identity.
+        // Only copy/scale pixels for viewport rows, including the native
+        // fallback when the optional shared service has no cached image.
+        const auto area=list->viewport()->rect();
+        const auto first=list->indexAt(QPoint(area.center().x(),area.top()));
+        if(first.isValid())for(int i=first.row();i<list->count()&&visibleRows.size()<32;++i){
             auto *item=list->item(i);
-            if(!item->isHidden()&&list->viewport()->rect().intersects(list->visualItemRect(item)))visibleNames.append(item->text());
+            if(item->isHidden())continue;
+            const auto rect=list->visualItemRect(item);
+            if(rect.top()>area.bottom())break;
+            if(!area.intersects(rect))continue;
+            visibleNames.append(item->text());visibleRows.append(i);
         }
         shared=provider?provider(list,visibleNames):QHash<QString,QPixmap>{};
-        for(int i=0;i<list->count();++i)if(!list->item(i)->isHidden())updateThumbnail(list->item(i),buttons[i]);
+        for(int i:visibleRows)updateThumbnail(list->item(i),buttons[i]);
         if(empty)empty->setVisible(matching==0);
     }
     void choose(QListWidgetItem *item){

@@ -219,6 +219,43 @@ int main(int argc,char **argv){
   QTimer::singleShot(800,&n.dialog,&QDialog::reject);
   CHECK(n.dialog.exec()==QDialog::Rejected);CHECK(valid&&n.created==0&&n.added==0);
  }
+ {
+  Native n(&main);bool valid=true;
+  QPixmap tile(160,90);tile.fill(QColor("#3972a4"));
+  for(int i=0;i<500;++i){
+   auto *button=new QPushButton(n.cards);button->setCheckable(true);
+   auto *label=new QLabel(QString("Extra %1").arg(i,4,10,QChar('0')),button);label->setObjectName("name");
+   auto *thumb=new QLabel(button);thumb->setObjectName("thumbnail");thumb->setPixmap(tile);
+   n.cards->layout()->addWidget(button);
+  }
+  QStringList requested;
+  picker.setThumbnailProvider([&](QWidget*,const QStringList&names){requested=names;return QHash<QString,QPixmap>{};});
+  QTimer::singleShot(40,&n.dialog,[&]{
+   auto *tabs=n.dialog.findChild<QTabBar*>("aftermarket-source-picker-tabs");
+   auto *rows=n.dialog.findChild<QListWidget*>("aftermarket-existing-list");
+   EXPECT(tabs&&rows&&rows->count()==0&&requested.isEmpty());
+   if(!tabs||!rows){n.dialog.reject();return;}
+   tabs->setCurrentIndex(1);app.processEvents();
+   QEventLoop first;QTimer::singleShot(180,&first,&QEventLoop::quit);first.exec();
+   EXPECT(rows->count()==503&&requested.size()>0&&requested.size()<=32);
+   EXPECT(!rows->item(0)->icon().isNull());
+   EXPECT(rows->item(502)->icon().isNull());
+   rows->scrollToBottom();app.processEvents();
+   QEventLoop last;QTimer::singleShot(180,&last,&QEventLoop::quit);last.exec();
+   EXPECT(requested.contains("Extra 0499"));
+   EXPECT(!rows->item(502)->icon().isNull());
+   EXPECT(rows->item(250)->icon().isNull());
+   auto *search=n.dialog.findChild<QLineEdit*>("aftermarket-existing-search");
+   search->setText("Extra 0250");app.processEvents();
+   QEventLoop filtered;QTimer::singleShot(180,&filtered,&QEventLoop::quit);filtered.exec();
+   EXPECT(requested==QStringList{"Extra 0250"});
+   EXPECT(!rows->item(253)->icon().isNull());
+   n.dialog.reject();
+  });
+  QTimer::singleShot(1600,&n.dialog,&QDialog::reject);
+  CHECK(n.dialog.exec()==QDialog::Rejected);CHECK(valid);
+  picker.setThumbnailProvider({});
+ }
  CHECK(picker.setEnabled(false));
  {Native n(&main);bool valid=true;
   QTimer::singleShot(25,&n.dialog,[&]{EXPECT(n.dialog.isWindow());EXPECT(!n.dialog.windowFlags().testFlag(Qt::FramelessWindowHint));EXPECT(n.types->minimumHeight()==460);n.dialog.reject();});
