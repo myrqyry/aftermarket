@@ -300,6 +300,11 @@ static augment::CompanionBackupResult backupCheckpointCompanion(const QString &f
     });
 }
 
+static QAction *pluginExplorerAction(){
+    if(!frontendReady||!uiActive||!obs_get_module("pluginarium"))return nullptr;
+    auto *main=qobject_cast<QMainWindow*>(static_cast<QWidget*>(obs_frontend_get_main_window()));
+    return augment::findPluginExplorer(main?main->findChild<QMenu*>("menuTools"):nullptr);
+}
 static QAction *sourceDockManagerAction(){
     if(!frontendReady||!uiActive)return nullptr;
     auto *module=obs_get_module("source-dock");
@@ -952,6 +957,7 @@ static bool startCustomUi(){
                     if(dockLayouts->canUndo())result.append({"workspace-undo","Undo workspace switch","Workspace layouts",false});
                 }
                 result.append({"find","Find Sources","Aftermarket",false});
+                if(pluginExplorerAction())result.append({"plugins","Open Plugin Manager","Pluginarium",false});
                 if(sourceInspector)result.append({"inspect","Source Inspector","Aftermarket",false});
                 if(frontAudio)result.append(augment::mixerGroupCommands(QDir(QFileInfo(stripConfigPath).absolutePath()).filePath("mixer-groups.json")));
                 result.append(sourceActions.discover(actionCollection()));
@@ -963,6 +969,7 @@ static bool startCustomUi(){
                 if(!frontendReady||!uiActive)return false;
                 using Command=augment::ToolsMenu::Command;
                 if(id=="inspect")return showSourceInspector();
+                if(id=="plugins")return toolsMenu&&toolsMenu->openPluginExplorer();
                 if(id=="rhythm-triggers"&&rhythmTriggers){rhythmTriggers->open();return true;}
                 if(id=="output-monitor"){
                     augment::showOutputMonitor(static_cast<QWidget*>(obs_frontend_get_main_window()));return true;
@@ -1179,6 +1186,7 @@ MODULE_EXPORT bool obs_module_load(void) {
     toolsMenu=std::make_unique<augment::ToolsMenu>(
         static_cast<QAction*>(obs_frontend_add_tools_menu_qaction("Aftermarket")));
     using Command=augment::ToolsMenu::Command;
+    toolsMenu->setPluginExplorer(pluginExplorerAction);
     auto *workspaceAction=toolsMenu->action(Command::Workspace);
     if(workspaceAction)QObject::connect(workspaceAction,&QAction::triggered,controller,[]{
         if(!uiActive||!frontendReady)return;

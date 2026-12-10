@@ -806,6 +806,8 @@ narrow windows. **Tools → Aftermarket → Command Center…** remains availabl
 even when the field cannot fit. The native menu bar and Action Strip retain
 their own layout and action identities.
 
+When a compatible Pluginarium module is loaded, **Tools → Aftermarket → Plugin Manager…** and the command `/ Open Plugin Manager` open Pluginarium’s existing explorer. The shortcut is hidden when the companion is absent or unavailable. Its native Settings → Plugins page, independent Tools entry, package verification and offline installer remain owned by Pluginarium. Opening the explorer does not authorize installation.
+
 The popup starts with two modes, without enumerating sources or hotkeys:
 
 - `@ camera`: search the current collection with the existing Quick Find

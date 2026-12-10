@@ -1,5 +1,15 @@
 #include "tools-menu.h"
 namespace augment {
+QAction *findPluginExplorer(QMenu *tools){
+    QAction *match=nullptr;
+    if(!tools)return nullptr;
+    for(auto *action:tools->actions()){
+        if(action->objectName()!=QStringLiteral("pluginarium-tools-explorer"))continue;
+        if(match)return nullptr;
+        match=action;
+    }
+    return match&&match->isEnabled()&&match->isVisible()&&!match->menu()?match:nullptr;
+}
 ToolsMenu::ToolsMenu(QAction *anchor):anchor_(anchor){
     if(!anchor)return;
     menu_=new QMenu("Aftermarket",qobject_cast<QWidget*>(anchor->parent()));
@@ -22,6 +32,9 @@ ToolsMenu::ToolsMenu(QAction *anchor):anchor_(anchor){
     add("Plugin diagnostics…","diagnostics");
     add("MIDI Control…","midi");
     add("Cue Deck…","cue-deck");
+    add("Plugin Manager…","plugins");
+    QObject::connect(action(Command::Plugins),&QAction::triggered,menu_,[this]{openPluginExplorer();});
+    QObject::connect(menu_,&QMenu::aboutToShow,menu_,[this]{refreshPluginExplorer();});
     setState(false,false);
 }
 ToolsMenu::~ToolsMenu(){
@@ -33,7 +46,26 @@ QAction *ToolsMenu::action(Command command)const{
     const auto index=static_cast<int>(command);
     return index>=0&&index<actions_.size()?actions_.at(index).data():nullptr;
 }
+void ToolsMenu::setPluginExplorer(std::function<QAction*()> provider){
+    explorer_=std::move(provider);
+    refreshPluginExplorer();
+}
+void ToolsMenu::refreshPluginExplorer(){
+    if(auto *a=action(Command::Plugins)){
+        const bool available=active_&&ready_&&explorer_&&explorer_();
+        a->setVisible(available);
+        a->setEnabled(available);
+    }
+}
+bool ToolsMenu::openPluginExplorer(){
+    if(!active_||!ready_||!explorer_)return false;
+    auto *target=explorer_();
+    if(!target||!target->isEnabled()||!target->isVisible())return false;
+    target->trigger();
+    return true;
+}
 void ToolsMenu::setState(bool active,bool frontendReady){
+    active_=active;ready_=frontendReady;
     for(int i=0;i<actions_.size();++i){
         auto *a=actions_[i].data();if(!a)continue;
         const bool resume=i==static_cast<int>(Command::Resume);
@@ -43,5 +75,6 @@ void ToolsMenu::setState(bool active,bool frontendReady){
     }
     for(const auto &separator:separators_)if(separator)separator->setVisible(active);
     if(anchor_)anchor_->setEnabled(true);
+    refreshPluginExplorer();
 }
 }

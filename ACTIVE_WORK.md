@@ -1,5 +1,12 @@
 # Active work
 
+## 2026-12-10 — Optional Pluginarium navigation
+
+- Keep independent plugin/module/repository ownership; expose its existing Tools explorer via Aftermarket Tools → Plugin Manager and command center. Resolve the stable action identity at use time, require the loaded companion, hide when unavailable or in safe mode, reject duplicate action identities. No package logic, authorization or restart behavior moved.
+- RED tools-menu fixture (missing shortcut API); GREEN 61/61 CTests; isolated native OBS family probe 15/15 with Pluginarium and 13/13 without, including actual explorer opens from both shortcuts and native Settings coexistence. Initial command-palette probe timing was unstable; final probe uses a wider window and bounded waits. No install/push or cross-platform qualification.
+- Remaining proposed work: Pluginarium enhancement catalog, optional read-only diagnostics, combined distribution and independently qualified guarded restart. No source merge.
+
+
 ## 2026-12-09 — Optional scene-local mixer ordering
 
 - PRISM reference: [PLSMixerOrderHelper](https://github.com/naver/prism-live-studio/blob/master/src/prism-live-studio/PRISMLiveStudio/prism-ui/audio-mixer/PLSAudioMixer.h). Extend the existing native widget/UUID ordering instead of importing another mixer or copying PRISM code. Opt-in Program-scene overrides inherit the existing global order until customized, retain hidden UUID slots, and feed the same AudioBus order provider. Scene changes cancel in-flight drags; collection changes clear scene identity and prevent scene-local edits until resolved. Reset removes only the active scene override; disabling the mode preserves overrides. Bounded atomic JSON persistence, backward-compatible default.
