@@ -66,6 +66,7 @@ private:
         QSize originalIconSize;bool iconSizeCaptured=false;
         bool originalHover=false;
         int hoveredTab=-1;
+        QPointer<QDockWidget> pressedDock;
         QHash<quintptr,TabIcon> icons;
         QHash<quintptr,QString> originalTooltips;
     };

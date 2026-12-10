@@ -15,6 +15,7 @@
 #include <QWidget>
 #include <QEvent>
 #include <QHoverEvent>
+#include <QMouseEvent>
 #include <QCursor>
 #include <QTimer>
 #include <QVariantAnimation>
@@ -106,13 +107,13 @@ private:
 };
 // QSS may override the selected tab's ink without changing its palette.
  // Ask the native label renderer for that ink, not a parsed theme token.
-QColor selectedTabInk(QTabBar *bar){
+QColor selectedTabInk(QTabBar *bar,bool hovered,bool pressed){
     QStyleOptionTab opt;opt.initFrom(bar);
     opt.rect=QRect(0,0,160,48);opt.shape=bar->shape();opt.text=QStringLiteral("MMMM");
     opt.state.setFlag(QStyle::State_Selected,true);
     opt.state.setFlag(QStyle::State_HasFocus,false);
-    opt.state.setFlag(QStyle::State_MouseOver,false);
-    opt.state.setFlag(QStyle::State_Sunken,false);
+    opt.state.setFlag(QStyle::State_MouseOver,hovered);
+    opt.state.setFlag(QStyle::State_Sunken,pressed);
     QImage sample(opt.rect.size(),QImage::Format_ARGB32_Premultiplied);sample.fill(Qt::transparent);
     {QPainter p(&sample);p.setFont(bar->font());bar->style()->drawControl(QStyle::CE_TabBarTabLabel,&opt,&p,bar);}
     QColor ink=bar->palette().color(QPalette::WindowText);int strongest=0;
@@ -672,7 +673,7 @@ void DockTitleIcons::applyTabIcons(QTabBar *bar){
     }
     if(bar->iconSize()!=QSize(14,14))bar->setIconSize(QSize(14,14));
     const auto palette=bar->palette();
-    const auto selectedInk=selectedTabInk(bar);
+    const auto selectedInk=selectedTabInk(bar,entry.hoveredTab==bar->currentIndex(),entry.pressedDock&&entry.pressedDock==tabDock(bar,bar->currentIndex()));
     QSet<quintptr> live;
     for(int i=0;i<bar->count();++i){
         auto *dock=tabDock(bar,i);
@@ -739,7 +740,8 @@ void DockTitleIcons::applyTabOverflow(QTabBar *bar){
     }
 }
 void DockTitleIcons::updateTabHover(QTabBar *bar,int index){
-    tabStyles_[bar].hoveredTab=index;
+    auto &entry=tabStyles_[bar];
+    if(entry.hoveredTab!=index){entry.hoveredTab=index;scheduleRefresh();}
     for(int i=0;i<bar->count();++i)
         if(auto *button=dynamic_cast<DockHeaderButton*>(bar->tabButton(i,QTabBar::RightSide));
            button&&button->objectName()=="aftermarket-tab-more"){
@@ -869,6 +871,20 @@ bool DockTitleIcons::eventFilter(QObject *watched,QEvent *event){
             updateTabHover(bar,bar->tabAt(static_cast<QHoverEvent*>(event)->position().toPoint()));break;
         case QEvent::HoverLeave:case QEvent::Leave:
             updateTabHover(bar,-1);break;
+        case QEvent::MouseButtonPress:{
+            const auto *mouse=static_cast<QMouseEvent*>(event);
+            if(mouse->button()==Qt::LeftButton){
+                tabStyles_[bar].pressedDock=tabDock(bar,bar->tabAt(mouse->position().toPoint()));
+                scheduleRefresh();
+            }
+            break;
+        }
+        case QEvent::MouseButtonRelease:
+            if(static_cast<QMouseEvent*>(event)->button()!=Qt::LeftButton)break;
+            [[fallthrough]];
+        case QEvent::UngrabMouse:case QEvent::Hide:case QEvent::WindowDeactivate:
+            if(tabStyles_[bar].pressedDock){tabStyles_[bar].pressedDock.clear();scheduleRefresh();}
+            break;
         case QEvent::PaletteChange:case QEvent::StyleChange:case QEvent::ScreenChangeInternal:
         case QEvent::FontChange:case QEvent::LayoutRequest:scheduleRefresh();break;
         default:break;

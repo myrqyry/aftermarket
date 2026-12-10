@@ -83,6 +83,31 @@ static void verify(){
     }
     b->raise();QTest::qWait(200);
     check("selected_icon_matches_rendered_text",matches);
+    if(!qEnvironmentVariable("TAB_PRESSED_INK").isEmpty()){
+      const QColor expected(qEnvironmentVariable("TAB_PRESSED_INK"));
+      const int active=t->currentIndex();
+      const auto before=t->tabIcon(active).pixmap(14,14).toImage();
+      const auto hit=t->tabRect(active).center();
+      QCursor::setPos(t->mapToGlobal(hit));QTest::qWait(80);
+      QTest::mousePress(t,Qt::LeftButton,Qt::NoModifier,hit);QTest::qWait(150);
+      const auto pressed=t->tabIcon(active).pixmap(14,14).toImage();
+      const auto actual=t->grab(t->tabRect(active)).toImage();
+      int inkPixels=0,glyph=0,label=0;
+      auto near=[&](QColor c,int tolerance){return qAbs(c.red()-expected.red())<=tolerance&&qAbs(c.green()-expected.green())<=tolerance&&qAbs(c.blue()-expected.blue())<=tolerance;};
+      for(int y=0;y<pressed.height();++y)for(int x=0;x<pressed.width();++x){
+        const auto c=pressed.pixelColor(x,y);if(c.alpha()>220&&near(c,3))++inkPixels;
+      }
+      for(int y=2;y<actual.height()-2;++y)for(int x=2;x<actual.width()-24;++x){
+        if(x<24&&near(actual.pixelColor(x,y),3))++glyph;
+        else if(x>=24&&near(actual.pixelColor(x,y),12))++label;
+      }
+      actual.save(qEnvironmentVariable("PRESET_ROOT")+"/tab-pressed.png");
+      QTest::mouseRelease(t,Qt::LeftButton,Qt::NoModifier,hit);
+      QCursor::setPos(b->widget()->mapToGlobal(b->widget()->rect().center()));QTest::qWait(200);
+      const bool restored=t->tabIcon(active).pixmap(14,14).toImage()==before;
+      blog(LOG_INFO,"TABDETAIL pressed=%s icon=%d glyph=%d label=%d restored=%d",qPrintable(expected.name()),inkPixels,glyph,label,restored);
+      check("pressed_icon_matches_rendered_text",expected.isValid()&&inkPixels>2&&glyph>2&&label>2&&pressed!=before&&restored);
+    }
  }
 
  check("matching_title_font",t->font().pixelSize()==b->font().pixelSize()&&qAbs(t->font().pointSizeF()-b->font().pointSizeF())<.1&&t->font().bold());

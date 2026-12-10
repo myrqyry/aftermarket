@@ -590,6 +590,20 @@ int main(int argc,char **argv){
     REQUIRE(hasInk(bar->tabIcon(0),QColor("#e6ab44")));
     REQUIRE(hasInk(bar->tabIcon(1),bar->palette().color(QPalette::WindowText)));
     bar->setCurrentIndex(1);settle();
+    window.setStyleSheet(window.styleSheet()+" QTabBar::tab:selected:hover {color:#167aaa;} QTabBar::tab:selected:pressed {color:#db723c;} QTabBar::tab:selected:hover:pressed {color:#db723c;}");
+    settle();
+    const QPoint hit=bar->tabRect(1).center();
+    QHoverEvent hoverInk(QEvent::HoverMove,hit,bar->mapToGlobal(hit),QPointF(-1,-1));
+    QApplication::sendEvent(bar,&hoverInk);settle();
+    REQUIRE(hasInk(bar->tabIcon(1),QColor("#167aaa")));
+    QMouseEvent pressInk(QEvent::MouseButtonPress,hit,bar->mapToGlobal(hit),Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
+    QApplication::sendEvent(bar,&pressInk);settle();
+    REQUIRE(hasInk(bar->tabIcon(1),QColor("#db723c")));
+    QMouseEvent releaseInk(QEvent::MouseButtonRelease,hit,bar->mapToGlobal(hit),Qt::LeftButton,Qt::NoButton,Qt::NoModifier);
+    QApplication::sendEvent(bar,&releaseInk);settle();
+    REQUIRE(hasInk(bar->tabIcon(1),QColor("#167aaa")));
+    QApplication::sendEvent(bar,&leave);settle();
+    REQUIRE(hasInk(bar->tabIcon(1),QColor("#e6ab44")));
 
     bar->moveTab(0,1);settle();
     REQUIRE(bar->tabText(1)=="Scenes");
