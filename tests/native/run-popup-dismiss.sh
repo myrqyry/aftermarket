@@ -20,7 +20,7 @@ set -e
 echo "OBS_EXIT=$rc"
 grep POPUPPROBE "$root/obs.log" || true
 [[ "$rc" == 0 ]]
-expected=12
-if [[ "${PICKER_INK_TEST:-0}" == 1 ]]; then expected=14; fi
+expected=14
+if [[ "${PICKER_INK_TEST:-0}" == 1 ]]; then expected=16; fi
 [[ $(grep -c 'POPUPPROBE .*=[1]$' "$root/obs.log") == "$expected" ]]
 ! grep -q 'POPUPPROBE .*=[0]$' "$root/obs.log"

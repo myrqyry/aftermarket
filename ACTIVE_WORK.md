@@ -1,5 +1,12 @@
 # Active work
 
+## 2026-12-10 — Cold-start review: terminology and empty states (FP-10)
+
+- Standardized AudioBus display terminology across Settings, Workspace and routing view. Preserved persisted mixerBackside key and object names for compatibility. Source Inspector empty selection explains native Sources selection and @ Command Center search. Add Source keeps frameless tabs without close icon, with explicit Cancel beside the existing visibility checkbox; Escape and outside-click dismissal remain.
+- RED source-picker Cancel and Workspace label regressions; GREEN focused tests, full 61/61 CTests, isolated OBS native popup 14/14 and Command Center 28/28 (empty-state guidance, actual click-to-cancel without source creation, native create, outside-click and nested combo). Linux X11 qualified; other platforms not requalified. User guide updated.
+- Remaining FP-01/02. Next configurable dock overflow visibility, retaining hover-only default; then collapsible drawing toolbar preserving current layout and layer behavior. No install or push in this slice.
+
+
 ## 2026-12-10 — Cold-start review: rhythm tools consolidation (FP-09)
 
 - Moved Rhythm Cue Triggers into the existing Aftermarket Tools submenu; removed standalone native Tools registration from RhythmTriggers. Both Command Center and the menu route through the same readiness/safe-mode-gated action and queued dialog open. Retained access without JKPS so existing configurations can be reviewed; no changes to telemetry, rule persistence or dispatch policy.

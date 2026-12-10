@@ -64,7 +64,7 @@ SourceInspectorDock::SourceInspectorDock(QMainWindow *main,QString presetFile,st
   if(target_.source.isEmpty())return;const auto source=target_.source;QMenu menu(this);menu.addAction(sourceNote_->isHidden()?"Add note…":"Edit note…",this,[this,source]{if(target_.source==source)editSourceNote(false);});menu.exec(heading_->mapToGlobal(p));
  });
  pin_=new QPushButton("Pin",this);pin_->setCheckable(true);pin_->setObjectName("aftermarket-inspect-pin");header->addWidget(pin_);root->addLayout(header);
- detail_=new QLabel(this);detail_->setTextFormat(Qt::PlainText);detail_->setWordWrap(true);root->addWidget(detail_);
+ detail_=new QLabel(this);detail_->setObjectName("aftermarket-inspect-detail");detail_->setTextFormat(Qt::PlainText);detail_->setWordWrap(true);root->addWidget(detail_);
  auto *buttons=new QHBoxLayout;properties_=new QPushButton("Properties…",this);properties_->setObjectName("aftermarket-inspect-properties");
  filters_=new QPushButton("Filters…",this);filters_->setObjectName("aftermarket-inspect-filters");
  buttons->addWidget(properties_);buttons->addWidget(filters_);root->addLayout(buttons);
@@ -276,7 +276,7 @@ void SourceInspectorDock::clearSelection(){
  if(!historySource_.isEmpty()&&feedback_->text()==historyMessage_)label(feedback_,{});
  historySource_.clear();historyMessage_.clear();
  historySeen_=inspectorHistoryNotice().serial;
- resetEditor();target_={};sourceNote_->hide();itemNote_->hide();setPinned(false);label(heading_,"Select one source");label(detail_,{});label(transform_,{});label(usage_,{});
+ resetEditor();target_={};sourceNote_->hide();itemNote_->hide();setPinned(false);label(heading_,"Select one source");label(detail_,"Select a source in the Sources list, or search with @ in the Command Center to inspect a source.");label(transform_,{});label(usage_,{});
  if(!filterRows_.isEmpty()||filterList_->count()){filterRows_.clear();updateFilterList();}updateFilterGraph();setTransformAvailable(false);addFilter_->setEnabled(false);removeFilter_->setEnabled(false);up_->setEnabled(false);down_->setEnabled(false);pin_->setEnabled(false);properties_->setEnabled(false);filters_->setEnabled(false);usageButton_->setEnabled(false);
 }
 void SourceInspectorDock::schedule(){if(isVisible()&&!coalesce_.isActive())coalesce_.start();}

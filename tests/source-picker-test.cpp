@@ -271,6 +271,20 @@ int main(int argc,char **argv){
   CHECK(n.dialog.exec()==QDialog::Rejected);CHECK(valid);
   picker.setThumbnailProvider({});
  }
+ {
+  Native n(&main);bool valid=true;
+  QTimer::singleShot(40,&n.dialog,[&]{
+   auto *cancel=n.dialog.findChild<QPushButton*>("aftermarket-source-picker-cancel");
+   auto *tabs=n.dialog.findChild<QTabBar*>("aftermarket-source-picker-tabs");
+   EXPECT(cancel&&cancel->isVisible()&&cancel->text()=="Cancel"&&cancel->toolTip().contains("Esc"));
+   if(!cancel){n.dialog.reject();return;}
+   if(tabs)tabs->setCurrentIndex(1);
+   cancel->click();
+   EXPECT(!n.dialog.isVisible());
+  });
+  QTimer::singleShot(800,&n.dialog,&QDialog::reject);
+  CHECK(n.dialog.exec()==QDialog::Rejected);CHECK(valid&&n.created==0&&n.added==0);
+ }
  CHECK(picker.setEnabled(false));
  {Native n(&main);bool valid=true;
   QTimer::singleShot(25,&n.dialog,[&]{EXPECT(n.dialog.isWindow());EXPECT(!n.dialog.windowFlags().testFlag(Qt::FramelessWindowHint));EXPECT(n.types->minimumHeight()==460);n.dialog.reject();});

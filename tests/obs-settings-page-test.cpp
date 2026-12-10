@@ -188,6 +188,8 @@ int main(int argc,char **argv){
         REQUIRE(tabs->tabText(2)=="Mixer"&&tabs->tabText(3)=="Gradients");
         auto *gradientPage=tabs->widget(3);
         auto *mixerPage=tabs->widget(2);
+        auto *routing=mixerPage->findChild<QCheckBox*>("aftermarket-setting-mixer-back");
+        REQUIRE(routing&&routing->text()=="AudioBus routing view (Audio Mixer)");
         REQUIRE(gradientPage->findChild<QCheckBox*>("aftermarket-setting-titlebar-fill"));
         REQUIRE(!mixerPage->findChild<QCheckBox*>("aftermarket-setting-titlebar-fill"));
         auto *summary=mixerPage->findChild<QLineEdit*>("aftermarket-setting-knob-sources");

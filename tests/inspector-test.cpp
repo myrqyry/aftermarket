@@ -149,6 +149,7 @@ int main(int argc,char **argv) {
         sceneStripes->click();sourceStripes->click();
         REQUIRE(!c.listRowSettings().value("sources").toBool()&&!c.listRowSettings().value("scenes").toBool());
         auto *mixerBack=inspector.findChild<QCheckBox*>("augment-mixer-backside");
+        REQUIRE(mixerBack&&mixerBack->text()=="AudioBus routing view (Audio Mixer)");
         REQUIRE(mixerBack&&!mixerBack->isChecked());
         mixerBack->click();
         REQUIRE(c.mixerBacksideEnabled()&&flips==1);

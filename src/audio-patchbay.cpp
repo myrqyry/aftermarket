@@ -700,13 +700,13 @@ AudioPatchbay::AudioPatchbay(Query q,ToggleTrack t,ChangeMonitoring m,
     :QWidget(parent),query(std::move(q)),toggle(std::move(t)),
      monitor(std::move(m)),monitorOnlyAvailable(monitorOnly),setTrack(std::move(s)),levels(std::move(levelProvider)){
     setObjectName("aftermarket-audio-patchbay");
-    setWindowTitle("Routing");
+    setWindowTitle("AudioBus");
     auto *root=new QVBoxLayout(this);
     root->setContentsMargins(4,3,4,3);
     root->setSpacing(3);
     auto *header=new QHBoxLayout;
     header->setSpacing(5);
-    auto *heading=new QLabel("Audio routes",this);
+    auto *heading=new QLabel("AudioBus",this);
     heading->setObjectName("aftermarket-route-heading");
     auto font=heading->font();
     font.setWeight(QFont::DemiBold);

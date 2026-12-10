@@ -94,7 +94,7 @@ int main(int argc,char **argv){
  REQUIRE(paleIcon!=darkIcon);
  REQUIRE(all->icon().isNull()); // native QMenu checkmark, not hand-painted
  auto *heading=bay.findChild<QLabel*>("aftermarket-route-heading");
- REQUIRE(heading&&heading->styleSheet().isEmpty());
+ REQUIRE(heading&&heading->text()=="AudioBus"&&heading->styleSheet().isEmpty());
  REQUIRE(bay.styleSheet().isEmpty());
  REQUIRE(menu->actions().size()==3);
  REQUIRE(!bay.findChild<QComboBox*>("aftermarket-monitor"));

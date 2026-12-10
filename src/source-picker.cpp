@@ -289,7 +289,16 @@ void SourcePicker::embed(QDialog *dialog){
     pages->addWidget(existingPage);
     visible->setParent(dialog);visible->setMinimumWidth(0);
     visible->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Fixed);
-    root->addWidget(visible);visible->show();
+    auto *footer=new QHBoxLayout;
+    footer->setContentsMargins(0,0,0,0);
+    footer->addWidget(visible,1);visible->show();
+    auto *cancel=new QPushButton("Cancel",dialog);
+    cancel->setObjectName("aftermarket-source-picker-cancel");
+    cancel->setAutoDefault(false);cancel->setDefault(false);
+    cancel->setToolTip("Cancel (Esc) — close without adding a source");
+    footer->addWidget(cancel);
+    root->addLayout(footer);
+    QObject::connect(cancel,&QPushButton::clicked,dialog,&QDialog::reject);
 
     const PluginThemeIcons pluginIcons;
     QVector<QListWidgetItem*> typeItems;

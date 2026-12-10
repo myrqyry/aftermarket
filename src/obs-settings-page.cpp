@@ -454,7 +454,7 @@ void ObsSettingsPage::attach(QDialog *dialog){
 
     auto mixer=makeTab("Mixer");
     auto routingGroup=section(mixer,"Routing");
-    checkbox("mixer-back","AudioBus alternate routing view",routingGroup.second,routingGroup.first,
+    checkbox("mixer-back","AudioBus routing view (Audio Mixer)",routingGroup.second,routingGroup.first,
              controller_->mixerBacksideEnabled());
     describe(routingGroup,"Switch between the native mixer and AudioBus using the dock footer. Native routing and gain stay intact.");
     const auto gradient=controller_->gradientSettings();

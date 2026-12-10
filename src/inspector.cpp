@@ -882,7 +882,7 @@ Inspector::Inspector(Controller &controller,QWidget *parent,Panels *panels,Prope
             layout->setContentsMargins(6,6,6,6);layout->setSpacing(4);
         }
         if(mixerToggle){
-            auto *toggle=new QCheckBox("Audio Mixer backside (native routing)",page);
+            auto *toggle=new QCheckBox("AudioBus routing view (Audio Mixer)",page);
             toggle->setObjectName("augment-mixer-backside");
             toggle->setToolTip("Flip the original OBS mixer to a graphical router for native tracks 1–6 and monitoring. No external audio backend.");
             toggle->setChecked(controller.mixerBacksideEnabled());
@@ -896,7 +896,7 @@ Inspector::Inspector(Controller &controller,QWidget *parent,Panels *panels,Prope
                 }
                 QString error;
                 if(controller.setMixerBacksideEnabled(value,&error))
-                    ui->status->setText(value?"Audio Mixer backside enabled. Use the flip icon in the mixer dock.":"Original native Audio Mixer restored.");
+                    ui->status->setText(value?"AudioBus enabled. Use the AudioBus switch in the mixer dock.":"Original native Audio Mixer restored.");
                 else{
                     mixerToggle(!value);
                     const QSignalBlocker blocker(toggle);

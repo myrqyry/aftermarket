@@ -128,7 +128,7 @@ richer visual editors. The Workspace uses the active theme palette without patte
   into a movable, floatable, closable native dock, or restore it to the center.
   Enable **Collapsible source / filter property groups** to add independent
   fold arrows to ordinary grouped OBS settings, preserving their live controls.
-  Toggle **Audio Mixer backside (native routing)** to add a flip button to
+  Toggle **AudioBus routing view (Audio Mixer)** to add a flip button to
   OBS's real Audio Mixer dock. **Alternating list backgrounds** adds separate
   Scenes and Sources switches with native-theme or custom row colors. The
   native Settings Panels page also exposes global property layout preferences.
@@ -624,7 +624,7 @@ Its configuration lives in the independently and atomically saved
 **Ctrl+Alt+Shift+F12** hides the strip and restores OBS's original menu
 corner widget; **Resume UI customizations** recreates it with the same saved
 items and enabled preference. Aftermarket also makes bounded attempts to
-attach the *existing* optional Audio Mixer backside when OBS creates its
+attach the *existing* optional AudioBus routing view when OBS creates its
 dock late, and stops retrying on emergency recovery. It does not copy Timeline's macro data.
 
 ![Native OBS Action Strip in Colorway](screenshots/readme/action-strip.webp)
@@ -729,8 +729,9 @@ keeps it above native graphics surfaces; custom transform handles yield
 while a modal dialog is active. OBS still owns source identity, creation, selection, add-existing
 callbacks, undo and Properties. The panel stays within the main client area;
 unknown dialog structures, hidden Sources docks and insufficient initial
-space retain OBS's original picker. Click outside the compact picker to
-dismiss it without creating or adding a source; clicks inside its controls
+space retain OBS's original picker. Use the compact footer **Cancel** button, Escape, or click outside the picker to
+dismiss it without creating or adding a source. The tab header stays frameless
+and has no close icon; clicks inside its controls
 and dropdowns remain active.
 
 The option is **enabled by default** on compatible OBS installations and
@@ -843,7 +844,7 @@ Enable **Docks → Source Inspector** to follow the single selected scene item
 (in the preview scene in Studio Mode). Pin keeps that target while navigating.
 Source search pins the shared source itself, not an arbitrarily chosen scene
 item; unpin to follow selection and see item-specific transform values.
-Multiple selection is not silently resolved to one item. Deleted targets and
+When nothing is selected, the inspector explains how to select a source in Sources or search with @ in Command Center. Multiple selection is not silently resolved to one item. Deleted targets and
 scene-collection changes clear the pin. Source dimensions, native type,
 position, scale, rotation, lock state and filter names/enabled state are
 shown; **Find scene usage** displays bounded scene reference paths (not an
@@ -1212,7 +1213,7 @@ are deliberately excluded until their native behavior can be checked.
 
 ## Mixer and AudioBus
 
-Enable **AudioBus alternate routing view** in **OBS Settings → Aftermarket → Mixer**. The native Audio Mixer and AudioBus remain **two alternate views inside the same dock**, not two vertically stacked panels. The **interactive AudioBus switch** shares a compact bottom edge with output loudness indicators: click **AudioBus** to open the routing view, then **Audio Mixer** to return. The original OBS audio controls are preserved, and emergency recovery **Ctrl+Alt+Shift+F12** restores the native mixer without changing scene or audio routing.
+Enable **AudioBus routing view (Audio Mixer)** in **OBS Settings → Aftermarket → Mixer**. The native Audio Mixer and AudioBus remain **two alternate views inside the same dock**, not two vertically stacked panels. The **interactive AudioBus switch** shares a compact bottom edge with output loudness indicators: click **AudioBus** to open the routing view, then **Audio Mixer** to return. The original OBS audio controls are preserved, and emergency recovery **Ctrl+Alt+Shift+F12** restores the native mixer without changing scene or audio routing.
 
 **Audio channel sizing:** OBS audio channels size from their controls and available layout space, **not from the length of their names**. Vertical channels use OBS's own width allowance (up to its native 110-pixel limit), rather than artificially restricting every label to 68 pixels. Names such as Live Latent: TTS stay fully visible when they fit; genuinely long names truncate only at the actual channel boundary. Horizontal mixer rows also retain their available label space. The complete OBS source name and native mixer controls are unchanged, and the original label sizing policies and minimum widths are restored on detach/emergency recovery.
 
@@ -1226,9 +1227,9 @@ In the side-by-side (vertical-fader) orientation, **Pan and sync as knobs** with
 
 ![Side-by-side compact rotary strips wrapped in the native OBS mixer](screenshots/readme/mixer-rotary-columns.png)
 
-**Output loudness dots:** With AudioBus alternate routing enabled, five compact indicators share its footer on both mixer faces. Hover for exact momentary (400 ms), short-term (3 s), integrated (since reset), loudness range (LU), and maximum true peak (dBTP). Select OBS track 1–6, choose a -23, -16, or -14 LUFS reference, reset history, or hide the dots in **Output loudness** in the mixer title menu (also available by right-clicking the dots). Default track 1 / -14 LUFS is a selectable reference, not a required broadcast standard. Green indicates near target or peak below -1 dBTP; amber warns of louder-than-target or near-full-scale peak, red warns of >4 LU above target or peak at/above full scale; LRA is informational. Below-target loudness is neutral, and missing/silent readings are unavailable. The track is explicitly selected, not automatically inferred from stream encoder settings. Settings persist in `mixer-loudness.ini`; measurement history restarts on track change, reset, disabling, or audio discontinuity. The tap is read-only, consumes the native output mix on a bounded worker queue, and does not alter gain, routing or monitoring. Bundled MIT libebur128 v1.2.6 implements EBU R128; no separate Loudness Dock installation required. Linux stereo verified; other speaker layouts and platforms not runtime-tested.
+**Output loudness dots:** With AudioBus routing enabled, five compact indicators share its footer on both mixer faces. Hover for exact momentary (400 ms), short-term (3 s), integrated (since reset), loudness range (LU), and maximum true peak (dBTP). Select OBS track 1–6, choose a -23, -16, or -14 LUFS reference, reset history, or hide the dots in **Output loudness** in the mixer title menu (also available by right-clicking the dots). Default track 1 / -14 LUFS is a selectable reference, not a required broadcast standard. Green indicates near target or peak below -1 dBTP; amber warns of louder-than-target or near-full-scale peak, red warns of >4 LU above target or peak at/above full scale; LRA is informational. Below-target loudness is neutral, and missing/silent readings are unavailable. The track is explicitly selected, not automatically inferred from stream encoder settings. Settings persist in `mixer-loudness.ini`; measurement history restarts on track change, reset, disabling, or audio discontinuity. The tap is read-only, consumes the native output mix on a bounded worker queue, and does not alter gain, routing or monitoring. Bundled MIT libebur128 v1.2.6 implements EBU R128; no separate Loudness Dock installation required. Linux stereo verified; other speaker layouts and platforms not runtime-tested.
 
-**Responsive mixer grid:** With AudioBus alternate routing enabled, the horizontal native mixer automatically wraps channels into up to four columns when the available scroll viewport can accommodate them. Integrated rotary rows can wrap from 156 logical pixels per cell, subject to the actual native minimum width. Ordinary fader rows retain their 240 logical pixel floor. Resize back to a narrow dock and the original single-column list returns. The side-by-side orientation also wraps compact integrated rotary strips into rows when every row fits within the viewport, otherwise keeping the native horizontal scrolling row. Full-height faders are never wrapped or compressed. Toggle **Auto mixer grid** in the mixer title's three-dot menu to disable or re-enable wrapping; the choice persists in `front-audio-controls.json`. Grid cells are the actual native widgets, not copied controls. Their order follows the same saved source UUID sequence, and resize changes are debounced. Unrecognized or mixed widget layouts are left alone.
+**Responsive mixer grid:** With AudioBus routing enabled, the horizontal native mixer automatically wraps channels into up to four columns when the available scroll viewport can accommodate them. Integrated rotary rows can wrap from 156 logical pixels per cell, subject to the actual native minimum width. Ordinary fader rows retain their 240 logical pixel floor. Resize back to a narrow dock and the original single-column list returns. The side-by-side orientation also wraps compact integrated rotary strips into rows when every row fits within the viewport, otherwise keeping the native horizontal scrolling row. Full-height faders are never wrapped or compressed. Toggle **Auto mixer grid** in the mixer title's three-dot menu to disable or re-enable wrapping; the choice persists in `front-audio-controls.json`. Grid cells are the actual native widgets, not copied controls. Their order follows the same saved source UUID sequence, and resize changes are debounced. Unrecognized or mixed widget layouts are left alone.
 
 ![The same five native mixer channels wrapped into four columns](screenshots/readme/mixer-rotary-grid.png)
 
@@ -1787,7 +1788,7 @@ popup has keyboard focus. A second path is always available under
 **Tools → Aftermarket → Emergency restore** (including inside the hamburger).
 Recovery disables Aftermarket's menu decorations, hamburger, gradient/rotary
 effects, audio meter tinting, source/scene row colors, collapsible property
-groups, dock backsides, and dock/preview layout enhancements. Original OBS
+groups, alternate dock views, and dock/preview layout enhancements. Original OBS
 widgets and actions are restored **without changing scenes, routing or
 Aftermarket preferences**. It is not OBS's own *Reset UI* command and does
 not reset OBS dock layouts or close the application.

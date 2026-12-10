@@ -14,6 +14,7 @@
 #include <QDockWidget>
 #include <QAbstractButton>
 #include <QToolButton>
+#include <QPushButton>
 #include <X11/Xlib.h>
 #include <X11/extensions/XTest.h>
 OBS_DECLARE_MODULE()
@@ -135,6 +136,17 @@ static void probe(){
  QTimer::singleShot(3800,qApp,[]{
   auto *w=dialog("OBSBasicSourceSelect");
   check("add_reopens",w);
+  auto *cancel=w?w->findChild<QPushButton*>("aftermarket-source-picker-cancel"):nullptr;
+  check("cancel_visible",cancel&&cancel->isVisible()&&cancel->toolTip().contains("Esc"));
+  if(cancel)click(cancel);
+ });
+ QTimer::singleShot(4200,qApp,[]{
+  check("cancel_dismisses_add",!dialog("OBSBasicSourceSelect")&&sourceCount()==initialCount);
+  if(auto *w=dialog("OBSBasicSourceSelect"))w->reject();
+  QTimer::singleShot(0,qApp,[]{openAdd();});
+ });
+ QTimer::singleShot(4700,qApp,[]{
+  auto *w=dialog("OBSBasicSourceSelect");
   if(w){auto *list=w->findChild<QListWidget*>("sourceTypeList");
    if(list)for(int i=0;i<list->count();++i){
     auto *item=list->item(i);
@@ -144,7 +156,7 @@ static void probe(){
    }
   }
  });
- QTimer::singleShot(4400,qApp,[]{
+ QTimer::singleShot(5300,qApp,[]{
   // OBS may open a native naming dialog, or create immediately and show Properties.
   bool handled=false;
   for(auto *w:QApplication::topLevelWidgets()){
@@ -156,7 +168,7 @@ static void probe(){
   }
   blog(LOG_INFO,"POPUPPROBE_DETAIL naming handled=%d count=%d",handled,sourceCount());
  });
- QTimer::singleShot(5300,qApp,[]{
+ QTimer::singleShot(6200,qApp,[]{
   check("native_create",sourceCount()>initialCount);
   for(auto *w:QApplication::topLevelWidgets())if(auto *d=qobject_cast<QDialog*>(w))if(d->isVisible())d->reject();
   mainWindow->close();

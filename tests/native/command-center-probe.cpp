@@ -68,6 +68,8 @@ static void probe(){
  QTimer::singleShot(700,qApp,[]{
   check("field_and_dock",field&&field->isVisible()&&dock&&item&&other);
   if(!field||!dock||!item||!other){mainWindow->close();return;}
+  auto *detail=dock->findChild<QLabel*>("aftermarket-inspect-detail");
+  check("inspector_empty_guidance",detail&&detail->text().contains("Sources list")&&detail->text().contains("@")&&detail->text().contains("Command Center"));
   auto *bar=mainWindow->menuBar();bool gap=true;
   for(auto *a:bar->actions())if(a->isVisible())gap&=!bar->actionGeometry(a).intersects(field->geometry());
   check("no_menu_overlap",gap);
