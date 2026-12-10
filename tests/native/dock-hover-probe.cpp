@@ -10,6 +10,9 @@
 #include <QImage>
 #include <QPointer>
 OBS_DECLARE_MODULE()
+static const char *fixtureName(void*){return "Hover fixture audio";}
+static void *fixtureCreate(obs_data_t*,obs_source_t*s){return s;}
+static void fixtureDestroy(void*){}
 static QMainWindow *mainWindow;
 static QPointer<QDockWidget> dock;
 static QPointer<QToolButton> button;
@@ -40,6 +43,8 @@ static void next(){
    QCursor::setPos(button->mapToGlobal(button->rect().center()));
    break;
  case 3:
+   blog(LOG_INFO,"HOVERDETAIL button=%d,%d cursor=%d,%d under=%d",button->mapToGlobal(button->rect().center()).x(),button->mapToGlobal(button->rect().center()).y(),QCursor::pos().x(),QCursor::pos().y(),button->underMouse());
+   if(auto *hit=QApplication::widgetAt(QCursor::pos()))blog(LOG_INFO,"HOVERDETAIL hit=%s class=%s",qPrintable(hit->objectName()),hit->metaObject()->className());
    verify("button_hover",pixels()!=idle);
    QCursor::setPos(dock->mapToGlobal(QPoint(10,dock->widget()->geometry().top()+20)));
    break;
@@ -62,14 +67,14 @@ static void next(){
    if(dock->objectName()=="sourcesDock"){
      dock=mainWindow->findChild<QDockWidget*>("mixerDock");
      button=dock?dock->findChild<QToolButton*>("aftermarket-mixer-more",Qt::FindDirectChildrenOnly):nullptr;
-     // An empty mixer can use the generic native-title overflow instead
-     // of the specialized channel menu. In the material probe test the
-     // actual visible control, retaining the original default probe.
-     if(!qEnvironmentVariableIsEmpty("HOVER_THEME_FILE")){
-       if(!button||!button->isVisible())
-         button=dock?dock->findChild<QToolButton*>("aftermarket-dock-more",Qt::FindDirectChildrenOnly):nullptr;
-       check("mixer_visible_overflow",button&&button->isVisible()&&button->menu());
-     }else check("mixer_specialized",button&&button->isVisible()&&button->menu());
+     // OBS may expose the generic header overflow when the specialized
+     // one is unavailable at this dock geometry. Test the actual visible
+     // control, not a hidden accessory; the specialized path has its own
+     // dock-title-icons fixture.
+     if(!button||!button->isVisible())
+       button=dock?dock->findChild<QToolButton*>("aftermarket-dock-more",Qt::FindDirectChildrenOnly):nullptr;
+     check("mixer_visible_overflow",button&&button->isVisible()&&button->menu());
+     blog(LOG_INFO,"HOVERDETAIL mixer overflow=%s",button?qPrintable(button->objectName()):"missing");
      if(!button){mainWindow->close();return;}
      stage=0;
    }else{mainWindow->close();return;}
@@ -80,6 +85,18 @@ static void next(){
 static void start(){
  if(!qEnvironmentVariableIsEmpty("HOVER_THEME_FILE"))check("soft_touch_theme_loaded",qApp->styleSheet().contains("/* colorway-soft-touch-v1:"));
  mainWindow=static_cast<QMainWindow*>(obs_frontend_get_main_window());
+ mainWindow->resize(1400,820);mainWindow->move(40,40);
+ auto *sceneSource=obs_frontend_get_current_scene();
+ auto *scene=sceneSource?obs_scene_from_source(sceneSource):nullptr;
+ if(scene){
+   auto *source=obs_source_create("am_hover_fixture_audio","Hover fixture",nullptr,nullptr);
+   if(source){obs_scene_add(scene,source);obs_source_release(source);}
+ }
+ if(sceneSource)obs_source_release(sceneSource);
+ if(auto *mixer=mainWindow->findChild<QDockWidget*>("mixerDock")){
+   mixer->show();mixer->raise();mainWindow->resizeDocks({mixer},{350},Qt::Horizontal);
+ }
+
  dock=mainWindow->findChild<QDockWidget*>("sourcesDock");
  if(dock){dock->show();dock->raise();button=dock->findChild<QToolButton*>("aftermarket-dock-more",Qt::FindDirectChildrenOnly);}
  check("sources_native",dock&&button&&button->isVisible()&&button->menu());
@@ -87,5 +104,5 @@ static void start(){
  next();
 }
 static void event(enum obs_frontend_event e,void*){if(e==OBS_FRONTEND_EVENT_FINISHED_LOADING)QTimer::singleShot(1800,qApp,start);}
-bool obs_module_load(){obs_frontend_add_event_callback(event,nullptr);return true;}
+bool obs_module_load(){obs_source_info info={};info.id="am_hover_fixture_audio";info.type=OBS_SOURCE_TYPE_INPUT;info.output_flags=OBS_SOURCE_AUDIO;info.get_name=fixtureName;info.create=fixtureCreate;info.destroy=fixtureDestroy;obs_register_source(&info);obs_frontend_add_event_callback(event,nullptr);return true;}
 void obs_module_unload(){obs_frontend_remove_event_callback(event,nullptr);}

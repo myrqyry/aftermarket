@@ -198,6 +198,18 @@ int main(int argc,char **argv){
       button->clearFocus();app.processEvents();
       hover(dock,QPointF(10,dock->widget()->geometry().top()+10));
       REQUIRE(dock->grab(button->geometry()).toImage()==idle);
+      REQUIRE(icons.hoverRevealOverflow());
+      REQUIRE(icons.setHoverRevealOverflow(false));
+      app.processEvents();
+      hover(dock,QPointF(10,dock->widget()->geometry().top()+10));
+      const auto resting=dock->grab(button->geometry()).toImage();
+      REQUIRE(resting!=idle&&button->geometry()==geometry);
+      hover(dock,QPointF(20,6));
+      REQUIRE(dock->grab(button->geometry()).toImage()!=resting);
+      REQUIRE(QSettings(settingsPath,QSettings::IniFormat).value("title/hoverRevealOverflow").toBool()==false);
+      REQUIRE(icons.setHoverRevealOverflow(true));
+      hover(dock,QPointF(10,dock->widget()->geometry().top()+10));
+      REQUIRE(dock->grab(button->geometry()).toImage()==idle);
    }
    // Real menu action uses the existing Panels implementation, not a fake state.
    auto *scenes=docks[0].dock;
@@ -537,6 +549,11 @@ int main(int argc,char **argv){
     REQUIRE(inactiveGeometry.width()<=32);
     QEvent leave(QEvent::HoverLeave);QApplication::sendEvent(bar,&leave);settle();
     const auto activeRest=secondMore->grab().toImage();
+    REQUIRE(titles.setHoverRevealOverflow(false));settle();
+    REQUIRE(secondMore->grab().toImage()!=activeRest&&!bar->tabButton(0,QTabBar::RightSide));
+    REQUIRE(bar->tabRect(0)==inactiveGeometry&&bar->tabRect(1)==activeGeometry);
+    REQUIRE(titles.setHoverRevealOverflow(true));settle();
+    REQUIRE(secondMore->grab().toImage()==activeRest);
     QHoverEvent inactiveHover(QEvent::HoverMove,inactiveGeometry.center(),bar->mapToGlobal(inactiveGeometry.center()),QPointF(-1,-1));
     QApplication::sendEvent(bar,&inactiveHover);settle();
     REQUIRE(!bar->tabButton(0,QTabBar::RightSide));

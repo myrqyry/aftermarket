@@ -188,6 +188,11 @@ int main(int argc,char **argv){
         REQUIRE(tabs->tabText(2)=="Mixer"&&tabs->tabText(3)=="Gradients");
         auto *gradientPage=tabs->widget(3);
         auto *mixerPage=tabs->widget(2);
+        auto *overflow=dialog->findChild<QCheckBox*>("aftermarket-setting-hover-overflow");
+        REQUIRE(overflow&&overflow->isChecked());
+        overflow->setChecked(false);
+        REQUIRE(titles.hoverRevealOverflow());
+        overflow->setChecked(true);
         auto *routing=mixerPage->findChild<QCheckBox*>("aftermarket-setting-mixer-back");
         REQUIRE(routing&&routing->text()=="AudioBus routing view (Audio Mixer)");
         REQUIRE(gradientPage->findChild<QCheckBox*>("aftermarket-setting-titlebar-fill"));
@@ -269,6 +274,7 @@ int main(int argc,char **argv){
         REQUIRE(ellipsis&&mixer&&ellipsis->currentData().toString()=="end");
         ellipsis->setCurrentIndex(ellipsis->findData("middle"));
         mixer->setChecked(true);
+        dialog->findChild<QCheckBox*>("aftermarket-setting-hover-overflow")->setChecked(false);
         dialog->findChild<QCheckBox*>("aftermarket-setting-scene-stripes")->setChecked(true);
         dialog->findChild<QSlider*>("aftermarket-setting-stripe-strength")->setValue(175);
         dialog->findChild<QCheckBox*>("aftermarket-setting-sections")->setChecked(true);
@@ -345,6 +351,7 @@ int main(int argc,char **argv){
         dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Apply)->click();
         QApplication::processEvents();
         REQUIRE(controller.mixerBacksideEnabled()&&mixerCalls==1);
+        REQUIRE(!titles.hoverRevealOverflow()&&!QSettings(dir.filePath("dock-title-settings.ini"),QSettings::IniFormat).value("title/hoverRevealOverflow",true).toBool());
         REQUIRE(controller.listRowSettings().value("scenes").toBool()&&stripeUpdates==1);
         REQUIRE(controller.listRowSettings().value("strength").toInt()==175);
         REQUIRE(!embeddedPickerEnabled&&pickerUpdates==1);
@@ -379,6 +386,7 @@ int main(int argc,char **argv){
         REQUIRE(dialog->findChild<QComboBox*>("augment-global-ellipsis")
                        ->currentData().toString()=="middle");
         REQUIRE(dialog->findChild<QCheckBox*>("aftermarket-setting-mixer-back")->isChecked());
+        REQUIRE(!dialog->findChild<QCheckBox*>("aftermarket-setting-hover-overflow")->isChecked());
         REQUIRE(dialog->findChild<QSlider*>("aftermarket-setting-stripe-strength")->value()==175);
         REQUIRE(dialog->findChild<QCheckBox*>("aftermarket-setting-knobs")->isChecked());
         REQUIRE(dialog->findChild<QCheckBox*>("aftermarket-setting-title-gradients")->isChecked());

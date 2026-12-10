@@ -631,6 +631,8 @@ void ObsSettingsPage::attach(QDialog *dialog){
     propertyGroup.second->addLayout(propertyForm);
 
     auto dockGroup=section(panels,"Dock controls");
+    checkbox("hover-overflow","Show dock overflow menu only on hover",dockGroup.second,dockGroup.first,
+             titles_->hoverRevealOverflow())->setToolTip("When disabled, the three-dot menu remains subtly visible. Hover, keyboard focus and an open menu reveal it fully.");
     auto *panelsHint=new QLabel("Each dock's three-dot menu provides Collapse / Expand. "
                                  "These actions are local to the dock.",panels.first);
     panelsHint->setWordWrap(true);
@@ -803,6 +805,11 @@ bool ObsSettingsPage::commit(const std::shared_ptr<Entry> &entry){
                         },
                         [target,priorMode]{if(target)target->setEllipsisMode(priorMode);}});
     }
+    QPointer<DockTitleIcons> dockTitles=titles_;
+    addFlag("hover-overflow",[dockTitles](bool enabled,QString &error){
+        if(dockTitles&&dockTitles->setHoverRevealOverflow(enabled))return true;
+        error="Unable to save dock overflow visibility.";return false;
+    });
     QPointer<Controller> c=controller_;
     const int previousTooltip=entry->tooltipBaseline;
     const int tooltip=entry->tooltipWidth->currentData().toInt();

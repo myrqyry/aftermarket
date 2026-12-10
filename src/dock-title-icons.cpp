@@ -270,6 +270,7 @@ DockTitleIcons::DockTitleIcons(QMainWindow *window,Panels *panels,
     if(!settingsPath_.isEmpty()){
         const QSettings settings(settingsPath_,QSettings::IniFormat);
         titleTabs_=settings.value("title/tabsInTitlebar",true).toBool();
+        hoverRevealOverflow_=settings.value("title/hoverRevealOverflow",true).toBool();
         if(settings.value("title/ellipsis","end").toString()=="middle")
             ellipsisMode_=Qt::ElideMiddle;
     }
@@ -290,7 +291,7 @@ DockTitleIcons::~DockTitleIcons(){
         if(auto *dock=it.key()){
             dock->removeEventFilter(this);
             dock->setAttribute(Qt::WA_Hover,originalHover_.value(dock));
-            if(auto *button=dynamic_cast<DockHeaderButton*>(dock->findChild<QToolButton*>("aftermarket-mixer-more",Qt::FindDirectChildrenOnly)))button->setDockHoverReveal(false);
+            if(auto *button=dynamic_cast<DockHeaderButton*>(dock->findChild<QToolButton*>("aftermarket-mixer-more",Qt::FindDirectChildrenOnly)))button->setDockHoverReveal(false,false);
             restoreTitle(dock);
             restoreNativeButtons(dock);
         }
@@ -412,6 +413,18 @@ bool DockTitleIcons::setEllipsisMode(Qt::TextElideMode mode){
     refresh();
     return true;
 }
+bool DockTitleIcons::setHoverRevealOverflow(bool enabled){
+    if(enabled==hoverRevealOverflow_)return true;
+    if(!settingsPath_.isEmpty()){
+        QSettings settings(settingsPath_,QSettings::IniFormat);
+        settings.setValue("title/hoverRevealOverflow",enabled);
+        settings.sync();
+        if(settings.status()!=QSettings::NoError)return false;
+    }
+    hoverRevealOverflow_=enabled;
+    refresh();
+    return true;
+}
 void DockTitleIcons::setSourceDockSettingsAction(std::function<QAction*()> action){
     sourceDockSettingsAction_=std::move(action);
 }
@@ -446,7 +459,7 @@ void DockTitleIcons::refresh(){
         menu->setObjectName("aftermarket-dock-menu");
         more->setMenu(menu);
         more->setPopupMode(QToolButton::InstantPopup);
-        more->setDockHoverReveal(true);
+        more->setDockHoverReveal(hoverRevealOverflow_);
         QPointer<QDockWidget> safe=dock;
         QPointer<Panels> panel=panels_;
         QPointer<DockTitleIcons> owner=this;
@@ -722,7 +735,7 @@ void DockTitleIcons::applyTabOverflow(QTabBar *bar){
         if(existing){
             if(existing->objectName()!="aftermarket-tab-more")continue;
             auto *button=dynamic_cast<DockHeaderButton*>(existing);
-            if(button&&button->menu()==menu&&menu)continue;
+            if(button&&button->menu()==menu&&menu){button->setDockHoverReveal(hoverRevealOverflow_);continue;}
             bar->setTabButton(i,QTabBar::RightSide,nullptr);
             existing->deleteLater();
         }
@@ -733,7 +746,7 @@ void DockTitleIcons::applyTabOverflow(QTabBar *bar){
         button->setToolTip("Dock options");
         button->setMotionProvider([panels=panels_]{return panels&&panels->motionAllowed();});
         button->setMenu(menu);button->setPopupMode(QToolButton::InstantPopup);
-        button->setDockHoverReveal(true);
+        button->setDockHoverReveal(hoverRevealOverflow_);
         // Keep the widget in the native tab layout even when not painting.
         // Qt handles tab order, text spacing and scrolling around the slot.
         bar->setTabButton(i,QTabBar::RightSide,button);
@@ -962,7 +975,7 @@ void DockTitleIcons::place(QDockWidget *dock,QWidget *icon){
         if(more){
             if(auto *original=more->findChild<QMenu*>("aftermarket-dock-menu",Qt::FindDirectChildrenOnly))
                 more->setMenu(original);
-            if(auto *button=dynamic_cast<DockHeaderButton*>(more))button->setDockHoverReveal(true);
+            if(auto *button=dynamic_cast<DockHeaderButton*>(more))button->setDockHoverReveal(hoverRevealOverflow_);
             more->hide();
         }
         restoreTitle(dock);
@@ -1002,7 +1015,7 @@ void DockTitleIcons::place(QDockWidget *dock,QWidget *icon){
                                                   Qt::FindDirectChildrenOnly);
     const bool specialized=mixerMore&&mixerMore->isVisible();
     if(auto *button=dynamic_cast<DockHeaderButton*>(mixerMore)){
-        button->setDockHoverReveal(true);
+        button->setDockHoverReveal(hoverRevealOverflow_);
         button->setHeaderHovered(headerHovered_.value(dock));
     }
     // The menu needs its real width plus a single clearance gap.
@@ -1051,7 +1064,7 @@ void DockTitleIcons::place(QDockWidget *dock,QWidget *icon){
     auto *original=more->findChild<QMenu*>("aftermarket-dock-menu",Qt::FindDirectChildrenOnly);
     auto *desired=(!specialized&&mixerMore&&mixerMore->menu())?mixerMore->menu():original;
     if(desired&&more->menu()!=desired)more->setMenu(desired);
-    if(auto *button=dynamic_cast<DockHeaderButton*>(more))button->setDockHoverReveal(true);
+    if(auto *button=dynamic_cast<DockHeaderButton*>(more))button->setDockHoverReveal(hoverRevealOverflow_);
     const int x=text.right()-more->width()+1;
     if(!specialized&&x>=text.left()+actual+metrics.horizontalAdvance(renderedTitle)+3){
         more->move(x,qMax(0,(titleHeight-more->height())/2));

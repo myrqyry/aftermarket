@@ -21,6 +21,9 @@
 #include <QPointer>
 #include <QImage>
 #include <QSettings>
+#include <QDockWidget>
+#include <QToolButton>
+#include <QCursor>
 #include <QFile>
 #include <QDir>
 #include <QComboBox>
@@ -64,6 +67,10 @@ static void next(){
  check("no_horizontal_overflow",fitted);
  check("native_groups_all_tabs",groups);
  check("controls_fit",controls);
+ tabs->setCurrentIndex(4);
+ auto *overflow=dialog->findChild<QCheckBox*>("aftermarket-setting-hover-overflow");
+ check("hover_overflow_default",overflow&&overflow->isChecked());
+ if(overflow)overflow->setChecked(false);
  tabs->setCurrentIndex(2);
  auto *knobs=dialog->findChild<QCheckBox*>("aftermarket-setting-knobs");
  auto *select=dialog->findChild<QPushButton*>("aftermarket-select-knob-sources");
@@ -123,10 +130,27 @@ static void next(){
     auto data=file.readAll();
     check("native_apply_persists",data.contains("#ff0000")&&data.contains("#00ff00"));
     const auto gradient=QJsonDocument::fromJson(data).object().value("gradient").toObject();
+    QSettings titleSettings(QDir::homePath()+"/.config/obs-studio/plugin_config/aftermarket/dock-title-settings.ini",QSettings::IniFormat);
+    check("native_overflow_persists",titleSettings.contains("title/hoverRevealOverflow")&&!titleSettings.value("title/hoverRevealOverflow").toBool());
     check("native_source_identity_persists",gradient.value("knobSources").toArray()==QJsonArray{"Fixture, offline"});
     check("native_dither_persists",gradient.value("dither").toBool()&&gradient.value("ditherStrength").toInt()==65&&gradient.value("ditherPattern").toString()=="noise"&&gradient.value("ditherPixelSize").toInt()==4&&gradient.value("ditherColorStep").toInt()==24);
     dialog->reject();
-    QTimer::singleShot(200,qApp,[]{mainWindow->close();});
+    QTimer::singleShot(200,qApp,[]{
+      auto *dock=mainWindow->findChild<QDockWidget*>("sourcesDock");
+      auto *more=dock?dock->findChild<QToolButton*>("aftermarket-dock-more",Qt::FindDirectChildrenOnly):nullptr;
+      if(!dock||!more||!dock->widget()){check("native_resting_overflow",false);mainWindow->close();return;}
+      more->clearFocus();QCursor::setPos(dock->widget()->mapToGlobal(QPoint(10,20)));
+      QTimer::singleShot(300,qApp,[dock,more]{
+        const auto area=more->geometry();
+        const auto resting=dock->grab(area).toImage();
+        const bool visible=more->isVisible();
+        more->hide();
+        const auto background=dock->grab(area).toImage();
+        more->show();
+        check("native_resting_overflow",visible&&!resting.isNull()&&resting!=background);
+        mainWindow->close();
+      });
+    });
  });
 }
 static void start(){

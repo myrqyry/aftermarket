@@ -31,10 +31,11 @@ public:
     void fitTitleHeight(int available){setFixedHeight(qBound(1,available,18));}
     // The button stays in the native layout and tab chain. Only its
     // presentation is concealed; other More buttons are unaffected.
-    void setDockHoverReveal(bool enabled){
-        auto *current=enabled?menu():nullptr;
-        if(hoverReveal_==enabled&&observedMenu_==current)return;
-        hoverReveal_=enabled;setAmbientHover(hoverReveal_&&headerHovered_);
+    void setDockHoverReveal(bool enabled,bool managed=true){
+        auto *current=managed?menu():nullptr;
+        if(hoverReveal_==enabled&&managedOverflow_==managed&&observedMenu_==current)return;
+        managedOverflow_=managed;
+        hoverReveal_=enabled;setAmbientHover(managedOverflow_&&headerHovered_);
         disconnect(menuShown_);disconnect(menuHidden_);disconnect(menuDestroyed_);
         observedMenu_=current;
         menuOpen_=current&&current->isVisible();
@@ -57,7 +58,7 @@ public:
     }
     void setHeaderHovered(bool hovered){
         if(headerHovered_==hovered)return;
-        headerHovered_=hovered;setAmbientHover(hoverReveal_&&hovered);update();
+        headerHovered_=hovered;setAmbientHover(managedOverflow_&&hovered);update();
     }
 protected:
     bool event(QEvent *e) override {
@@ -85,6 +86,8 @@ protected:
            !(hasFocus()&&keyboardFocus_)&&!isDown())return;
         QPainter painter(this);
         if(hoverReveal_&&headerHovered_&&!underMouse()&&!menuOpen_&&!hasFocus()&&!isDown())painter.setOpacity(qBound(.35,feedbackAmount()/6.,1.));
+        if(managedOverflow_&&!hoverReveal_&&!headerHovered_&&!underMouse()&&!menuOpen_&&!hasFocus()&&!isDown())
+            painter.setOpacity(.55);
         painter.setRenderHint(QPainter::Antialiasing);
         const auto pal=palette();
         const auto group=isEnabled()?QPalette::Active:QPalette::Disabled;
@@ -171,6 +174,6 @@ private:
     QPointer<QMenu> observedMenu_;
     QMetaObject::Connection menuShown_,menuHidden_,menuDestroyed_;
     bool tabActive_=true;
-    bool hoverReveal_=false,headerHovered_=false,menuOpen_=false,keyboardFocus_=false;
+    bool managedOverflow_=false,hoverReveal_=false,headerHovered_=false,menuOpen_=false,keyboardFocus_=false;
 };
 }

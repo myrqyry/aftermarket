@@ -87,6 +87,9 @@ Panels, and Action strip**. The app-wide **Long text** option lives under
 **Appearance → At end / In middle**; it no longer appears in every dock's
 three-dot menu.
 
+Under **Panels → Dock controls**, **Show dock overflow menu only on hover** is on by default to preserve the minimal titlebar. Turn it off and Apply to keep a subtle three-dot glyph visible at rest; hovering, keyboard focus and an open menu reveal it fully. The setting applies to ordinary dock headers, the mixer title overflow and the active tab of tabified docks. Native fallback controls are unchanged. The preference persists in dock-title-settings.ini.
+
+
 The options are staged until you click OBS's existing **Apply** or **OK**
 button. **Cancel discards unapplied Aftermarket changes**, using the same
 native Settings controls as other OBS pages, with a dedicated control-panel glyph and palette-aware category icons. Native grouped sections, aligned form fields, and separate Mixer and Gradients tabs reduce scrolling. The Gradients tab provides a static draft palette preview, **Add color…**, and **Use theme**; editing it does not change the live mixer until Apply or OK. The first picked custom color is paired with the active theme accent to make a valid two-color palette. Source names, mixer routing,

@@ -1,5 +1,12 @@
 # Active work
 
+## 2026-12-10 — Cold-start review: configurable dock overflow (FP-01)
+
+- Persist title/hoverRevealOverflow in dock-title-settings.ini, default true to retain Mat's established hover-only choice rather than audit's proposed visible default. Native Settings → Panels → Dock controls stages this preference through Apply/OK. Optional persistent resting presentation uses 55% painter opacity, full visibility on header hover/focus/menu-open; ordinary dock, mixer title and active tab buttons share the policy. Inactive tabs and native fallback controls remain unchanged.
+- RED missing setting API, GREEN focused dock-title-icons, motion and native Settings fixtures, full 61/61 CTests. Native OBS Settings 18/18 passed including actual Apply, persistence and non-background resting pixels. Native hover probe initially failed on hidden specialized mixer accessory; installed pre-change binary reproduced failures. Fixture now creates an audio source, selects visible generic fallback when needed, and logs actual cursor hit. Revised probe 15/16 on both pre-change and new binaries: direct mixer fallback button hover fails (widgetAt reports qt_scrollarea_viewport instead of button); header hover, menu open, keyboard focus and title geometry pass. Existing mixer hit-test/stacking issue remains open, not represented as qualified. No production fix attempted without locating the competing viewport. Evidence /tmp/am-fp01-{hover,baseline-hover,baseline-visible,hover-hit,settings,final-tests}.log.
+- User guide updated. Remaining FP-02 collapsible drawing toolbar; FP-01 preference implemented and qualified in native Settings, but mixer direct-hit regression remains open. No install or push in this slice.
+
+
 ## 2026-12-10 — Cold-start review: terminology and empty states (FP-10)
 
 - Standardized AudioBus display terminology across Settings, Workspace and routing view. Preserved persisted mixerBackside key and object names for compatibility. Source Inspector empty selection explains native Sources selection and @ Command Center search. Add Source keeps frameless tabs without close icon, with explicit Cancel beside the existing visibility checkbox; Escape and outside-click dismissal remain.

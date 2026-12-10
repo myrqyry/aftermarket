@@ -46,6 +46,8 @@ public:
     QToolButton *moreButton(QDockWidget *dock) const;
     Qt::TextElideMode ellipsisMode() const;
     bool setEllipsisMode(Qt::TextElideMode mode);
+    bool hoverRevealOverflow() const{return hoverRevealOverflow_;}
+    bool setHoverRevealOverflow(bool enabled);
     // Shared by ordinary dock overflows and the mixer's specialized overflow.
     // These are the original QDockWidget operations, not surrogate dock state.
     void appendDockWindowActions(QMenu *menu,QDockWidget *dock);
@@ -58,6 +60,7 @@ private:
     void setTitleTabs(bool enabled);
     QDockWidget *tabDock(QTabBar *bar,int index) const;
     bool titleTabs_=true;
+    bool hoverRevealOverflow_=true;
     QHash<QDockWidget*,QPointer<QWidget>> tabTitles_;
     QSet<QTabBar*> tabBars_;
     struct TabIcon {QIcon original,applied;};
