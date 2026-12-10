@@ -39,11 +39,13 @@ printf '[General]\nFirstRun=true\nConfirmOnExit=false\n[Appearance]\nTheme=%s\nF
 printf '{"enabled":true,"motion":false,"rules":[]}\n' >"$cfg/plugin_config/aftermarket/rules.json"
 g++ -std=c++17 -fPIC -shared "$repo/tests/native/settings-family-probe.cpp" -o "$cfg/plugins/settings-family-probe/bin/64bit/settings-family-probe.so" $(pkg-config --cflags --libs Qt6Widgets Qt6Test) -I/usr/include/obs -lobs -lobs-frontend-api
 set +e
-timeout 35s xvfb-run -a -s '-screen 0 1600x1000x24' env HOME="$root/home" XDG_CONFIG_HOME="$root/home/.config" XDG_CACHE_HOME="$root/home/.cache" XDG_DATA_HOME="$root/home/.local/share" LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=2 PRESET_ROOT="$root" SETTINGS_EXPECT_PLUGINARIUM="${SETTINGS_TEST_PLUGINARIUM:+1}" obs --multi --disable-shutdown-check --no-updater >"$root/obs.log" 2>&1
+timeout 35s xvfb-run -a -s '-screen 0 1600x1000x24' env HOME="$root/home" XDG_CONFIG_HOME="$root/home/.config" XDG_CACHE_HOME="$root/home/.cache" XDG_DATA_HOME="$root/home/.local/share" LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=2 PRESET_ROOT="$root" SETTINGS_EXPECT_PLUGINARIUM="${SETTINGS_TEST_PLUGINARIUM:+1}" SETTINGS_SUBTAB_TEST="${SETTINGS_SUBTAB_TEST:-0}" obs --multi --disable-shutdown-check --no-updater >"$root/obs.log" 2>&1
 rc=$?
 set -e
 echo "OBS_EXIT=$rc"
 grep -E 'FAMILY_SETTINGS|FAMILY_DETAIL|Native plugin settings bridge registered|failed to load' "$root/obs.log" || true
 [[ "$rc" == 0 ]]
-[[ $(grep -c 'FAMILY_SETTINGS .*=[1]$' "$root/obs.log") == 11 ]]
+expected=11
+if [[ "${SETTINGS_SUBTAB_TEST:-0}" == 1 ]]; then expected=12; fi
+[[ $(grep -c 'FAMILY_SETTINGS .*=[1]$' "$root/obs.log") == "$expected" ]]
 ! grep -q 'FAMILY_SETTINGS .*=[0]$' "$root/obs.log"

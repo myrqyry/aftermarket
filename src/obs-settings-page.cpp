@@ -649,9 +649,12 @@ void ObsSettingsPage::attach(QDialog *dialog){
             if(item->data(Qt::UserRole)==QStringLiteral("aftermarket"))item->setIcon(settings_glyphs::icon(entry->navigation,"aftermarket",true));
         }
     });
-    new settings_glyphs::PaletteWatch(tabs,page,[tabs]{
-        for(int i=0;i<tabs->count();++i)tabs->setTabIcon(i,settings_glyphs::icon(tabs,tabs->tabText(i)));
-    });
+    const auto refreshTabInk=[tabs]{
+        for(int i=0;i<tabs->count();++i)tabs->setTabIcon(i,settings_glyphs::tabIcon(tabs,i));
+    };
+    new settings_glyphs::PaletteWatch(tabs->tabBar(),page,refreshTabInk);
+    QObject::connect(tabs,&QTabWidget::currentChanged,page,[refreshTabInk](int){refreshTabInk();});
+    refreshTabInk();
     entries_.insert(dialog,entry);
     if(!pendingCategory_.isEmpty()&&selectCategory(entry,pendingCategory_))
         pendingCategory_.clear();

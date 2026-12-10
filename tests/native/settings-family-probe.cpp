@@ -7,6 +7,8 @@
 #include <QListWidget>
 #include <QStackedWidget>
 #include <QTabWidget>
+#include <QTabBar>
+#include <QCursor>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QGroupBox>
@@ -23,6 +25,31 @@
 OBS_DECLARE_MODULE()
 static void check(const char *name,bool ok){blog(ok?LOG_INFO:LOG_ERROR,"FAMILY_SETTINGS %s=%d",name,ok);}
 static QMainWindow *window=nullptr;
+static bool tabInkMatches(QTabWidget *tabs){
+ bool ok=true;auto *bar=tabs->tabBar();
+ for(int i=0;i<tabs->count();++i){
+  tabs->setCurrentIndex(i);QCursor::setPos(tabs->currentWidget()->mapToGlobal(tabs->currentWidget()->rect().center()));QTest::qWait(100);
+  const auto rect=bar->tabRect(i);
+  if(!bar->rect().contains(rect)){ok=false;continue;}
+  const auto icon=tabs->tabIcon(i).pixmap(16,16).toImage();
+  QColor ink;int maxAlpha=0;
+  for(int y=0;y<icon.height();++y)for(int x=0;x<icon.width();++x){
+   const auto c=icon.pixelColor(x,y);if(c.alpha()>maxAlpha){maxAlpha=c.alpha();ink=c;}
+  }
+  const auto actual=bar->grab(rect).toImage();
+  actual.save(qEnvironmentVariable("PRESET_ROOT")+"/subtab-"+tabs->tabText(i)+".png");
+  int glyph=0,label=0;
+  for(int y=2;y<actual.height()-2;++y)for(int x=2;x<actual.width()-2;++x){
+   const auto c=actual.pixelColor(x,y);
+   if(qAbs(c.red()-ink.red())<=12&&qAbs(c.green()-ink.green())<=12&&qAbs(c.blue()-ink.blue())<=12){
+    if(x<22)++glyph;else if(x>=25)++label;
+   }
+  }
+  blog(LOG_INFO,"FAMILY_DETAIL subtab=%s ink=%s glyph=%d label=%d",qPrintable(tabs->tabText(i)),qPrintable(ink.name()),glyph,label);
+  ok&=maxAlpha>200&&glyph>2&&label>2;
+ }
+ return ok;
+}
 static void inspect(){
  QDialog *dialog=nullptr;
  for(auto *w:QApplication::topLevelWidgets())if(w->inherits("OBSBasicSettings")&&w->isVisible())dialog=qobject_cast<QDialog*>(w);
@@ -84,6 +111,13 @@ static void inspect(){
  nav->setCurrentItem(am.first());QTest::qWait(100);auto *after=stack->currentWidget()->findChild<QTabWidget*>("aftermarket-settings-tabs");
  bool amIcons=after&&after->count()==6;if(after)for(int i=0;i<after->count();++i)amIcons&=!after->tabIcon(i).isNull();
  check("aftermarket_tab_icons",amIcons);
+ if(qEnvironmentVariableIntValue("SETTINGS_SUBTAB_TEST")==1){
+   dialog->resize(1500,760);QTest::qWait(100);
+   const bool amMatch=after&&tabInkMatches(after);
+   nav->setCurrentItem(lab.first());QTest::qWait(100);
+   const bool labMatch=tabInkMatches(tabs);check("subtab_ink_matches_text",amMatch&&labMatch);
+ }
+
  nav->setCurrentItem(lab.first());auto *apply=dialog->findChild<QDialogButtonBox*>("buttonBox")->button(QDialogButtonBox::Apply);
  bool clean=!apply->isEnabled();check("clean_on_open",clean);
  dialog->reject();QTimer::singleShot(250,qApp,[]{window->close();});

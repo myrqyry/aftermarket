@@ -156,6 +156,21 @@ int main(int argc,char **argv){
         REQUIRE(bridge->openCategory("Appearance",[&]{++opened;}));
 
         for(int i=0;i<tabs->count();++i)REQUIRE(!tabs->tabIcon(i).isNull());
+        tabs->setStyleSheet("QTabBar::tab {color:#975ba2;} QTabBar::tab:selected {color:#167aaa;}");
+        auto hasInk=[](const QIcon& icon,const QColor& ink){
+            const auto im=icon.pixmap(16,16).toImage();
+            int count=0;for(int y=0;y<im.height();++y)for(int x=0;x<im.width();++x){
+                const auto p=im.pixelColor(x,y);
+                if(p.alpha()>200&&qAbs(p.red()-ink.red())<4&&qAbs(p.green()-ink.green())<4&&qAbs(p.blue()-ink.blue())<4)++count;
+            }
+            return count>1;
+        };
+        for(int selected:{1,0}){
+            tabs->setCurrentIndex(selected);app.processEvents();app.processEvents();
+            for(int i=0;i<tabs->count();++i)REQUIRE(hasInk(tabs->tabIcon(i),QColor(i==selected?"#167aaa":"#975ba2")));
+        }
+        tabs->setStyleSheet({});app.processEvents();
+
         const auto originalIcon=nav->item(9)->icon().pixmap(16,16).toImage();
         auto iconPalette=nav->palette();iconPalette.setColor(QPalette::Text,QColor("#d02777"));nav->setPalette(iconPalette);
         app.processEvents();REQUIRE(nav->item(9)->icon().pixmap(16,16).toImage()!=originalIcon);
