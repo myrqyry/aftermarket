@@ -8,6 +8,7 @@ pin="${ENGINE_REVISION:?Missing immutable shared engine revision}"
 [[ "$(git -C "$engine" rev-parse HEAD)" == "$pin" ]]
 export OBS_CI_SCRIPTS="$engine/scripts"
 python "$root/.github/scripts/test-native-caller.py"
+python "$root/.github/scripts/test-source-export.py"
 if [[ "$TARGET" != linux-x86_64 ]]; then
     exec python "$engine/scripts/native_caller.py" "$root"
 fi
@@ -31,3 +32,15 @@ else
 fi
 bash "$root/.github/scripts/verify-linux.sh" "$sdk" "$RUNNER_TEMP/plugin-ci" "$MODULE" "$MINIMUM_TESTS"
 "$engine/target/release/obs-ci" inspect-module "$RUNNER_TEMP/plugin-ci/$ARCHIVE" --module "$MODULE" --target "$TARGET" --obs-version "$OBS_VERSION"
+
+# Only the Linux OBS32 leg owns the corresponding source candidate.
+if [[ "$OBS_VERSION" == 32.2.0 ]]; then
+    PYTHONPATH="$engine/scripts" python - "$root" "$RUNNER_TEMP" "$engine" "$PUBLIC_NAME" "$ARCHIVE" <<'SOURCE'
+from pathlib import Path
+import sys
+from standard_linux import source_package
+root, work, engine = map(Path, sys.argv[1:4])
+source_package(root, work / "plugin-ci-source", sys.argv[4],
+               work / "plugin-ci" / sys.argv[5], engine / "target/release/obs-ci")
+SOURCE
+fi

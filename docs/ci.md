@@ -81,7 +81,7 @@ The production telemetry runs used isolated software OpenGL, actual local
 modules and models, and reported zero libobs leaks at exit. They establish
 the telemetry path, not physical-GPU performance or streaming overhead.
 The graph's companion integration checks were not repeated at every later
-checkpoint. See [historical receipts](../ACTIVE_WORK.md) and the
+checkpoint. See the repository development history and the
 [diagnostics guide](user-guide.md#plugin-diagnostics) for scope and limits.
 
 To run the native diagnostics probes with matching local builds:
@@ -122,9 +122,9 @@ versioned workflow only after the pilots qualify.
 6. Create a temporary archive, verify its SHA-256, extract it separately,
    and compare the extracted module and notice against their expected contents.
 
-The workflow runs on pull requests, pushes to main/master, and manual
-dispatch. It has read-only repository permissions and no automatic
-release or binary upload. The checksum is recorded in the run summary.
+The original pilot ran on pull requests, pushes to main/master, and manual
+dispatch without automatic release or binary upload. Current shared CI
+uploads verified test packages with read-only repository permissions. The checksum is recorded in the run summary.
 A passing job establishes the tested Linux SDK/build/package path, not
 interactive OBS behavior, GPU-driver coverage, or cross-platform support.
 No user OBS profile is modified by the verifier.
@@ -354,3 +354,19 @@ suite disabled (`-DAFTERMARKET_SHARED_INSPECTOR_TEST=ON`). This is widget
 qualification, not an OBS host runtime claim. The prior candidate passed
 all eight hosted legs in run 47474494196; the synchronized revision needs
 its own hosted run.
+
+
+## Release candidates
+
+The Linux OBS 32.2.0 job exports a corresponding source candidate from
+the committed tree, with a manifest matching the native module, restart
+helper and notice payload. The export test verifies exact file inventory,
+Git blob bytes and executable modes. Development guidance and workspace
+continuity files are excluded; the pinned libebur128 source and notices
+remain included. The existing native test floor and platform package
+verification are unchanged.
+
+Use **Audit release candidate** to recheck the exact successful CI run
+without modifying release metadata. **Prepare release draft** requires
+explicit redistribution review and creates a draft pre-release only.
+Publication remains a separate maintainer decision.

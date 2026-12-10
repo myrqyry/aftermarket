@@ -609,7 +609,7 @@ when ready.
 - [Dock layouts](docs/dock-layouts.md) — saving, switching, rollback, and compatibility.
 - [CI and native development probes](docs/ci.md) — matching SDKs, package checks, local Qt Commander and scoped qualification results.
 - [December 3 graph gallery](docs/screenshots/2026-12-03/README.md) — actual native graph captures.
-- [Verification and development history](ACTIVE_WORK.md) — implementation checkpoints and real runtime evidence.
+- [CI and package verification](docs/ci.md) — implementation checkpoints and real runtime evidence.
 
 The primary screenshots were captured November 30, 2026 from the installed Aftermarket module in isolated OBS 32.2.0 using Colorway Neumorphic Rosé Pine Love and Bricolage Grotesque. Demo artwork, audio, notes, presets and cues are local fixtures. Some views are cropped to omit local device names or file-path controls. Earlier native dark/light, grid, synthetic filter and Soft Touch examples remain linked where they demonstrate distinct states. See the [dated gallery](docs/screenshots/2026-11-30/README.md) for additional settings and editors. The project is independent of OBS Studio and does not replace its
 theme system or streaming compositor.
