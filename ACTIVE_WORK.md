@@ -1,5 +1,12 @@
 # Active work
 
+## 2026-12-10 — Cold-start review: widget capture feedback (FP-03)
+
+- Pick target displays a theme-palette, non-activating, input-transparent countdown anchored to the OBS main window's screen. Timer remaining time drives the displayed seconds. Banner is removed before widget hit-testing; native menu capture semantics retained. Escape in the OBS application cancels capture and restores Workspace without changing its prior snapshot; reject/destruction cancels timers and removes the application filter and banner.
+- RED missing banner regression; GREEN countdown, Escape snapshot preservation, no late capture and reject cleanup. Full 61/61 CTests and native OBS Workspace 14/14 checks including real menu capture, countdown decrement, Escape delivered to open native menu, and no late replacement. User guide updated. Native Linux X11 qualified; Escape is app-local, not a global shortcut. Other window systems not qualified.
+- Remaining FP-01/02/05/08/09/10. Next FP-05 specific preset and cue validation errors, followed by settings consistency and configurable presentation polish. No install or push in this slice.
+
+
 ## 2026-12-10 — Cold-start review: Action Strip and Cue Deck (FP-04/07)
 
 - Replaced technical Add menu labels and status slugs with descriptive choices, retained original JSON identities, and added actionable empty-state messages for saved layouts and cues. Shared grouped searchable choice dialog now serves both Action Strip and Cue Deck, including saved layout/cue choices. Duplicate display names get numbered distinctions; selection uses stable identity data rather than display text. Filtering clears invalid selections and confirmation requires a visible actionable item. No execution while authoring.

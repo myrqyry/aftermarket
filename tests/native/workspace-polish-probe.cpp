@@ -21,6 +21,7 @@
 #include <QTimer>
 #include <QPointer>
 #include <QCursor>
+#include <QKeyEvent>
 #include <QImage>
 #include "button-shape-audit.h"
 OBS_DECLARE_MODULE()
@@ -31,6 +32,11 @@ static int tab=0,pass=0;
 static bool fit=true,context=true,footer=true;
 static void check(const char *key,bool ok){blog(ok?LOG_INFO:LOG_ERROR,"WORKCHECK %s=%d",key,ok);}
 static void finish(){if(workspace)workspace->close();mainWindow->close();}
+static QLabel *pickBanner(){
+ for(auto *w:QApplication::topLevelWidgets())
+    if(w->objectName()=="aftermarket-pick-countdown")return qobject_cast<QLabel*>(w);
+ return nullptr;
+}
 static void next(){
  if(!workspace||!tabs){check("workspace_missing",false);finish();return;}
  auto *page=tabs->currentWidget();
@@ -75,6 +81,14 @@ static void next(){
  for(auto *action:mainWindow->menuBar()->actions())if(action->menu()&&action->text().contains("File",Qt::CaseInsensitive)){menu=action->menu();break;}
  if(!menu||!pick){check("native_menu_capture",false);finish();return;}
  pick->click();
+ auto *banner=pickBanner();
+ check("capture_countdown",banner&&banner->isVisible()&&!workspace->isVisible()&&
+       banner->text().contains("2s")&&banner->windowFlags().testFlag(Qt::WindowTransparentForInput)&&
+       banner->windowFlags().testFlag(Qt::WindowDoesNotAcceptFocus));
+ QTimer::singleShot(1250,qApp,[]{
+    auto *banner=pickBanner();
+    check("capture_countdown_ticks",banner&&banner->isVisible()&&banner->text().contains("1s"));
+ });
  QTimer::singleShot(250,qApp,[menu]{
     menu->popup(mainWindow->mapToGlobal(QPoint(20,35)));
     QTimer::singleShot(200,qApp,[menu]{
@@ -86,11 +100,29 @@ static void next(){
  QTimer::singleShot(2700,qApp,[menu]{
     menu->hide();
     auto *list=workspace->findChild<QListWidget*>("augment-actions");
-    check("native_menu_capture",workspace->isVisible()&&list&&list->count()>0);
+    check("native_menu_capture",workspace->isVisible()&&list&&list->count()>0&&!pickBanner());
     workspace->resize(820,590);
-    QTimer::singleShot(200,qApp,[]{
-       workspace->grab().save(qEnvironmentVariable("PRESET_ROOT")+"/menu-captured.png");
-       finish();
+    if(!list||!list->count()){finish();return;}
+    const int count=list->count();
+    const QString first=list->item(0)->text();
+    auto *pick=workspace->findChild<QPushButton*>("augment-pick");
+    if(!pick){finish();return;}
+    pick->click();
+    QTimer::singleShot(250,qApp,[menu,count,first]{
+        menu->popup(mainWindow->mapToGlobal(QPoint(20,35)));
+        QTimer::singleShot(150,qApp,[menu,count,first]{
+            QKeyEvent escape(QEvent::KeyPress,Qt::Key_Escape,Qt::NoModifier);
+            QApplication::sendEvent(menu,&escape);
+            menu->hide();
+            auto *list=workspace->findChild<QListWidget*>("augment-actions");
+            check("capture_escape_preserves_target",workspace->isVisible()&&!pickBanner()&&list&&list->count()==count&&list->item(0)->text()==first);
+            QTimer::singleShot(2100,qApp,[count,first]{
+                auto *list=workspace->findChild<QListWidget*>("augment-actions");
+                check("capture_cancel_no_late_capture",workspace->isVisible()&&!pickBanner()&&list&&list->count()==count&&list->item(0)->text()==first);
+                workspace->grab().save(qEnvironmentVariable("PRESET_ROOT")+"/menu-captured.png");
+                finish();
+            });
+        });
     });
  });
 }

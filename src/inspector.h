@@ -54,10 +54,14 @@ public:
     bool selectCueDeck();
 protected:
     void reject() override;
+    bool eventFilter(QObject *, QEvent *) override;
 private:
     struct Ui;
     std::unique_ptr<Ui> ui;
     void startPick();
+    void stopPick();
+    void updatePickCountdown();
+    void restoreAfterPick();
     void selectRow(int row);
     void updatePreview();
     void save();

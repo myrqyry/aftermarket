@@ -21,6 +21,8 @@
 #include <QLabel>
 #include <QPlainTextEdit>
 #include <QTimer>
+#include <QKeyEvent>
+#include <QEventLoop>
 #include <QDialogButtonBox>
 #include <QDialog>
 #include <QMainWindow>
@@ -184,6 +186,36 @@ int main(int argc,char **argv) {
     } // snapshot must survive destruction
     {
         augment::Inspector inspector(c);inspector.capture(snap);
+        inspector.show();app.processEvents();
+        auto *pick=inspector.findChild<QPushButton*>("augment-pick");
+        auto *actions=inspector.findChild<QListWidget*>("augment-actions");
+        REQUIRE(pick&&actions&&actions->count()>0);
+        const auto priorCount=actions->count();
+        const auto priorText=actions->item(0)->text();
+        for(auto *spin:inspector.findChildren<QSpinBox*>())
+            if(spin->suffix()==" s"&&spin->minimum()==2)spin->setValue(2);
+        auto banner=[]()->QLabel*{
+            for(auto *w:QApplication::topLevelWidgets())
+                if(w->objectName()=="aftermarket-pick-countdown")return qobject_cast<QLabel*>(w);
+            return nullptr;
+        };
+        pick->click();app.processEvents();
+        REQUIRE(!inspector.isVisible()&&banner()&&banner()->isVisible());
+        REQUIRE(banner()->testAttribute(Qt::WA_TransparentForMouseEvents));
+        REQUIRE(banner()->windowFlags().testFlag(Qt::WindowDoesNotAcceptFocus));
+        REQUIRE(banner()->text().contains("2s"));
+        QEventLoop tick;QTimer::singleShot(1150,&tick,&QEventLoop::quit);tick.exec();
+        REQUIRE(banner()&&banner()->text().contains("1s"));
+        QWidget receiver;
+        QKeyEvent escape(QEvent::KeyPress,Qt::Key_Escape,Qt::NoModifier);
+        QApplication::sendEvent(&receiver,&escape);app.processEvents();
+        REQUIRE(inspector.isVisible()&&!banner()&&actions->count()==priorCount&&actions->item(0)->text()==priorText);
+        QEventLoop settle;QTimer::singleShot(1050,&settle,&QEventLoop::quit);settle.exec();
+        REQUIRE(actions->count()==priorCount&&actions->item(0)->text()==priorText);
+        pick->click();app.processEvents();REQUIRE(banner());
+        static_cast<QDialog*>(&inspector)->reject();app.processEvents();
+        REQUIRE(!banner()&&!inspector.isVisible());
+
         auto *more=inspector.findChild<QCheckBox*>("augment-overflow");
         REQUIRE(more&&more->isEnabled()&&!more->isChecked());
         const auto chosen=augment::selectorFor(snap,snap.selected,true);

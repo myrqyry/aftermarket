@@ -37,6 +37,9 @@
 #include <QPointer>
 #include <functional>
 #include <QCursor>
+#include <QKeyEvent>
+#include <QScreen>
+#include "popup-placement.h"
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QJsonArray>
@@ -539,7 +542,8 @@ std::shared_ptr<SettingsPages> buildSettings(Controller &controller,QTabWidget *
 struct Inspector::Ui {
     Controller &controller;
     WidgetSnapshot snapshot,captured;
-    QTimer *timer=nullptr;
+    QTimer *timer=nullptr,*pickTicker=nullptr;
+    QPointer<QLabel> pickBanner;
     QTabWidget *tabs=nullptr;
     QLineEdit *filter=nullptr;
     QSpinBox *pickDelay=nullptr;
@@ -1144,15 +1148,17 @@ Inspector::Inspector(Controller &controller,QWidget *parent,Panels *panels,Prope
     });
     connect(ui->advanced,&QCheckBox::toggled,ui->details,&QWidget::setVisible);
     ui->timer=new QTimer(this);ui->timer->setSingleShot(true);
+    ui->timer->setTimerType(Qt::PreciseTimer);
+    ui->pickTicker=new QTimer(this);ui->pickTicker->setInterval(100);
+    connect(ui->pickTicker,&QTimer::timeout,this,[this]{updatePickCountdown();});
     connect(ui->pick,&QPushButton::clicked,this,[this]{startPick();});
     connect(ui->timer,&QTimer::timeout,this,[this]{
+        stopPick();
         auto *under=QApplication::widgetAt(QCursor::pos());
         const auto snapshot=(under && (under==this || isAncestorOf(under))) ? WidgetSnapshot{} : inspectAt(QCursor::pos());
         capture(snapshot);
         // Capture is complete before showing; a window system may dismiss the popup.
-        setAttribute(Qt::WA_ShowWithoutActivating,true);
-        show();
-        setAttribute(Qt::WA_ShowWithoutActivating,false);
+        restoreAfterPick();
     });
     connect(ui->includeSubmenus,&QCheckBox::toggled,this,[this](bool){
         const auto original=ui->captured;
@@ -1197,7 +1203,7 @@ Inspector::Inspector(Controller &controller,QWidget *parent,Panels *panels,Prope
     });
     selectRow(-1);
 }
-Inspector::~Inspector() =default;
+Inspector::~Inspector(){stopPick();}
 bool Inspector::selectCueDeck(){
     for(int i=0;i<ui->tabs->count();++i){
         auto *page=ui->tabs->widget(i);
@@ -1208,12 +1214,69 @@ bool Inspector::selectCueDeck(){
     return false;
 }
 void Inspector::reject() {
-    ui->timer->stop();
+    stopPick();
     QDialog::reject();
 }
+void Inspector::stopPick(){
+    ui->timer->stop();
+    ui->pickTicker->stop();
+    qApp->removeEventFilter(this);
+    if(ui->pickBanner)delete ui->pickBanner.data();
+}
+void Inspector::restoreAfterPick(){
+    setAttribute(Qt::WA_ShowWithoutActivating,true);
+    show();
+    setAttribute(Qt::WA_ShowWithoutActivating,false);
+}
+void Inspector::updatePickCountdown(){
+    if(!ui->pickBanner||!ui->timer->isActive())return;
+    const int seconds=qMax(1,(ui->timer->remainingTime()+999)/1000);
+    ui->pickBanner->setText(QString("Capturing widget in %1s… Hover a widget or menu item. Esc to cancel.").arg(seconds));
+}
+bool Inspector::eventFilter(QObject *object,QEvent *event){
+    if(ui->timer->isActive()&&(event->type()==QEvent::ShortcutOverride||event->type()==QEvent::KeyPress)){
+        auto *key=static_cast<QKeyEvent*>(event);
+        if(key->key()==Qt::Key_Escape){
+            key->accept();
+            if(event->type()==QEvent::KeyPress){
+                stopPick();
+                ui->status->setText("Capture cancelled. Previous target retained.");
+                restoreAfterPick();
+            }
+            return true;
+        }
+    }
+    return QDialog::eventFilter(object,event);
+}
 void Inspector::startPick() {
-    if (ui->timer->isActive()) return;
-    hide();ui->timer->start(ui->pickDelay->value()*1000);
+    if(ui->timer->isActive())return;
+    auto *anchor=parentWidget()?parentWidget()->window():this;
+    const QRect anchorRect=globalRect(anchor);
+    const auto *screen=anchorScreen(anchor);
+    const QRect available=screen?screen->availableGeometry():anchorRect;
+    hide();
+    auto *banner=new QLabel(nullptr,Qt::Tool|Qt::FramelessWindowHint|Qt::WindowStaysOnTopHint|
+                                   Qt::WindowDoesNotAcceptFocus|Qt::WindowTransparentForInput);
+    ui->pickBanner=banner;
+    banner->setObjectName("aftermarket-pick-countdown");
+    banner->setAttribute(Qt::WA_TransparentForMouseEvents);
+    banner->setAttribute(Qt::WA_ShowWithoutActivating);
+    banner->setFocusPolicy(Qt::NoFocus);
+    banner->setTextFormat(Qt::PlainText);
+    banner->setAlignment(Qt::AlignCenter);
+    banner->setWordWrap(true);
+    banner->setMargin(12);
+    banner->setAutoFillBackground(true);
+    banner->setStyleSheet("QLabel#aftermarket-pick-countdown { background: palette(window); border: 1px solid palette(mid); border-radius: 8px; }");
+    ui->timer->start(ui->pickDelay->value()*1000);
+    updatePickCountdown();
+    const int width=qMax(1,qMin(available.width(),qMin(560,banner->sizeHint().width())));
+    const int height=qMax(1,qMin(available.height(),qMax(banner->sizeHint().height(),banner->heightForWidth(width))));
+    banner->setGeometry(qBound(available.left(),anchorRect.center().x()-width/2,available.right()-width+1),
+                        qBound(available.top(),anchorRect.top()+48,available.bottom()-height+1),width,height);
+    qApp->installEventFilter(this);
+    banner->show();
+    ui->pickTicker->start();
 }
 void Inspector::capture(const WidgetSnapshot &snapshot) {
     ui->captured=snapshot;

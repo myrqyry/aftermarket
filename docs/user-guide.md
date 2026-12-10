@@ -105,7 +105,10 @@ The native Tools menu has one Aftermarket submenu: Workspace, Find Sources, Comm
 richer visual editors. The Workspace uses the active theme palette without patterned chrome, compact native sections and contextual toolbar/Apply controls. Dense pages scroll at smaller window sizes while their primary actions stay reachable. The **OBS Settings…** button on Menus & widgets, Mixer, Gradients, Panels and Action strip opens the corresponding category of the native Aftermarket Settings page. Native Apply/OK/Cancel rules remain intact; navigating does not apply or discard a Workspace draft. Clean Mixer/Gradients controls reload saved preferences on return; a pending draft retains its baseline and must still be applied or explicitly reloaded. The button is absent on Dock layouts and Cue Deck, which are Workspace-specific editors. The Settings page also explains where to find the advanced Workspace tools. Its specialized pages remain available for:
 
 - **Menus & widgets:** Pick target with an adjustable 2–10 second delay,
-  open a context menu and hover an action. Filter captured labels, see saved
+  open a context menu and hover an action. A non-interactive countdown banner
+  remains visible while Workspace is hidden. Press Escape while OBS has
+  keyboard focus to cancel and return without replacing the previous target.
+  Filter captured labels, see saved
   icon previews, choose an icon/color/animation and save a rule. Technical
   geometry, ancestry and generated JSON are available through Show technical
   details in the scrolling rule editor; Save rule, Remove exact rule and Copy JSON remain outside that scroll area. Ordinary widget capture remains read-only.
