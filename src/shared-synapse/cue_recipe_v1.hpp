@@ -55,7 +55,7 @@ inline bool gui_thread()
 }
 inline QAction *endpoint(QObject *host, const char *name)
 {
-    if (!host || !gui_thread())
+    if (!host || !name || !*name || !gui_thread())
         return nullptr;
     const auto found = host->findChildren<QAction *>(QString::fromLatin1(name));
     return found.size() == 1 && found.first()->isEnabled() &&
