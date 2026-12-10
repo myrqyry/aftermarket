@@ -46,6 +46,7 @@ echo "OBS_EXIT=$rc"
 grep -E 'FAMILY_SETTINGS|FAMILY_DETAIL|Native plugin settings bridge registered|failed to load' "$root/obs.log" || true
 [[ "$rc" == 0 ]]
 expected=11
-if [[ "${SETTINGS_SUBTAB_TEST:-0}" == 1 ]]; then expected=12; fi
+if [[ "${SETTINGS_SUBTAB_TEST:-0}" == 1 ]]; then expected=$((expected+1)); fi
+if [[ -n "${SETTINGS_HOVER_INK:-}" ]]; then expected=$((expected+1)); fi
 [[ $(grep -c 'FAMILY_SETTINGS .*=[1]$' "$root/obs.log") == "$expected" ]]
 ! grep -q 'FAMILY_SETTINGS .*=[0]$' "$root/obs.log"

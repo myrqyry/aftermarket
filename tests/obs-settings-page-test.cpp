@@ -125,11 +125,12 @@ int main(int argc,char **argv){
         navPalette.setColor(QPalette::Text,QColor("#a52a72"));
         navPalette.setColor(QPalette::HighlightedText,QColor("#174a80"));
         nav->setPalette(navPalette);app.processEvents();
-        auto paintedInk=[&](bool selected,const QColor& expected){
+        auto paintedInk=[&](bool selected,const QColor& expected,bool hovered=false){
             QImage image(240,32,QImage::Format_ARGB32_Premultiplied);image.fill(Qt::transparent);
             QStyleOptionViewItem opt;opt.initFrom(nav);opt.rect=image.rect();
             opt.decorationSize=QSize(16,16);opt.state=QStyle::State_Enabled|QStyle::State_Active;
             if(selected)opt.state|=QStyle::State_Selected;
+            if(hovered)opt.state|=QStyle::State_MouseOver;
             opt.palette=nav->palette();opt.widget=nav;
             QPainter p(&image);nav->itemDelegate()->paint(&p,opt,nav->model()->index(0,0));p.end();
             int ink=0,blueCount=0;
@@ -141,6 +142,14 @@ int main(int argc,char **argv){
         };
         REQUIRE(paintedInk(false,QColor("#a52a72")));
         REQUIRE(paintedInk(true,QColor("#174a80")));
+        nav->setStyleSheet("QListWidget::item:hover {color:#16a370;} QListWidget::item:selected:hover {color:#db723c; selection-color:#db723c;}");
+        app.processEvents();
+        REQUIRE(paintedInk(false,QColor("#16a370"),true));
+        REQUIRE(paintedInk(true,QColor("#db723c"),true));
+        nav->setStyleSheet("QListWidget::item:hover {color:#975ba2;}");
+        app.processEvents();
+        REQUIRE(paintedInk(false,QColor("#975ba2"),true));
+        nav->setStyleSheet({});app.processEvents();
         REQUIRE(nav->item(0)->icon().cacheKey()==iconKey);
 
         nav->setCurrentRow(9);

@@ -89,6 +89,33 @@ static void inspect(){
    inkMatches&=both;
  }
  check("settings_navigation_ink",inkMatches);
+ if(qEnvironmentVariableIsSet("SETTINGS_HOVER_INK")){
+   const QColor expected(qEnvironmentVariable("SETTINGS_HOVER_INK"));
+   bool pass=expected.isValid();
+   for(auto *item:{nav->item(0),am.first(),lab.first()}){
+     nav->setCurrentRow((nav->row(item)+1)%nav->count());
+     nav->scrollToItem(item);QTest::qWait(40);
+     const auto r=nav->visualItemRect(item);
+     QCursor::setPos(nav->viewport()->mapToGlobal(r.center()));QTest::qWait(150);
+     const auto im=nav->viewport()->grab().toImage();
+     int glyph=0,label=0;
+     for(int y=r.top()+2;y<r.bottom()-1;++y)for(int x=r.left()+8;x<r.right()-3;++x){
+       if(!im.rect().contains(x,y))continue;
+       const auto c=im.pixelColor(x,y);
+       // Small native text uses antialiasing; retain exact-ish glyph
+       // checks while allowing a bounded blend tolerance for text.
+       const int delta=qMax(qAbs(c.red()-expected.red()),qMax(qAbs(c.green()-expected.green()),qAbs(c.blue()-expected.blue())));
+       if(x<r.left()+32&&delta<=3)++glyph;
+       else if(x>r.left()+36&&delta<=12)++label;
+     }
+     blog(LOG_INFO,"FAMILY_DETAIL hover=%s expected=%s glyph=%d label=%d",qPrintable(item->text()),qPrintable(expected.name()),glyph,label);
+     im.save(root+"/hover-"+item->text()+".png");
+     pass&=glyph>2&&label>2;
+   }
+   QCursor::setPos(stack->mapToGlobal(stack->rect().center()));QTest::qWait(100);
+   check("settings_hover_ink",pass);
+ }
+
  check("pluginarium_entry_if_requested",pluginsPresent);
  check("distinct_custom_icons",!am.first()->icon().isNull()&&!lab.first()->icon().isNull()&&am.first()->icon().pixmap(16,16).toImage()!=lab.first()->icon().pixmap(16,16).toImage());
  nav->setCurrentItem(lab.first());auto *tabs=qobject_cast<QTabWidget*>(stack->currentWidget());

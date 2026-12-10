@@ -51,7 +51,16 @@ namespace {
 // the decoration in the paint option; never modify another plugin's item.
 class NavigationInkDelegate final : public QStyledItemDelegate {
 public:
-    explicit NavigationInkDelegate(QListWidget *nav):QStyledItemDelegate(nav){}
+    explicit NavigationInkDelegate(QListWidget *nav):QStyledItemDelegate(nav){nav->installEventFilter(this);}
+    bool eventFilter(QObject *object,QEvent *event)override{
+        switch(event->type()){
+        case QEvent::StyleChange:case QEvent::PaletteChange:case QEvent::ApplicationPaletteChange:
+        case QEvent::FontChange:case QEvent::ScreenChangeInternal:
+            hoverInks_.clear();break;
+        default:break;
+        }
+        return object==parent()?false:QStyledItemDelegate::eventFilter(object,event);
+    }
     void paint(QPainter *painter,const QStyleOptionViewItem &option,
                const QModelIndex &index)const override {
         QStyleOptionViewItem opt(option);initStyleOption(&opt,index);
@@ -59,7 +68,8 @@ public:
             const auto group=!(opt.state&QStyle::State_Enabled)?QPalette::Disabled:
                 (opt.state&QStyle::State_Active)?QPalette::Active:QPalette::Inactive;
             const auto role=(opt.state&QStyle::State_Selected)?QPalette::HighlightedText:QPalette::Text;
-            const QColor ink=opt.palette.color(group,role);
+            QColor ink=opt.palette.color(group,role);
+            if(opt.state&QStyle::State_MouseOver)ink=hoverInk(opt,ink);
             const auto mode=!(opt.state&QStyle::State_Enabled)?QIcon::Disabled:
                 (opt.state&QStyle::State_Selected)?QIcon::Selected:QIcon::Normal;
             const qreal dpr=painter->device()->devicePixelRatioF();
@@ -85,6 +95,39 @@ public:
         style->drawControl(QStyle::CE_ItemViewItem,&opt,painter,opt.widget);
     }
 private:
+    // QSS item:hover can override the option's palette during painting.
+    // Compare the native label against the same empty row, and cache the
+    // resulting ink by style state. No model edits or per-frame sampling.
+    QColor hoverInk(QStyleOptionViewItem opt,const QColor &fallback)const{
+        const auto key=QStringLiteral("%1:%2:%3:%4").arg(opt.palette.cacheKey())
+            .arg(int(opt.state)).arg(opt.font.toString()).arg(opt.rect.height());
+        const auto existing=hoverInks_.constFind(key);
+        if(existing!=hoverInks_.cend())return existing.value();
+        opt.rect=QRect(0,0,240,qBound(20,opt.rect.height(),80));
+        opt.icon=QIcon();opt.features.setFlag(QStyleOptionViewItem::HasDecoration,false);
+        opt.text=QStringLiteral("MMMM");opt.features.setFlag(QStyleOptionViewItem::HasDisplay,true);
+        opt.showDecorationSelected=true;
+        QImage sample(opt.rect.size(),QImage::Format_ARGB32_Premultiplied),blank(sample.size(),sample.format());
+        const auto *style=opt.widget?opt.widget->style():QApplication::style();
+        for(auto *im:{&sample,&blank}){
+            im->fill(Qt::transparent);
+            if(im==&blank)opt.text.clear();
+            QPainter p(im);p.setFont(opt.font);
+            style->drawControl(QStyle::CE_ItemViewItem,&opt,&p,opt.widget);
+        }
+        QColor ink=fallback;int strongest=0;
+        for(int y=0;y<sample.height();++y)for(int x=0;x<sample.width();++x){
+            const auto a=sample.pixelColor(x,y),b=blank.pixelColor(x,y);
+            if(!a.alpha()||a==b)continue;
+            const int r=a.red()-b.red(),g=a.green()-b.green(),bl=a.blue()-b.blue();
+            const int strength=b.alpha()==0?a.alpha()*a.alpha():r*r+g*g+bl*bl;
+            if(strength>strongest){strongest=strength;ink=a;ink.setAlpha(255);}
+        }
+        if(hoverInks_.size()>=64)hoverInks_.clear();
+        hoverInks_.insert(key,ink);
+        return ink;
+    }
+    mutable QHash<QString,QColor> hoverInks_;
     mutable QHash<QString,QIcon> cache_;
 };
 }
