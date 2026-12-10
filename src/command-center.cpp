@@ -46,14 +46,14 @@ CommandCenter::CommandCenter(QMainWindow *main,QuickFind::Provider sources,Sourc
  input_->setClearButtonEnabled(true);layout->addWidget(input_);
  list_=new QListWidget(popup_);list_->setObjectName("aftermarket-command-results");layout->addWidget(list_,1);
  if(inspectRunner_){
-  inspectButton_=new QPushButton("Inspect property keys",popup_);
+  inspectButton_=new QPushButton("View source properties (read-only)",popup_);
   inspectButton_->setObjectName("aftermarket-command-inspect-keys");
   inspectButton_->setAutoDefault(false);
-  inspectButton_->setEnabled(false);
+  inspectButton_->hide();
   layout->addWidget(inspectButton_);
   connect(inspectButton_,&QPushButton::clicked,this,[this]{inspectCurrent();});
-  connect(list_,&QListWidget::currentRowChanged,this,[this](int row){
-   if(inspectButton_)inspectButton_->setEnabled(!commandMode_&&row>=0&&row<hits_.size());
+  connect(list_,&QListWidget::currentRowChanged,this,[this](int){
+   updateInspectButton();
   });
  }
  if(noteRunner_){
@@ -61,7 +61,7 @@ CommandCenter::CommandCenter(QMainWindow *main,QuickFind::Provider sources,Sourc
   list_->setContextMenuPolicy(Qt::CustomContextMenu);
   connect(list_,&QListWidget::customContextMenuRequested,this,[this](const QPoint &p){editNote(list_->itemAt(p));});
  }
- auto *hint=new QLabel(noteRunner_?"↑ ↓ Select  ·  Enter Open  ·  Right-click Note  ·  Esc Close":"↑ ↓ Select  ·  Enter Open  ·  Esc Close",popup_);if(inspectRunner_)hint->setText(hint->text()+"  ·  Shift+Enter Inspect keys");layout->addWidget(hint);
+ auto *hint=new QLabel(noteRunner_?"↑ ↓ Select  ·  Enter Open  ·  Right-click Note  ·  Esc Close":"↑ ↓ Select  ·  Enter Open  ·  Esc Close",popup_);if(inspectRunner_)hint->setText(hint->text()+"  ·  Shift+Enter View properties");layout->addWidget(hint);
  input_->installEventFilter(this);list_->installEventFilter(this);
  connect(input_,&QLineEdit::textChanged,this,[this]{updateResults();});
  connect(input_,&QLineEdit::returnPressed,this,[this]{activate();});
@@ -119,12 +119,13 @@ void CommandCenter::updateResults(){
  if(!list_||!input_)return;
  QString query=input_->text().trimmed();
  commandMode_=query.startsWith('/');
- if(inspectButton_)inspectButton_->setEnabled(false);
+ commandSuggestion_=false;
+ if(inspectButton_)inspectButton_->hide();
  if(query.isEmpty()){
   list_->clear();hits_.clear();commandHits_.clear();
   list_->addItem("@  Search sources, scenes and filters");
   list_->addItem("/  Commands and OBS hotkeys");
-  list_->setCurrentRow(0);return;
+  list_->setCurrentRow(0);updateInspectButton();return;
  }
  if(query.startsWith('@')||commandMode_)query.remove(0,1);
  query=query.trimmed();list_->clear();hits_.clear();commandHits_.clear();
@@ -147,8 +148,32 @@ void CommandCenter::updateResults(){
    row->setData(NoteTextRole,entry.note);
   }
  }
- if(list_->count())list_->setCurrentRow(0);
- if(inspectButton_)inspectButton_->setEnabled(!commandMode_&&list_->currentRow()>=0&&list_->currentRow()<hits_.size());
+ if(commandMode_&&commandHits_.isEmpty()){
+  auto *row=new QListWidgetItem("No matching commands or hotkeys.",list_);
+  row->setFlags(Qt::NoItemFlags);
+ }else if(!commandMode_&&hits_.isEmpty()){
+  if(!query.isEmpty()&&!input_->text().trimmed().startsWith('@')){
+   commandSuggestion_=true;
+   list_->addItem("No matching sources. Press Tab or Enter to search /"+query);
+  }else{
+   auto *row=new QListWidgetItem("No matching sources, scenes or filters.",list_);
+   row->setFlags(Qt::NoItemFlags);
+  }
+ }
+ if(list_->count()&&(list_->item(0)->flags()&Qt::ItemIsEnabled))list_->setCurrentRow(0);
+ updateInspectButton();
+}
+void CommandCenter::updateInspectButton(){
+ if(!inspectButton_)return;
+ const bool available=!commandMode_&&list_&&list_->currentRow()>=0&&list_->currentRow()<hits_.size();
+ inspectButton_->setEnabled(available);
+ inspectButton_->setVisible(available);
+}
+bool CommandCenter::switchEmptySearchToCommands(){
+ if(!commandSuggestion_||!input_)return false;
+ const auto query=input_->text().trimmed();
+ if(query.isEmpty()||query.startsWith('@')||query.startsWith('/'))return false;
+ input_->setText("/"+query);input_->setFocus();return true;
 }
 void CommandCenter::editNote(QListWidgetItem *item){
  if(!item||!list_||!popup_||commandMode_||!noteRunner_)return;
@@ -157,7 +182,7 @@ void CommandCenter::editNote(QListWidgetItem *item){
  QTimer::singleShot(0,this,[this,entry]{if(noteRunner_)noteRunner_(entry);});
 }
 void CommandCenter::invalidateCollection(){
- ++collectionGeneration_;
+ ++collectionGeneration_;commandSuggestion_=false;
  if(popup_)popup_->hide();
  if(confirm_)confirm_->reject();
  sourceLoaded_=commandsLoaded_=false;sources_.clear();commands_.clear();hits_.clear();commandHits_.clear();
@@ -174,6 +199,7 @@ void CommandCenter::activate(){
  if(!list_||!popup_||!popup_->isVisible())return;
  const int row=list_->currentRow();
  if(row<0)return;
+ if(switchEmptySearchToCommands())return;
  if(input_->text().trimmed().isEmpty()){
   input_->setText(row==0?"@":"/");input_->setFocus();return;
  }
@@ -231,6 +257,7 @@ bool CommandCenter::eventFilter(QObject *object,QEvent *event){
  if((object==input_||object==list_)&&type==QEvent::KeyPress){
   auto *key=static_cast<QKeyEvent*>(event);
   if(key->key()==Qt::Key_Escape){popup_->reject();return true;}
+  if(key->key()==Qt::Key_Tab&&key->modifiers()==Qt::NoModifier&&switchEmptySearchToCommands())return true;
   if(inspectRunner_&&!commandMode_&&(key->modifiers()&Qt::ShiftModifier)&&
      (key->key()==Qt::Key_Return||key->key()==Qt::Key_Enter)){inspectCurrent();return true;}
   if(key->key()==Qt::Key_Down||key->key()==Qt::Key_Up){

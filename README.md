@@ -251,9 +251,9 @@ mappings are saved per scene collection. See the
 
 The centered menu-strip field opens a keyboard-navigable command palette.
 Use `@` to find sources, scenes and filters, or `/` for Aftermarket commands
-and registered OBS hotkeys. Hotkeys require explicit confirmation. Source
+and registered OBS hotkeys. If an unprefixed source search has no results, Tab or Enter switches to the same query in command mode without executing anything. Hotkeys require explicit confirmation. Source
 results pin the optional native Source Inspector dock without changing scenes.
-Select a search result and press **Shift+Enter** or **Inspect property keys**
+Select a search result and press **Shift+Enter** or **View source properties (read-only)**
 to see its declared OBS setting IDs, types and scalar values without editing it.
 Open **Docks → Source Inspector** to follow source selection, edit the scene-item
 transform with Apply/Discard, save/load named transform presets, add/search/toggle/reorder/remove

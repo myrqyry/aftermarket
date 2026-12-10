@@ -1,5 +1,12 @@
 # Active work
 
+## 2026-12-10 — Cold-start UX review (FP-06)
+
+- Reconciled the supplied ten-item cold-start review with current source. Command Center now explains unmatched source/command searches. An unmatched unprefixed source query offers Tab/Enter or activation to switch to command mode without executing a command. Explicit @ and / misses use disabled guidance rows. Read-only property inspection button appears only for valid source results, with clearer wording.
+- RED existing command-center fixture failed on absent unprefixed guidance; GREEN normal and small-font variants, full 61/61 CTests, isolated native OBS command-center probe 24/24 including the actual guidance-to-command switch and existing confirmation/inspection paths.
+- Remaining review FP-01/02/03/04/05/07/08/09/10. Preserve Mat's intentional hover-only dock affordance, preview toolbar placement and frameless popup choices; make alternative discoverability configurable, do not silently reverse them. Next focused work: readable Action Strip choices/empty states and shared searchable hotkey picker (FP-04/07), then capture feedback, preset/cue validation, native Settings/Workspace consistency and remaining polish. No live installation or push in this slice.
+
+
 ## 2026-12-10 — Pluginarium 0.1.27 integration qualification
 
 - Rebuilt and verified 61/61 Aftermarket CTests and 15/15 native OBS family checks with Pluginarium 0.1.27, including the real Tools shortcut, command palette and native Settings coexistence. Companion retains independent distribution, trust and offline package lifecycle. No source merge.

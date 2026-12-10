@@ -110,7 +110,14 @@ int main(int argc,char **argv){
  center.invalidateCollection();
  settle();CHECK(inspections==2&&!popup->isVisible());
 
- center.open("/workspace");settle();CHECK(list->count()==1&&commands==1);
+ center.open("workspace");settle();
+ CHECK(list->count()==1&&list->item(0)->text().contains("/workspace")&&!inspectButton->isVisible());
+ QKeyEvent tab(QEvent::KeyPress,Qt::Key_Tab,Qt::NoModifier);
+ QApplication::sendEvent(input,&tab);settle();
+ CHECK(input->text()=="/workspace"&&list->count()==1&&commands==1&&runs==1);
+ input->setText("workspace");QMetaObject::invokeMethod(input,"returnPressed");settle();
+ CHECK(input->text()=="/workspace"&&list->count()==1&&runs==1);
+ center.open("/workspace");settle();CHECK(list->count()==1&&commands==2&&!inspectButton->isVisible());
  QMetaObject::invokeMethod(input,"returnPressed");settle();CHECK(invoked=="workspace"&&runs==2);
  center.open("/record");settle();CHECK(list->count()==1);
  QMetaObject::invokeMethod(input,"returnPressed");settle();CHECK(runs==2);
@@ -119,7 +126,7 @@ int main(int argc,char **argv){
  center.open("/record");settle();QMetaObject::invokeMethod(input,"returnPressed");settle();
  confirm=main.findChild<QMessageBox*>("aftermarket-command-confirm");CHECK(confirm);
  confirm->button(QMessageBox::Yes)->click();settle();CHECK(runs==3&&invoked=="record");
- center.open("/missing");settle();CHECK(list->count()==0);
+ center.open("/missing");settle();CHECK(list->count()==1&&!(list->item(0)->flags()&Qt::ItemIsEnabled)&&list->item(0)->text().contains("No matching commands"));
  QMetaObject::invokeMethod(input,"returnPressed");settle();CHECK(runs==3);
  popup->reject();main.resize(300,500);settle();CHECK(!field->isVisible());
  center.open("/workspace");settle();CHECK(popup->isVisible()&&list->count()==1);popup->reject();

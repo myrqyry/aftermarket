@@ -820,9 +820,9 @@ The popup starts with two modes, without enumerating sources or hotkeys:
   confirmation; the bridge resolves its current identity again at execution.
   No shell commands, automatic execution, or new global default shortcut.
 
-Use Up/Down, Enter and Escape, or click a result. The catalog is populated
+Use Up/Down, Enter and Escape, or click a result. An unmatched unprefixed search offers Tab or Enter to switch to command mode; an unmatched explicit source or command search displays a non-actionable message. The catalog is populated
 once per mode per open and is local to the current popup. With an @ result
-selected, use **Inspect property keys** or Shift+Enter for a read-only schema
+selected, use **View source properties (read-only)** or Shift+Enter for a read-only schema
 of the current source, scene or filter. Nested property paths include IDs,
 types and scalar boolean/integer/float values. Text, file paths and compound
 values are not exposed. The schema is a snapshot, not a live editor; reopen

@@ -69,6 +69,13 @@ static void probe(){
   check("no_menu_overlap",gap);
   check("launcher_fits_bar",bar->rect().contains(field->geometry()));
   bar->grab().save(qEnvironmentVariable("PRESET_ROOT")+"/menubar.png");
+  bool guidance=open("workspace");
+  auto *results=popup?popup->findChild<QListWidget*>("aftermarket-command-results"):nullptr;
+  auto *inspect=popup?popup->findChild<QPushButton*>("aftermarket-command-inspect-keys"):nullptr;
+  check("unprefixed_guidance",guidance&&results&&results->item(0)->text().contains("/workspace")&&(!inspect||!inspect->isVisible()));
+  enter();
+  check("guidance_switches_without_running",input&&input->text()=="/workspace"&&results&&results->count()>0&&results->item(0)->text().contains("Workspace")&&fired==0);
+  if(popup)popup->reject();
   check("source_query",open("@CommandProbeUniqueAlpha"));
   if(popup)popup->grab().save(qEnvironmentVariable("PRESET_ROOT")+"/command-popup.png");
   check("typing_no_effect",!dock->isVisible()&&fired==0);

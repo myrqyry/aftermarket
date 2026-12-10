@@ -32,6 +32,8 @@ private:
  void layoutField();
  void updateResults();
  void activate();
+ bool switchEmptySearchToCommands();
+ void updateInspectButton();
  void inspectCurrent();
  QPointer<QMainWindow> main_;
  QPointer<QMenuBar> bar_;
@@ -48,6 +50,6 @@ private:
  QList<QuickFindEntry> sources_,hits_;
  QList<CommandChoice> commands_,commandHits_;
  quint64 collectionGeneration_=0;
- bool sourceLoaded_=false,commandsLoaded_=false,scheduled_=false,commandMode_=false;
+ bool sourceLoaded_=false,commandsLoaded_=false,scheduled_=false,commandMode_=false,commandSuggestion_=false;
 };
 }
