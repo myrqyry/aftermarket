@@ -15,6 +15,11 @@
 #include <QDropEvent>
 #include <QTimer>
 #include <QInputDialog>
+#include <QDialogButtonBox>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QTreeWidget>
+#include <QLineEdit>
 #include <QKeyEvent>
 #include <QMenu>
 #include <iostream>
@@ -312,6 +317,64 @@ int main(int argc,char **argv){
  REQUIRE(bar->cornerWidget()==nativeCorner&&nativeCorner->parentWidget()==bar);
  REQUIRE(!bar->findChild<QToolButton*>("aftermarket-menu-settings"));
 
+ // Drive the real Add menu, empty saved-layout state and human-readable
+ // metric picker, verifying that selection still persists the original key.
+ {
+  augment::ActionStrip editor(temp.filePath("editor-fixture.json"));
+  bool labels=false, emptyMessage=false, metric=false;
+  int phase=0;
+  QTimer driver;driver.setInterval(10);
+  QObject::connect(&driver,&QTimer::timeout,&app,[&]{
+   if(auto *menu=qobject_cast<QMenu*>(QApplication::activePopupWidget())){
+    const QString wanted=phase==1?"Saved dock layout…":"Status readout…";
+    QAction *chosen=nullptr;QStringList visible;
+    for(auto *action:menu->actions()){
+     visible<<action->text();
+     if(action->text()==wanted)chosen=action;
+    }
+    labels=visible.contains("OBS hotkey…")&&visible.contains("Cue Deck sequence…")&&
+           visible.contains("Flexible spacer")&&!visible.contains("status")&&chosen;
+    if(!chosen){menu->close();phase=5;return;}
+    menu->setActiveAction(chosen);phase=phase==1?2:4;
+    QKeyEvent enter(QEvent::KeyPress,Qt::Key_Return,Qt::NoModifier);
+    QApplication::sendEvent(menu,&enter);return;
+   }
+   auto *dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+   if(!dialog)return;
+   if(phase==2){
+    auto *box=qobject_cast<QMessageBox*>(dialog);
+    emptyMessage=box&&box->text().contains("No saved layouts")&&box->text().contains("Dock layouts");
+    phase=3;dialog->accept();return;
+   }
+   if(phase==4){
+    auto *tree=dialog->findChild<QTreeWidget*>("aftermarket-choice-tree");
+    auto *search=dialog->findChild<QLineEdit*>("aftermarket-choice-search");
+    auto *buttons=dialog->findChild<QDialogButtonBox*>();
+    phase=5;
+    if(!tree||!search||!buttons){dialog->reject();return;}
+    search->setText("recording elapsed");
+    QTreeWidgetItem *match=nullptr;
+    for(int i=0;i<tree->topLevelItemCount();++i){
+     auto *group=tree->topLevelItem(i);
+     for(int j=0;j<group->childCount();++j)
+      if(!group->isHidden()&&!group->child(j)->isHidden())match=group->child(j);
+    }
+    metric=match&&match->text(0)=="Recording elapsed time"&&match->data(0,Qt::UserRole)=="record-time";
+    if(!metric){dialog->reject();return;}
+    tree->setCurrentItem(match);
+    buttons->button(QDialogButtonBox::Ok)->click();return;
+   }
+   if(phase==0||phase==3){
+    for(auto *b:dialog->findChildren<QPushButton*>())if(b->text()=="Add…"){
+     phase=phase==0?1:6;QTimer::singleShot(0,b,[b]{b->click();});return;
+    }
+   }
+   if(phase==5){driver.stop();dialog->accept();}
+  });
+  driver.start();editor.showEditor(&win,win.menuBar());driver.stop();
+  REQUIRE(labels&&emptyMessage&&metric&&editor.items().size()==1);
+  REQUIRE(editor.items().first().type=="status"&&editor.items().first().target=="record-time");
+ }
  std::cout<<"action strip persistence, routing, recovery and status verified\n";
  return 0;
 }

@@ -580,6 +580,8 @@ right of the *existing* native menu bar, including when the hamburger is off.
 It is **off by default** and does not replace OBS's Controls dock, native
 menus, hotkeys, scene collection or status bar.
 
+The Add menu uses descriptive labels. Status readouts, saved layouts and cues use readable names rather than internal keys or UUIDs; duplicate labels receive numbered distinctions. Empty layout/cue lists explain where to create an entry. The shared searchable action picker also serves Cue Deck. Filtering clears unavailable selections, and adding an item does not execute it.
+
 Available items:
 
 - **Status:** REC/stream activity, recording or stream elapsed time, FPS,
@@ -664,7 +666,7 @@ steps are not rolled back. Cue definitions remain stored so temporarily
 unavailable plugins do not erase your work.
 
 To add one-click playback, use **Tools → Aftermarket → Workspace → Action strip → Edit buttons and status readouts… → Add…
-→ cue**, select the saved cue, and enable the Action Strip if necessary.
+→ Cue Deck sequence…**, select the saved cue, and enable the Action Strip if necessary.
 Renaming a cue updates its button caption; deleting it disables that button.
 
 Cue definitions are atomically written to
@@ -1154,7 +1156,7 @@ the palette.
 - **Used in…** lists individual placement paths. Select a main-canvas occurrence to Go to scene, or Reveal in Unscene without changing the program/preview when a compatible Unscene is installed and the path is supported. Copy placement path is available for every listed occurrence. Secondary-canvas navigation is not implemented through the main frontend; properties/filters and paths are still available. Traversal and displayed usage are bounded; nested-scene routes can be reached through their separately indexed owning main scene but Unscene currently expands groups rather than embedded scenes. Command Center shares the upgraded catalog and ranking when opened; its separate popup does not have the Quick Find facets or live-refresh timer.
 - When Source Dock is loaded, **Pin to workspace** creates a native source or scene dock without switching scenes. Right-click eligible asynchronous video results for **Off-air frame limit…** if Frame Interleave Filter is loaded. See the optional integration sections above.
 - For one-click entry, add **Find sources** in the existing
-  **Aftermarket → Workspace → Action strip → Edit buttons and status readouts… → Add… → search** editor.
+  **Aftermarket → Workspace → Action strip → Edit buttons and status readouts… → Add… → Find Sources button** editor.
 - For keyboard entry, assign a shortcut to
   **Aftermarket: Quick Find sources and filters** under
   **OBS Settings → Hotkeys**. No conflicting shortcut is assigned by default.

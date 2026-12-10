@@ -1,4 +1,5 @@
 #include "cue-deck.h"
+#include "action-choice-dialog.h"
 #include "shared-synapse/cue_recipe_v1.hpp"
 #include <QDialog>
 #include <QFormLayout>
@@ -21,7 +22,6 @@
 #include <QJsonParseError>
 #include <QSet>
 #include <QSignalBlocker>
-#include <QCryptographicHash>
 #include <cmath>
 #include <QUuid>
 #include <QRegularExpression>
@@ -83,24 +83,9 @@ QString stepLabel(const CueStep &step,const QList<CueChoice> &layouts,
     return (step.type=="layout"?"Layout unavailable · ":"Hotkey unavailable · ")+step.target.left(80);
 }
 QString choose(QWidget *owner,const QString &title,const CueDeck::Choices &provider){
-    const auto options=provider?provider():QList<CueChoice>{};
-    if(options.isEmpty()){QMessageBox::information(owner,title,"No available actions. Check the OBS plugin and source state.");return {};}
-    QStringList labels;
-    for(const auto &item:options){
-        QString label=(item.group.isEmpty()?QString{}:item.group+" / ")+item.name;
-        if(labels.contains(label)){
-            // Stable identities live in data, not in gigantic visible JSON
-            // hotkey binding strings that stretch native dialogs off screen.
-            const auto hash=QCryptographicHash::hash(item.id.toUtf8(),
-                QCryptographicHash::Sha256).toHex().left(7);
-            label+=" · "+QString::fromLatin1(hash);
-        }
-        labels.append(label);
-    }
-    bool ok=false;
-    const auto value=QInputDialog::getItem(owner,title,"Action",labels,0,false,&ok);
-    const int index=labels.indexOf(value);
-    return ok&&index>=0?options[index].id:QString{};
+    QList<ActionChoice> choices;
+    if(provider)for(const auto &c:provider())choices.append({c.id,c.name,c.group});
+    return chooseAction(owner,title,choices);
 }
 }
 

@@ -1,5 +1,12 @@
 # Active work
 
+## 2026-12-10 — Cold-start review: Action Strip and Cue Deck (FP-04/07)
+
+- Replaced technical Add menu labels and status slugs with descriptive choices, retained original JSON identities, and added actionable empty-state messages for saved layouts and cues. Shared grouped searchable choice dialog now serves both Action Strip and Cue Deck, including saved layout/cue choices. Duplicate display names get numbered distinctions; selection uses stable identity data rather than display text. Filtering clears invalid selections and confirmation requires a visible actionable item. No execution while authoring.
+- RED actual Cue Deck editor failed on old unsearchable picker; GREEN real Qt editor search, hidden-selection rejection, and exact saved hotkey identity without dispatch. Action Strip real Add menu test verified human-readable choices, empty layout guidance and recording-time selection preserving record-time key. Full 61/61 CTests and isolated native OBS Workspace 10/10 regression checks passed. Native probe verifies Workspace integration, not direct hotkey picker interaction; that path is covered by the Qt editor fixtures.
+- Remaining FP-01/02/03/05/08/09/10. Next FP-03 capture feedback and cancellation, then specific preset/cue errors. Keep Mat's existing dock hover, toolbar and popup preferences; do not silently reverse them. User guide updated. No install or push in this slice.
+
+
 ## 2026-12-10 — Cold-start UX review (FP-06)
 
 - Reconciled the supplied ten-item cold-start review with current source. Command Center now explains unmatched source/command searches. An unmatched unprefixed source query offers Tab/Enter or activation to switch to command mode without executing a command. Explicit @ and / misses use disabled guidance rows. Read-only property inspection button appears only for valid source results, with clearer wording.

@@ -1,4 +1,5 @@
 #include "action-strip.h"
+#include "action-choice-dialog.h"
 #include "compact-action-button.h"
 #include "visual-polish.h"
 #include <QApplication>
@@ -21,7 +22,6 @@
 #include <QDialogButtonBox>
 #include <QInputDialog>
 #include <QListWidget>
-#include <QTreeWidget>
 #include <QLineEdit>
 #include <QPushButton>
 #include <QComboBox>
@@ -95,6 +95,27 @@ QString printStatus(const StripItem &item,const StatusSnapshot &s) {
     if(item.target=="stream-bitrate")return QString::number(s.streamKbps,'f',0)+" kbps↑";
     if(item.target=="record-bitrate")return QString::number(s.recordKbps,'f',0)+" kbps●";
     return item.target;
+}
+const QList<ActionChoice> &stripTypes(){
+    static const QList<ActionChoice> values{
+        {"status","Status readout…",{}},{"hotkey","OBS hotkey…",{}},
+        {"dock","Dock toggle…",{}},{"layout","Saved dock layout…",{}},
+        {"cue","Cue Deck sequence…",{}},{"search","Find Sources button",{}},
+        {"separator","Separator",{}},{"spacer","Flexible spacer",{}}
+    };return values;
+}
+const QList<ActionChoice> &statusChoices(){
+    static const QList<ActionChoice> values{
+        {"recording","Recording status (REC)",{}},{"streaming","Streaming status (LIVE)",{}},
+        {"record-time","Recording elapsed time",{}},{"stream-time","Stream elapsed time",{}},
+        {"fps","Frames per second (FPS)",{}},{"cpu","CPU usage (%)",{}},
+        {"dropped","Dropped stream frames",{}},{"lagged","Missed render frames",{}},
+        {"stream-bitrate","Stream bitrate (kbps)",{}},{"record-bitrate","Recording bitrate (kbps)",{}}
+    };return values;
+}
+QString choiceLabel(const QList<ActionChoice> &choices,const QString &id){
+    for(const auto &c:choices)if(c.id==id)return c.label;
+    return id;
 }
 QString typeLabel(const StripItem &item) {
     return item.label.isEmpty()?
@@ -358,7 +379,7 @@ void ActionStrip::refresh(){
         b->setText(label);
         if(item.type=="status"){
             b->setEnabled(true);
-            b->setToolTip(item.target+" · native OBS status");
+            b->setToolTip(choiceLabel(statusChoices(),item.target)+" · native OBS status");
             b->setProperty("aftermarket-on-air",
                 (item.target=="recording"&&latest_.recording)||
                 (item.target=="streaming"&&latest_.streaming));
@@ -645,41 +666,9 @@ void ActionStrip::openButtonMenu(const QString &id,QWidget *,const QPoint &globa
     }
 }
 QString ActionStrip::chooseHotkey(QWidget *parent)const{
-    QDialog dialog(parent);dialog.setWindowTitle("Add OBS hotkey");
-    dialog.resize(470,390);
-    auto *layout=new QVBoxLayout(&dialog);
-    auto *search=new QLineEdit(&dialog);
-    search->setPlaceholderText("Search native OBS and plugin hotkeys…");
-    layout->addWidget(search);
-    auto *tree=new QTreeWidget(&dialog);
-    tree->setHeaderHidden(true);
-    layout->addWidget(tree,1);
-    const auto choices=hotkeys_?hotkeys_():QList<HotkeyChoice>();
-    QMap<QString,QTreeWidgetItem*> groups;
-    for(const auto &hotkey:choices){
-        QTreeWidgetItem *group=groups.value(hotkey.group);
-        if(!group){group=new QTreeWidgetItem(tree,QStringList{hotkey.group});groups[hotkey.group]=group;}
-        auto *item=new QTreeWidgetItem(group,QStringList{hotkey.label});
-        item->setData(0,Qt::UserRole,hotkey.binding);
-    }
-    tree->expandAll();
-    connect(search,&QLineEdit::textChanged,&dialog,[tree](const QString &text){
-        for(int a=0;a<tree->topLevelItemCount();++a){
-            auto *group=tree->topLevelItem(a);bool any=false;
-            for(int i=0;i<group->childCount();++i){
-                auto *item=group->child(i);
-                const bool matches=(item->text(0)+" "+group->text(0)).contains(text,Qt::CaseInsensitive);
-                item->setHidden(!matches);any|=matches;
-            }
-            group->setHidden(!any);
-        }
-    });
-    auto *buttons=new QDialogButtonBox(QDialogButtonBox::Ok|QDialogButtonBox::Cancel,&dialog);
-    connect(buttons,&QDialogButtonBox::accepted,&dialog,&QDialog::accept);
-    connect(buttons,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);
-    layout->addWidget(buttons);
-    if(dialog.exec()!=QDialog::Accepted||!tree->currentItem())return {};
-    return tree->currentItem()->data(0,Qt::UserRole).toString();
+    QList<ActionChoice> choices;
+    if(hotkeys_)for(const auto &h:hotkeys_())choices.append({h.binding,h.label,h.group});
+    return chooseAction(parent,"Add OBS hotkey",choices);
 }
 QString ActionStrip::chooseDock(QWidget *parent)const{
     const auto *main=qobject_cast<QMainWindow*>(bar_?bar_->parentWidget():nullptr);
@@ -697,41 +686,23 @@ QString ActionStrip::chooseDock(QWidget *parent)const{
     return accepted?identities.value(chosen):QString{};
 }
 QString ActionStrip::chooseLayout(QWidget *parent)const{
-    if(!layouts_)return {};
-    QStringList choices;QMap<QString,QString> ids;
-    for(const auto &layout:layouts_()){
-        const QString label=layout.name+" ["+layout.id+"]";
-        choices.append(label);ids.insert(label,layout.id);
-    }
-    if(choices.isEmpty())return {};
-    bool accepted=false;
-    const auto chosen=QInputDialog::getItem(parent,"Add dock layout macro",
-        "Saved dock layout",choices,0,false,&accepted);
-    return accepted?ids.value(chosen):QString{};
+    QList<ActionChoice> choices;
+    if(layouts_)for(const auto &c:layouts_())choices.append({c.id,c.name,{}});
+    return chooseAction(parent,"Add saved dock layout",choices,
+        "No saved layouts. Save a dock arrangement in Workspace → Dock layouts first.");
 }
 QString ActionStrip::chooseCue(QWidget *parent) const{
-    if(!cues_)return {};
-    QStringList names;QMap<QString,QString> byName;
-    for(const auto &cue:cues_()){
-        const auto label=cue.name+" ["+cue.id+"]";
-        names.append(label);byName[label]=cue.id;
-    }
-    if(names.isEmpty())return {};
-    bool accepted=false;
-    const auto selected=QInputDialog::getItem(parent,"Add Cue Deck action",
-        "Saved cue",names,0,false,&accepted);
-    return accepted?byName.value(selected):QString{};
+    QList<ActionChoice> choices;
+    if(cues_)for(const auto &c:cues_())choices.append({c.id,c.name,{}});
+    return chooseAction(parent,"Add Cue Deck sequence",choices,
+        "No saved cues. Create a sequence in Workspace → Cue Deck first.");
 }
 bool ActionStrip::addFromEditor(const QString &type,QWidget *parent){
     StripItem item;item.id=QUuid::createUuid().toString(QUuid::WithoutBraces);
     item.type=type;
     if(type=="status"){
-        const QStringList values{"recording","streaming","record-time","stream-time",
-            "fps","cpu","dropped","lagged","stream-bitrate","record-bitrate"};
-        bool accepted=false;
-        item.target=QInputDialog::getItem(parent,"Add status readout",
-            "OBS metric",values,0,false,&accepted);
-        if(!accepted)return false;
+        item.target=chooseAction(parent,"Add status readout",statusChoices());
+        if(item.target.isEmpty())return false;
     }else if(type=="hotkey"){
         item.target=chooseHotkey(parent);
         if(item.target.isEmpty())return false;
@@ -768,7 +739,7 @@ void ActionStrip::showEditor(QWidget *parent,QMenuBar *menuBar){
         list->clear();
         for(const auto &item:items_){
             const auto text=itemText(item.id);
-            auto *row=new QListWidgetItem(text+"    ("+item.type+")",list);
+            auto *row=new QListWidgetItem(text+"    ("+choiceLabel(stripTypes(),item.type).remove(QChar(0x2026))+")",list);
             row->setData(Qt::UserRole,item.id);
         }
     };
@@ -794,8 +765,8 @@ void ActionStrip::showEditor(QWidget *parent,QMenuBar *menuBar){
     connect(add,&QPushButton::clicked,&dialog,[this,add,&dialog,rebuildList](){
         QMenu types(add);
         QMap<QAction*,QString> choices;
-        for(const auto &name:{"status","hotkey","dock","layout","cue","search","separator","spacer"})
-            choices[types.addAction(QString::fromLatin1(name))]=QString::fromLatin1(name);
+        for(const auto &choice:stripTypes())
+            choices[types.addAction(choice.label)]=choice.id;
         if(auto *chosen=types.exec(add->mapToGlobal(QPoint(0,add->height())))){
             if(addFromEditor(choices.value(chosen),&dialog))rebuildList();
         }

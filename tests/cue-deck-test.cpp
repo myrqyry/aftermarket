@@ -10,6 +10,9 @@
 #include <QDialog>
 #include <QListWidget>
 #include <QPushButton>
+#include <QLineEdit>
+#include <QTreeWidget>
+#include <QDialogButtonBox>
 #include <iostream>
 
 #define REQUIRE(cond) do { if(!(cond)){std::cerr<<"FAIL "<<__LINE__<<": "<<#cond<<"\n";return 1;} }while(false)
@@ -85,6 +88,56 @@ int main(int argc,char **argv) {
  REQUIRE(manager->objectName()=="aftermarket-cue-deck-manager");
  REQUIRE(manager->findChild<QListWidget*>("aftermarket-cue-list"));
  REQUIRE(manager->findChild<QPushButton*>("aftermarket-cue-run"));
+ // Drive the real editor and picker; adding a hotkey never dispatches it.
+ hotkeys.append({"hotkey:v1:studio","Switch Studio Mode","OBS"});
+ bool pickerPassed=false;
+ QTimer drive;
+ drive.setInterval(10);
+ int stage=0;
+ QObject::connect(&drive,&QTimer::timeout,&app,[&]{
+  auto *dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+  if(!dialog)return;
+  if(stage==0){
+   auto *name=dialog->findChild<QLineEdit*>("aftermarket-cue-name");
+   if(!name){dialog->reject();drive.stop();return;}
+   name->setText("Picker fixture");
+   for(auto *b:dialog->findChildren<QPushButton*>())if(b->text()=="+ Hotkey"){
+    stage=1;QTimer::singleShot(0,b,[b]{b->click();});return;
+   }
+  }else if(stage==1){
+   auto *tree=dialog->findChild<QTreeWidget*>("aftermarket-choice-tree");
+   auto *search=dialog->findChild<QLineEdit*>("aftermarket-choice-search");
+   auto *buttons=dialog->findChild<QDialogButtonBox*>();
+   stage=2;
+   if(!tree||!search||!buttons){dialog->reject();return;}
+   auto *ok=buttons->button(QDialogButtonBox::Ok);
+   search->setText("Studio");
+   QTreeWidgetItem *match=nullptr;
+   for(int i=0;i<tree->topLevelItemCount();++i){
+    auto *group=tree->topLevelItem(i);
+    for(int j=0;j<group->childCount();++j)if(!group->isHidden()&&!group->child(j)->isHidden())match=group->child(j);
+   }
+   if(!match||!ok){dialog->reject();return;}
+   tree->setCurrentItem(match);
+   search->setText("no such action");
+   const bool blocked=!ok->isEnabled();
+   search->setText("studio");tree->setCurrentItem(match);
+   pickerPassed=blocked&&ok->isEnabled()&&match->text(0).contains("Studio");
+   ok->click();
+  }else if(stage==2){
+   drive.stop();
+   auto *steps=dialog->findChild<QListWidget*>("aftermarket-cue-steps");
+   auto *buttons=dialog->findChild<QDialogButtonBox*>();
+   pickerPassed=pickerPassed&&steps&&steps->count()==1&&buttons;
+   if(pickerPassed)buttons->button(QDialogButtonBox::Save)->click();else dialog->reject();
+  }
+ });
+ executed.clear();drive.start();
+ for(auto *b:manager->findChildren<QPushButton*>())if(b->text()=="New cue"){b->click();break;}
+ drive.stop();
+ REQUIRE(pickerPassed&&executed.isEmpty()&&restored.cues().size()==1);
+ REQUIRE(restored.cues().first().steps.first().target=="hotkey:v1:studio");
+ REQUIRE(restored.removeCue(restored.cues().first().id));
  delete manager;
  // Typed Soma blocks are validated at preflight and execute through the
  // optional provider, never through the hotkey dispatcher.
