@@ -572,6 +572,25 @@ int main(int argc,char **argv){
     auto colors=bar->palette();colors.setColor(QPalette::WindowText,QColor("#b24c26"));
     bar->setPalette(colors);settle();
     REQUIRE(bar->tabIcon(0).pixmap(QSize(14,14)).toImage()!=sceneIcon);
+    // The selected label's stylesheet ink is not the generic WindowText
+    // role. Qt's tab paint uses Normal icon mode even for selected tabs.
+    window.setStyleSheet(window.styleSheet()+" QTabBar::tab:selected {color:#e6ab44;}");
+    settle();
+    auto hasInk=[](const QIcon &icon,const QColor &expected){
+       const auto im=icon.pixmap(14,14).toImage();
+       int hits=0;for(int y=0;y<im.height();++y)for(int x=0;x<im.width();++x){
+          const auto c=im.pixelColor(x,y);
+          if(c.alpha()>220&&qAbs(c.red()-expected.red())<=3&&qAbs(c.green()-expected.green())<=3&&qAbs(c.blue()-expected.blue())<=3)++hits;
+       }
+       return hits>0;
+    };
+    REQUIRE(hasInk(bar->tabIcon(1),QColor("#e6ab44")));
+    REQUIRE(hasInk(bar->tabIcon(0),bar->palette().color(QPalette::WindowText)));
+    bar->setCurrentIndex(0);settle();
+    REQUIRE(hasInk(bar->tabIcon(0),QColor("#e6ab44")));
+    REQUIRE(hasInk(bar->tabIcon(1),bar->palette().color(QPalette::WindowText)));
+    bar->setCurrentIndex(1);settle();
+
     bar->moveTab(0,1);settle();
     REQUIRE(bar->tabText(1)=="Scenes");
     REQUIRE(!bar->tabButton(1,QTabBar::RightSide));

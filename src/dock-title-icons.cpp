@@ -26,6 +26,7 @@
 #include <QScopedValueRollback>
 #include <QApplication>
 #include <QStyleOptionDockWidget>
+#include <QStyleOptionTab>
 #include <QPainter>
 #include <QPainterPath>
 #include <QFontMetrics>
@@ -103,6 +104,24 @@ private:
     quintptr previousId=0;
     qreal progress=0;
 };
+// QSS may override the selected tab's ink without changing its palette.
+ // Ask the native label renderer for that ink, not a parsed theme token.
+QColor selectedTabInk(QTabBar *bar){
+    QStyleOptionTab opt;opt.initFrom(bar);
+    opt.rect=QRect(0,0,160,48);opt.shape=bar->shape();opt.text=QStringLiteral("MMMM");
+    opt.state.setFlag(QStyle::State_Selected,true);
+    opt.state.setFlag(QStyle::State_HasFocus,false);
+    opt.state.setFlag(QStyle::State_MouseOver,false);
+    opt.state.setFlag(QStyle::State_Sunken,false);
+    QImage sample(opt.rect.size(),QImage::Format_ARGB32_Premultiplied);sample.fill(Qt::transparent);
+    {QPainter p(&sample);p.setFont(bar->font());bar->style()->drawControl(QStyle::CE_TabBarTabLabel,&opt,&p,bar);}
+    QColor ink=bar->palette().color(QPalette::WindowText);int strongest=0;
+    for(int y=0;y<sample.height();++y)for(int x=0;x<sample.width();++x){
+        const auto pixel=sample.pixelColor(x,y);
+        if(pixel.alpha()>strongest){strongest=pixel.alpha();ink=pixel;ink.setAlpha(255);}
+    }
+    return ink;
+}
 class TitleGlyph final : public QWidget {
 public:
     explicit TitleGlyph(DockTitleIcons::Kind kind,QWidget *parent)
@@ -124,18 +143,18 @@ public:
         pluginValid_=glyph.valid();cachedIcon_=QIcon();
         update();
     }
-    QIcon tabIcon(const QPalette &pal,qreal dpr){
-        if(!cachedIcon_.isNull()&&cachedPalette_==pal&&cachedDpr_==dpr)return cachedIcon_;
-        cachedPalette_=pal;cachedDpr_=dpr;
+    QIcon tabIcon(const QPalette &pal,qreal dpr,const QColor &ink){
+        if(!cachedIcon_.isNull()&&cachedPalette_==pal&&cachedDpr_==dpr&&cachedInk_==ink)return cachedIcon_;
+        cachedPalette_=pal;cachedDpr_=dpr;cachedInk_=ink;
         QIcon icon;
         QList<qreal> ratios{1.,2.};
         if(!ratios.contains(dpr))ratios.append(dpr);
         for(const auto ratio:ratios){
             for(auto mode:{QIcon::Normal,QIcon::Active,QIcon::Selected,QIcon::Disabled}){
-                const auto ink=pal.color(mode==QIcon::Disabled?QPalette::Disabled:QPalette::Active,QPalette::WindowText);
+                const auto stroke=mode==QIcon::Disabled?pal.color(QPalette::Disabled,QPalette::WindowText):ink;
                 QPixmap pix(QSize(qRound(14*ratio),qRound(14*ratio)));
                 pix.setDevicePixelRatio(ratio);pix.fill(Qt::transparent);
-                {QPainter p(&pix);paintGlyph(p,ink,QSize(14,14),ratio);}
+                {QPainter p(&pix);paintGlyph(p,stroke,QSize(14,14),ratio);}
                 icon.addPixmap(pix,mode);
             }
         }
@@ -219,6 +238,7 @@ private:
     bool pluginValid_=false;
     QIcon cachedIcon_;
     QPalette cachedPalette_;
+    QColor cachedInk_;
     qreal cachedDpr_=0;
 };
 }
@@ -651,6 +671,8 @@ void DockTitleIcons::applyTabIcons(QTabBar *bar){
         entry.originalIconSize=bar->iconSize();entry.iconSizeCaptured=true;
     }
     if(bar->iconSize()!=QSize(14,14))bar->setIconSize(QSize(14,14));
+    const auto palette=bar->palette();
+    const auto selectedInk=selectedTabInk(bar);
     QSet<quintptr> live;
     for(int i=0;i<bar->count();++i){
         auto *dock=tabDock(bar,i);
@@ -662,7 +684,7 @@ void DockTitleIcons::applyTabIcons(QTabBar *bar){
         auto *glyph=static_cast<TitleGlyph*>(icons_.value(dock).data());
         if(!glyph)continue;
         // Native icons supplied by a plugin take precedence over our fallback.
-        const auto desired=state.original.isNull()?glyph->tabIcon(bar->palette(),bar->devicePixelRatioF()):state.original;
+        const auto desired=state.original.isNull()?glyph->tabIcon(palette,bar->devicePixelRatioF(),i==bar->currentIndex()?selectedInk:palette.color(QPalette::WindowText)):state.original;
         state.applied=desired;
         if(current.cacheKey()!=desired.cacheKey())bar->setTabIcon(i,desired);
     }

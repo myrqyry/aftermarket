@@ -32,11 +32,13 @@ if [[ -n "${SECTION_TEST_THEME:-}" ]]; then
 fi
 g++ -std=c++17 -fPIC -shared "$repo/tests/native/tab-title-probe.cpp" -o "$cfg/plugins/tab-probe/bin/64bit/tab-probe.so" $(pkg-config --cflags --libs Qt6Widgets Qt6Test) -I/usr/include/obs -lobs -lobs-frontend-api
 set +e
-timeout 35s xvfb-run -a -s '-screen 0 1600x1000x24' env HOME="$root/home" XDG_CONFIG_HOME="$root/home/.config" XDG_CACHE_HOME="$root/home/.cache" XDG_DATA_HOME="$root/home/.local/share" LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=2 PRESET_ROOT="$root" TAB_TITLE_FILL="${TAB_TITLE_FILL:-true}" obs --multi --disable-shutdown-check --no-updater >"$root/obs.log" 2>&1
+timeout 35s xvfb-run -a -s '-screen 0 1600x1000x24' env HOME="$root/home" XDG_CONFIG_HOME="$root/home/.config" XDG_CACHE_HOME="$root/home/.cache" XDG_DATA_HOME="$root/home/.local/share" LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=2 PRESET_ROOT="$root" TAB_TITLE_FILL="${TAB_TITLE_FILL:-true}" TAB_INK_TEST="${TAB_INK_TEST:-0}" obs --multi --disable-shutdown-check --no-updater >"$root/obs.log" 2>&1
 rc=$?
 set -e
 echo "OBS_EXIT=$rc"
 grep -E "TABCHECK|TABDETAIL" "$root/obs.log" || true
 [[ "$rc" == 0 ]]
-[[ $(grep -c 'TABCHECK .*=[1]$' "$root/obs.log") == 31 ]]
+expected=31
+if [[ "${TAB_INK_TEST:-0}" == 1 ]]; then expected=32; fi
+[[ $(grep -c 'TABCHECK .*=[1]$' "$root/obs.log") == "$expected" ]]
 ! grep -q 'TABCHECK .*=[0]$' "$root/obs.log"

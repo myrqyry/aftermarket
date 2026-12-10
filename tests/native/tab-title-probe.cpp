@@ -60,6 +60,31 @@ static void verify(){
  auto *layer=t->findChild<QWidget*>("aftermarket-title-gradient");
  blog(LOG_INFO,"TABDETAIL font tab=%f dock=%f pixel=%d/%d weight=%d layer=%d",t->font().pointSizeF(),b->font().pointSizeF(),t->font().pixelSize(),b->font().pixelSize(),int(t->font().weight()),bool(layer));
  check("native_tab_glyphs",!t->tabIcon(idx(t,a)).isNull()&&!t->tabIcon(idx(t,b)).isNull()&&t->iconSize()==QSize(14,14));
+ if(qEnvironmentVariableIntValue("TAB_INK_TEST")==1){
+    bool matches=true;
+    for(auto*d:{a,b}){
+      t->setCurrentIndex(idx(t,d));QCursor::setPos(d->widget()->mapToGlobal(d->widget()->rect().center()));QTest::qWait(350);
+      const auto active=t->currentIndex();
+      auto icon=t->tabIcon(active).pixmap(14,14).toImage();
+      QColor ink;int maxAlpha=0;
+      for(int y=0;y<icon.height();++y)for(int x=0;x<icon.width();++x){
+        const auto c=icon.pixelColor(x,y);if(c.alpha()>maxAlpha){maxAlpha=c.alpha();ink=c;}
+      }
+      auto actual=t->grab(t->tabRect(active)).toImage();
+      int glyph=0,label=0;
+      for(int y=2;y<actual.height()-2;++y)for(int x=2;x<actual.width()-24;++x){
+        const auto c=actual.pixelColor(x,y);
+        if(qAbs(c.red()-ink.red())<=3&&qAbs(c.green()-ink.green())<=3&&qAbs(c.blue()-ink.blue())<=3){
+          if(x<24)++glyph;else ++label;
+        }
+      }
+      blog(LOG_INFO,"TABDETAIL ink=%s glyph=%d label=%d",qPrintable(ink.name()),glyph,label);
+      matches&=maxAlpha>220&&glyph>2&&label>2;
+    }
+    b->raise();QTest::qWait(200);
+    check("selected_icon_matches_rendered_text",matches);
+ }
+
  check("matching_title_font",t->font().pixelSize()==b->font().pixelSize()&&qAbs(t->font().pointSizeF()-b->font().pointSizeF())<.1&&t->font().bold());
  check("gradient_title_layer",fill?(layer&&layer->isVisible()&&layer->testAttribute(Qt::WA_TransparentForMouseEvents)&&layer->geometry()==t->rect()):!layer);
  bool animated=false;
