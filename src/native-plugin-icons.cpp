@@ -109,9 +109,14 @@ void NativePluginIcons::refresh(){
         auto &entry=it.value();
         if(!owned&&label->pixmap().cacheKey()!=entry.applied)entry.original=label->pixmap();
         const auto dpr=label->devicePixelRatioF();
-        const QString key=g.light+fg.name(QColor::HexArgb)+QString::number(dpr);
+        const QString key=g.light+fg.name(QColor::HexArgb)+QString::number(dpr)+
+            (g.light.isEmpty()?QString::number(entry.original.cacheKey()):QString());
         if(entry.key!=key||label->pixmap().cacheKey()!=entry.applied){
-            const auto pix=g.tinted(fg,QSize(16,16),dpr);
+            auto pix=g.light.isEmpty()?entry.original:g.tinted(fg,QSize(16,16),dpr);
+            if(g.light.isEmpty()&&!pix.isNull()){
+                QPainter painter(&pix);painter.setCompositionMode(QPainter::CompositionMode_SourceIn);
+                painter.fillRect(QRectF(QPointF(0,0),pix.deviceIndependentSize()),fg);
+            }
             if(pix.isNull())return;
             label->setPixmap(pix);entry.applied=label->pixmap().cacheKey();entry.key=key;
         }
@@ -136,7 +141,7 @@ void NativePluginIcons::refresh(){
             }else id=state->filterType(idx.data(Qt::UserRole));
             if(id.isEmpty())continue;
             const auto glyph=getGlyph(id,filter);
-            if(glyph.light.isEmpty())continue;
+            if(!source&&glyph.light.isEmpty())continue;
             const auto fg=foreground(view,idx);
             if(source){
                 QLabel *icon=nullptr;
@@ -144,7 +149,15 @@ void NativePluginIcons::refresh(){
                     if(l->property("class").toString()!="source-icon")continue;
                     if(icon){icon=nullptr;break;}icon=l;
                 }
-                if(icon&&!icon->pixmap().isNull())apply(icon,glyph,fg,false);
+                // OBS native SourceTreeItem category pixmaps are monochrome
+                // artwork, not media thumbnails or custom plugin logos.
+                // Native index widgets own their text ink independently of
+                // the list's selected palette. Use the actual name label
+                // for both registered artwork and native fallback shapes.
+                const auto group=!name->isEnabled()?QPalette::Disabled:
+                    (name->isActiveWindow()?QPalette::Active:QPalette::Inactive);
+                const auto ink=name->palette().color(group,name->foregroundRole());
+                if(icon&&!icon->pixmap().isNull())apply(icon,glyph,ink,false);
             }else{
                 auto *layout=qobject_cast<QBoxLayout*>(row->layout());
                 if(!layout||layout->indexOf(name)<0)continue;

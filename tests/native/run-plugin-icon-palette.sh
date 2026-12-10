@@ -22,6 +22,6 @@ for theme in Gruvbox RosePineDawn.Pine; do
  echo "$theme OBS_EXIT=$rc"
  grep PALETTECHECK "$home/obs.log" || true
  [[ "$rc" == 0 ]]
- grep -q 'PALETTECHECK initial source=1 filter=1' "$home/obs.log"
- grep -q 'PALETTECHECK live source=1 filter=1' "$home/obs.log"
+ grep -q 'PALETTECHECK initial source=1 filter=1 stock=1' "$home/obs.log"
+ grep -q 'PALETTECHECK live source=1 filter=1 stock=1' "$home/obs.log"
 done

@@ -35,26 +35,41 @@ int main(int argc,char**argv){
   QPixmap pix(16,16);pix.fill(Qt::red);icon->setPixmap(pix);layout->addWidget(icon);
   layout->addWidget(new OBSSourceLabel(name,row));layout->addWidget(new QCheckBox(row));sources.setItemWidget(item,row);return icon;
  };
- auto *mapped=addSource("actual source");auto *unknown=addSource("source-clone");
+ auto *mapped=addSource("actual source");auto *unknown=addSource("source-clone");auto *stock=addSource("ordinary color");
  OBSBasicFilters dialog;auto *dl=new QHBoxLayout(&dialog);auto *filters=new QListWidget(&dialog);filters->setObjectName("effectFilters");dl->addWidget(filters);
  auto *item=new QListWidgetItem(filters);auto *row=new VisibilityItemWidget;auto *layout=new QHBoxLayout(row);
  auto *check=new QCheckBox(row);layout->addWidget(check);auto *name=new OBSSourceLabel("arbitrary name",row);layout->addWidget(name);filters->setItemWidget(item,row);
  sources.show();dialog.show();app.processEvents(); sources.clearSelection();
  {
-  augment::NativePluginIcons icons([](const QString &name){return name=="actual source"?QString("source-clone"):QString{};},[](const QVariant &v){return v.toString();});
+  augment::NativePluginIcons icons([](const QString &name){return name=="actual source"?QString("source-clone"):name=="ordinary color"?QString("color_source"):QString{};},[](const QVariant &v){return v.toString();});
   item->setData(Qt::UserRole,"source_record_filter");
   icons.refresh();
   REQUIRE(mapped->pixmap().toImage().pixelColor(8,8)!=Qt::red);
   REQUIRE(unknown->pixmap().toImage().pixelColor(8,8)==Qt::red);
+  auto *stockName=stock->parentWidget()->findChild<OBSSourceLabel*>();
+  REQUIRE(stockName);
+  auto stockPalette=stockName->palette();
+  stockPalette.setColor(stockName->foregroundRole(),QColor("#9874c1"));
+  stockPalette.setColor(QPalette::Disabled,stockName->foregroundRole(),QColor("#7c7569"));
+  stockName->setPalette(stockPalette);icons.refresh();
+  REQUIRE(stock->pixmap().toImage().pixelColor(8,8)==QColor("#9874c1"));
+  stockName->setEnabled(false);icons.refresh();
+  REQUIRE(stock->pixmap().toImage().pixelColor(8,8)==QColor("#7c7569"));
+  stockName->setEnabled(true);
+  QPixmap replacement(12,12);replacement.fill(Qt::blue);stock->setPixmap(replacement);icons.refresh();
+  REQUIRE(stock->pixmap().size()==QSize(12,12));
+  REQUIRE(stock->pixmap().toImage().pixelColor(6,6)==QColor("#9874c1"));
+
   auto *added=row->findChild<QLabel*>("aftermarket-native-filter-icon");REQUIRE(added);
   REQUIRE(layout->indexOf(added)==1&&layout->indexOf(check)==0&&layout->indexOf(name)==2);
   REQUIRE(!added->pixmap().isNull());
-  auto pal=sources.palette();pal.setColor(QPalette::Text,QColor("#ebdbb2"));pal.setColor(QPalette::HighlightedText,QColor("#355067"));pal.setColor(QPalette::Disabled,QPalette::Text,QColor("#827569"));sources.setPalette(pal);
+  auto *mappedName=mapped->parentWidget()->findChild<OBSSourceLabel*>();REQUIRE(mappedName);
+  auto pal=mappedName->palette();pal.setColor(mappedName->foregroundRole(),QColor("#ebdbb2"));pal.setColor(QPalette::HighlightedText,QColor("#355067"));pal.setColor(QPalette::Disabled,mappedName->foregroundRole(),QColor("#827569"));mappedName->setPalette(pal);
   sources.setCurrentRow(0);icons.refresh();
-  REQUIRE(mapped->pixmap().toImage().pixelColor(8,8)==QColor("#355067"));
+  REQUIRE(mapped->pixmap().toImage().pixelColor(8,8)==QColor("#ebdbb2"));
   sources.clearSelection();icons.refresh();
   REQUIRE(mapped->pixmap().toImage().pixelColor(8,8)==QColor("#ebdbb2"));
-  pal.setColor(QPalette::Active,QPalette::Text,QColor("#d8dee9"));pal.setColor(QPalette::Inactive,QPalette::Text,QColor("#d8dee9"));sources.setPalette(pal);app.processEvents();
+  pal.setColor(QPalette::Active,mappedName->foregroundRole(),QColor("#d8dee9"));pal.setColor(QPalette::Inactive,mappedName->foregroundRole(),QColor("#d8dee9"));mappedName->setPalette(pal);app.processEvents();
   REQUIRE(mapped->pixmap().toImage().pixelColor(8,8)==QColor("#d8dee9"));
   sources.setEnabled(false);app.processEvents();
   REQUIRE(mapped->pixmap().toImage().pixelColor(8,8)==QColor("#827569"));
@@ -65,6 +80,7 @@ int main(int argc,char**argv){
   REQUIRE(row->findChild<QLabel*>("aftermarket-native-filter-icon"));
  }
  REQUIRE(mapped->pixmap().toImage().pixelColor(8,8)==Qt::red);
+ REQUIRE(stock->pixmap().toImage().pixelColor(6,6)==Qt::blue);
  REQUIRE(!row->findChild<QLabel*>("aftermarket-native-filter-icon"));
  REQUIRE(layout->indexOf(check)==0&&layout->indexOf(name)==1);
  std::cout<<"Native plugin row decoration and restoration verified\n";
