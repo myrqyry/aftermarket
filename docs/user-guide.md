@@ -806,7 +806,7 @@ narrow windows. **Tools → Aftermarket → Command Center…** remains availabl
 even when the field cannot fit. The native menu bar and Action Strip retain
 their own layout and action identities.
 
-When a compatible Pluginarium module is loaded, **Tools → Aftermarket → Plugin Manager…** and the command `/ Open Plugin Manager` open Pluginarium’s existing explorer. The shortcut is hidden when the companion is absent or unavailable. Its native Settings → Plugins page, independent Tools entry, package verification and offline installer remain owned by Pluginarium. Opening the explorer does not authorize installation.
+When a compatible Pluginarium module is loaded, **Tools → Aftermarket → Plugin Manager…** and the command `/ Open Plugin Manager` open Pluginarium’s existing explorer. The shortcut is hidden when the companion is absent or unavailable. Its native Settings → Plugins page, independent Tools entry, package verification and offline installer remain owned by Pluginarium. Opening the explorer does not authorize installation. The integration was qualified with Pluginarium 0.1.27 on native Linux OBS 32.2; Pluginarium remains an independently distributed alpha, and package verification, dependency review, authorization and offline cleanup remain in that plugin.
 
 The popup starts with two modes, without enumerating sources or hotkeys:
 

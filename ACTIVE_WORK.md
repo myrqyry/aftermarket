@@ -1,5 +1,9 @@
 # Active work
 
+## 2026-12-10 — Pluginarium 0.1.27 integration qualification
+
+- Rebuilt and verified 61/61 Aftermarket CTests and 15/15 native OBS family checks with Pluginarium 0.1.27, including the real Tools shortcut, command palette and native Settings coexistence. Companion retains independent distribution, trust and offline package lifecycle. No source merge.
+
 ## 2026-12-10 — Optional Pluginarium navigation
 
 - Keep independent plugin/module/repository ownership; expose its existing Tools explorer via Aftermarket Tools → Plugin Manager and command center. Resolve the stable action identity at use time, require the loaded companion, hide when unavailable or in safe mode, reject duplicate action identities. No package logic, authorization or restart behavior moved.
