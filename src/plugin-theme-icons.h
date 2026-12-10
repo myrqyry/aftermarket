@@ -126,19 +126,20 @@ private:
     QJsonObject sources_,docks_,filters_,dockClasses_;
 };
 
-// Retint only registered decorations, without rebuilding a list, moving its
-// selection, or changing native/unmapped icons. Persistent indexes follow
+// Retint registered decorations and explicitly supplied category masks,
+// without rebuilding a list or moving its selection. Persistent indexes follow
 // reorder operations and invalidate automatically on removal/model reset.
 class PalettePluginIcons final : public QObject {
 public:
     static void bind(QWidget *widget,const QModelIndex &index,
-                     const PluginThemeIcons::Glyph &glyph,QPalette::ColorRole role=QPalette::Text){
-        if(!widget||!index.isValid()||!glyph.valid())return;
+                     const PluginThemeIcons::Glyph &glyph,QPalette::ColorRole role=QPalette::Text,
+                     const QIcon &categoryFallback={}){
+        if(!widget||!index.isValid()||(!glyph.valid()&&categoryFallback.isNull()))return;
         PalettePluginIcons *binding=nullptr;
         for(auto *child:widget->children())
             if((binding=dynamic_cast<PalettePluginIcons*>(child)))break;
         if(!binding)binding=new PalettePluginIcons(widget);
-        binding->add(index,glyph,role);
+        binding->add(index,glyph,role,categoryFallback);
     }
 protected:
     bool eventFilter(QObject *,QEvent *event) override {
@@ -154,17 +155,17 @@ protected:
         return false;
     }
 private:
-    struct Entry {QPersistentModelIndex index;PluginThemeIcons::Glyph glyph;QPalette::ColorRole role;};
+    struct Entry {QPersistentModelIndex index;PluginThemeIcons::Glyph glyph;QPalette::ColorRole role;QIcon categoryFallback;};
     explicit PalettePluginIcons(QWidget *widget):QObject(widget),widget_(widget){
         widget->installEventFilter(this);
     }
-    void add(const QModelIndex &index,const PluginThemeIcons::Glyph &glyph,QPalette::ColorRole role){
+    void add(const QModelIndex &index,const PluginThemeIcons::Glyph &glyph,QPalette::ColorRole role,const QIcon &fallback){
         for(auto i=entries_.begin();i!=entries_.end();){
             if(!i->index.isValid())i=entries_.erase(i);
-            else if(i->index==index){i->glyph=glyph;i->role=role;apply(*i);return;}
+            else if(i->index==index){i->glyph=glyph;i->role=role;i->categoryFallback=fallback;apply(*i);return;}
             else ++i;
         }
-        entries_.append({QPersistentModelIndex(index),glyph,role});
+        entries_.append({QPersistentModelIndex(index),glyph,role,fallback});
         apply(entries_.last());
     }
     void refresh(){
@@ -178,7 +179,24 @@ private:
         if(!widget_||!entry.index.isValid())return;
         auto *model=const_cast<QAbstractItemModel*>(entry.index.model());
         const auto group=widget_->isEnabled()?(widget_->isActiveWindow()?QPalette::Active:QPalette::Inactive):QPalette::Disabled;
-        const auto icon=entry.glyph.itemIcon(widget_->palette(),entry.role,group,widget_->devicePixelRatioF());
+        auto icon=entry.glyph.itemIcon(widget_->palette(),entry.role,group,widget_->devicePixelRatioF());
+        if(icon.isNull()&&!entry.categoryFallback.isNull()){
+            const auto palette=widget_->palette();
+            QList<qreal> ratios{1.,2.};
+            if(!ratios.contains(widget_->devicePixelRatioF()))ratios.append(widget_->devicePixelRatioF());
+            for(auto dpr:ratios)for(int n:{16,24,32}){
+                const auto mask=entry.categoryFallback.pixmap(QSize(n,n),dpr,QIcon::Normal);
+                if(mask.isNull())continue;
+                for(auto mode:{QIcon::Normal,QIcon::Active,QIcon::Selected,QIcon::Disabled}){
+                    const auto ink=palette.color(mode==QIcon::Disabled?QPalette::Disabled:group,
+                        mode==QIcon::Selected?QPalette::HighlightedText:entry.role);
+                    auto pix=mask;
+                    {QPainter painter(&pix);painter.setCompositionMode(QPainter::CompositionMode_SourceIn);
+                     painter.fillRect(QRectF(QPointF(),pix.deviceIndependentSize()),ink);}
+                    icon.addPixmap(pix,mode);
+                }
+            }
+        }
         if(!icon.isNull()){
             // QListWidget forwards DecorationRole changes through itemChanged.
             // A palette repaint must never be mistaken for a filter edit.

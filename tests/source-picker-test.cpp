@@ -20,6 +20,7 @@
 #include <QWindow>
 #include <QImage>
 #include <QPixmap>
+#include <QPainter>
 #include <QEventLoop>
 #include <QMouseEvent>
 #include <QKeyEvent>
@@ -96,6 +97,10 @@ int main(int argc,char **argv){
   clone->setData(Qt::UserRole+1,"source-clone");
   auto *unknown=new QListWidgetItem("Source Clone",n.types);
   unknown->setData(Qt::UserRole+1,"not-a-clone");
+  QPixmap category(16,16);category.fill(Qt::transparent);
+  {QPainter p(&category);p.fillRect(3,3,10,10,Qt::blue);}
+  n.types->item(2)->setIcon(QIcon(category));
+
   auto colors=n.types->palette();
   colors.setColor(QPalette::Text,QColor("#575279"));
   colors.setColor(QPalette::HighlightedText,QColor("#ebdbb2"));
@@ -118,8 +123,18 @@ int main(int argc,char **argv){
    QObject::disconnect(decorationConnection);
    EXPECT(itemEdits==0);
    EXPECT(unknown->icon().isNull());
+   EXPECT(n.types->item(2)->icon().pixmap(16,16,QIcon::Normal).toImage().pixelColor(8,8)==QColor("#31506e"));
+   EXPECT(n.types->item(2)->icon().pixmap(16,16,QIcon::Selected).toImage().pixelColor(8,8)==QColor("#ebdbb2"));
+   EXPECT(n.types->item(2)->icon().pixmap(16,16,QIcon::Normal).toImage().pixelColor(0,0).alpha()==0);
+
    auto *chooser=n.dialog.findChild<QComboBox*>("aftermarket-existing-type");
    EXPECT(chooser&&!chooser->itemIcon(chooser->findData("source-clone")).isNull());
+   if(chooser){
+      const auto fallback=chooser->itemIcon(chooser->findData("image_source"));
+      const auto ink=chooser->palette().color(chooser->isActiveWindow()?QPalette::Active:QPalette::Inactive,QPalette::ButtonText);
+      EXPECT(fallback.pixmap(16,16,QIcon::Normal).toImage().pixelColor(8,8)==ink);
+   }
+
    // Native graphics widgets can punch through an ordinary alien child.
    // The compact chooser must be its own frameless, modal transient surface.
    EXPECT(n.dialog.isWindow());

@@ -303,11 +303,12 @@ void SourcePicker::embed(QDialog *dialog){
         item->setHidden(!selectable||id=="_recent"||id=="scene");
         if(!selectable)continue;
         const auto glyph=pluginIcons.source(id);
-        PalettePluginIcons::bind(list,list->model()->index(i,0),glyph);
+        const auto nativeCategory=item->icon();
+        PalettePluginIcons::bind(list,list->model()->index(i,0),glyph,QPalette::Text,nativeCategory);
         if(item->data(DeprecatedRole).toBool())item->setToolTip(item->text()+" (Deprecated)");
         if(id=="_recent")recentIndex=types->count();
         types->addItem(item->icon(),id=="_recent"?QStringLiteral("Recent sources"):item->text(),id);
-        PalettePluginIcons::bind(types,types->model()->index(types->count()-1,types->modelColumn()),glyph,QPalette::ButtonText);
+        PalettePluginIcons::bind(types,types->model()->index(types->count()-1,types->modelColumn()),glyph,QPalette::ButtonText,nativeCategory);
         typeItems.append(item);
     }
     types->setCurrentIndex(recentIndex);

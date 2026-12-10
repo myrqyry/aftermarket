@@ -43,6 +43,16 @@ static void outside(QDialog *w){
 static int sourceCount(){
  int count=0;obs_enum_sources([](void *p,obs_source_t*){++*static_cast<int*>(p);return true;},&count);return count;
 }
+static bool iconInk(const QIcon &icon,QIcon::Mode mode,const QColor &ink){
+ const auto im=icon.pixmap(16,16,mode).toImage();
+ int visible=0,wrong=0;
+ for(int y=0;y<im.height();++y)for(int x=0;x<im.width();++x){
+  const auto c=im.pixelColor(x,y);if(c.alpha()<128)continue;
+  ++visible;
+  if(qAbs(c.red()-ink.red())>4||qAbs(c.green()-ink.green())>4||qAbs(c.blue()-ink.blue())>4)++wrong;
+ }
+ return visible>0&&wrong==0;
+}
 static int initialCount=0;
 static void openAdd(){
  for(auto *b:mainWindow->findChildren<QToolButton*>())if(b->isVisible()&&b->defaultAction()==add){click(b);return;}
@@ -63,11 +73,36 @@ static void probe(){
   check("no_titlebar",picker&&headerTabs&&picker->windowFlags().testFlag(Qt::FramelessWindowHint)&&
     !picker->findChild<QWidget*>("aftermarket-source-picker-heading")&&
     !picker->findChild<QToolButton*>("aftermarket-source-picker-close")&&headerTabs->geometry().top()<=6);
+  if(qEnvironmentVariableIntValue("PICKER_INK_TEST")==1){
+   auto *list=picker?picker->findChild<QListWidget*>("sourceTypeList"):nullptr;
+   bool match=false;
+   if(list)for(int i=0;i<list->count();++i){
+    auto *item=list->item(i);
+    if(item->data(Qt::UserRole+1).toString()!="image_source"||item->isHidden())continue;
+    const auto group=list->isActiveWindow()?QPalette::Active:QPalette::Inactive;
+    match=iconInk(item->icon(),QIcon::Normal,list->palette().color(group,QPalette::Text))&&
+       iconInk(item->icon(),QIcon::Selected,list->palette().color(group,QPalette::HighlightedText));
+   }
+   check("native_category_ink",match);
+  }
   if(picker)picker->grab().save(qEnvironmentVariable("PRESET_ROOT")+"/add-source.png");
   if(picker){auto *tabs=picker->findChild<QTabBar*>("aftermarket-source-picker-tabs");if(tabs)mouse(tabs->mapToGlobal(tabs->tabRect(1).center()));}
  });
  QTimer::singleShot(850,qApp,[]{
   check("inside_click_keeps_add",picker&&picker->isVisible());
+  if(qEnvironmentVariableIntValue("PICKER_INK_TEST")==1){
+   auto *combo=picker?picker->findChild<QComboBox*>("aftermarket-existing-type"):nullptr;
+   bool match=false;
+   if(combo){
+    const int i=combo->findData("image_source");
+    if(i>=0){
+     const auto group=combo->isActiveWindow()?QPalette::Active:QPalette::Inactive;
+     match=iconInk(combo->itemIcon(i),QIcon::Normal,combo->palette().color(group,QPalette::ButtonText))&&
+       iconInk(combo->itemIcon(i),QIcon::Selected,combo->palette().color(group,QPalette::HighlightedText));
+    }
+   }
+   check("native_combo_category_ink",match);
+  }
   if(picker)click(picker->findChild<QComboBox*>("aftermarket-existing-type"));
  });
  QTimer::singleShot(1200,qApp,[]{
