@@ -1,5 +1,13 @@
 # Active work
 
+## 2026-12-10 — Cold-start review: Settings and Workspace consistency (FP-08)
+
+- Native Settings Mixer uses a read-only summary and Select sources dialog, with all current/future sources or a searchable exact-name checklist, offline names and refresh. Both editors share native mixer enumeration, list population, checked identity and filter helpers. Native draft holds QStringList directly, never splits display text; picker Cancel preserves draft and native Apply/OK commits. Specific mode requires 1–256 selected names. After successful Apply, source draft/summary reflect saved state.
+- Keep Workspace interactive editors and native Settings as global preference home; do not remove existing controls. Separate modern transform styling into explicitly immediate section and clarify immediate toolbar control tooltips. Existing transactional mixer/gradient drafts and native Apply/Cancel semantics retained.
+- RED missing native source picker; GREEN focused fixtures plus cancel, comma-containing exact name persistence, and existing Workspace selection tests. Full 61/61 CTests and isolated native OBS Settings 15/15 checks passed, including actual picker and Apply persistence of a comma-containing offline name, and narrow dialog width. Native probe does not establish real audio-source enumeration beyond shared existing discovery helper. User guide updated.
+- Remaining FP-01/02/09/10. Next FP-09 rhythm tools menu consolidation; preserve existing shortcuts and native actions. No install or push in this slice.
+
+
 ## 2026-12-10 — Cold-start review: actionable preset and cue errors (FP-05)
 
 - Added optional model error outputs for preset save/rename/remove/import/export and cue add/update; preserved bool/ID semantics and storage formats. Distinguish name/duplicate, missing item, mismatched type, unsupported file, payload limits, read/write failures and export collisions. Native footer displays plain-text errors and stage-specific target/chain/undo failures. Cue editor uses shared model validation, identifies invalid steps and cumulative waits, keeps failed drafts open.

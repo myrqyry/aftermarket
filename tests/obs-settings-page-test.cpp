@@ -1,4 +1,5 @@
 #include <QSpinBox>
+#include <QTimer>
 #include "obs-settings-page.h"
 #include "augment.h"
 #include "dock-title-icons.h"
@@ -189,7 +190,8 @@ int main(int argc,char **argv){
         auto *mixerPage=tabs->widget(2);
         REQUIRE(gradientPage->findChild<QCheckBox*>("aftermarket-setting-titlebar-fill"));
         REQUIRE(!mixerPage->findChild<QCheckBox*>("aftermarket-setting-titlebar-fill"));
-        REQUIRE(mixerPage->findChild<QLineEdit*>("aftermarket-setting-knob-sources"));
+        auto *summary=mixerPage->findChild<QLineEdit*>("aftermarket-setting-knob-sources");
+        REQUIRE(summary&&summary->isReadOnly()&&mixerPage->findChild<QPushButton*>("aftermarket-select-knob-sources"));
         auto *preview=gradientPage->findChild<QWidget*>("aftermarket-settings-palette-preview");
         auto *colors=gradientPage->findChild<QLineEdit*>("aftermarket-setting-gradient-colors");
         auto *theme=gradientPage->findChild<QPushButton*>("aftermarket-settings-use-theme");
@@ -279,6 +281,37 @@ int main(int argc,char **argv){
         dialog->findChild<QComboBox*>("aftermarket-setting-health-placement")->setCurrentIndex(1);REQUIRE(healthPlacement==0);
         dialog->findChild<QCheckBox*>("aftermarket-setting-action-strip")->setChecked(true);
         dialog->findChild<QCheckBox*>("aftermarket-setting-knobs")->setChecked(true);
+        auto *selectSources=dialog->findChild<QPushButton*>("aftermarket-select-knob-sources");
+        REQUIRE(selectSources&&selectSources->isEnabled());
+        bool picked=false;
+        QTimer::singleShot(0,dialog,[&]{
+            auto *picker=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            if(!picker)return;
+            auto *all=picker->findChild<QCheckBox*>("augment-knob-all");
+            auto *name=picker->findChild<QLineEdit*>("augment-knob-add-name");
+            auto *add=picker->findChild<QPushButton*>("augment-knob-add");
+            auto *buttons=picker->findChild<QDialogButtonBox*>();
+            auto *list=picker->findChild<QListWidget*>("augment-knob-source-list");
+            if(!all||!name||!add||!buttons||!list){picker->reject();return;}
+            all->setChecked(false);
+            const bool emptyBlocked=!buttons->button(QDialogButtonBox::Ok)->isEnabled();
+            name->setText("Mic, Music");add->click();
+            name->setText("Desktop");add->click();
+            picked=emptyBlocked&&list->count()==2&&buttons->button(QDialogButtonBox::Ok)->isEnabled();
+            buttons->button(QDialogButtonBox::Ok)->click();
+        });
+        selectSources->click();
+        REQUIRE(picked&&controller.gradientSettings().isEmpty());
+        QTimer::singleShot(0,dialog,[&]{
+            auto *picker=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            if(!picker)return;
+            if(auto *all=picker->findChild<QCheckBox*>("augment-knob-all"))all->setChecked(true);
+            picker->reject();
+        });
+        selectSources->click();
+        REQUIRE(dialog->findChild<QLineEdit*>("aftermarket-setting-knob-sources")->text().contains("Mic, Music"));
+
+
         auto *titleGrad=dialog->findChild<QCheckBox*>("aftermarket-setting-title-gradients");
         auto *pattern=dialog->findChild<QComboBox*>("aftermarket-setting-gradient-pattern");
         REQUIRE(titleGrad&&pattern&&pattern->currentData().toString()=="flow");
@@ -318,6 +351,7 @@ int main(int argc,char **argv){
         REQUIRE(!controller.setPropertyColumns(4));
         REQUIRE(stripEnabled&&stripCalls==1);REQUIRE(!healthEnabled&&healthUpdates==1&&healthPlacement==1);
         REQUIRE(controller.gradientSettings().value("knobs").toBool());
+        REQUIRE(controller.gradientSettings().value("knobSources").toArray()==QJsonArray({"Desktop","Mic, Music"}));
         REQUIRE(controller.gradientSettings().value("titlebars").toBool());
         REQUIRE(controller.gradientSettings().value("titlebarFill").toBool());
         REQUIRE(controller.gradientSettings().value("dither").toBool());

@@ -1,4 +1,5 @@
 #include "inspector.h"
+#include "mixer-source-selection.h"
 #include "augment.h"
 #include "tooltip-width.h"
 #include "menu-layout.h"
@@ -275,24 +276,6 @@ QJsonObject openCustomEditor(QWidget *parent,const QJsonObject &original) {
     else next["icon"]=iconName;
     return next;
 }
-QString mixerSource(const QWidget *widget) {
-    for(auto *w=widget;w;w=w->parentWidget()) {
-        if(!w->inherits("VolumeControl"))continue;
-        for(auto *b:w->findChildren<QAbstractButton*>())
-            if(b->inherits("VolumeName"))return b->text();
-        break;
-    }
-    return {};
-}
-QStringList mixerSources(QWidget *host) {
-    QStringList result;
-    const auto widgets=host?host->findChildren<QWidget*>():QApplication::allWidgets();
-    for(auto *w:widgets)if(w->inherits("VolumeControl")) {
-        const auto name=mixerSource(w);
-        if(!name.isEmpty()&&!result.contains(name))result.append(name);
-    }
-    result.sort();return result;
-}
 // Native theme sections, with predictable layout spacing and no custom
 // foreground/background colors. Keep the controls themselves native.
 QVBoxLayout *compactSection(QWidget *parent,QVBoxLayout *layout,const QString &title,int stretch=0){
@@ -426,10 +409,10 @@ std::shared_ptr<SettingsPages> buildSettings(Controller &controller,QTabWidget *
     QObject::connect(ditherPattern,&QComboBox::currentIndexChanged,preview,updateDither);updateDither();
     QObject::connect(scale,&QSpinBox::valueChanged,preview,&PalettePreview::setScale);
     auto *colorHint=new QLabel(paletteGroup->parentWidget());colorHint->setWordWrap(true);paletteGroup->addWidget(colorHint);
-    auto *selection=compactSection(gradient,gl,"Preview selection");
+    auto *selection=compactSection(gradient,gl,"Preview selection · saves immediately");
     auto *modernTransforms=check("Modern transform frame and handles","augment-modern-transform",selection,selection->parentWidget());
     modernTransforms->setChecked(controller.modernTransformFrame());
-    modernTransforms->setToolTip("Use the active theme accent for OBS's native selection, crop, and hover colors, with a visual-only rounded-handle layer. Off restores the previous OBS accessibility colors.");
+    modernTransforms->setToolTip("Saves immediately, independently of Apply changes. Use the active theme accent for OBS's native selection, crop, and hover colors, with a visual-only rounded-handle layer. Off restores the previous OBS accessibility colors.");
     QObject::connect(modernTransforms,&QCheckBox::toggled,gradient,[&controller,modernTransforms,status](bool value){
         QString error;
         if(controller.setModernTransformFrame(value,&error))
@@ -442,24 +425,11 @@ std::shared_ptr<SettingsPages> buildSettings(Controller &controller,QTabWidget *
     });
     gl->addStretch();
     tabs->addTab(workspaceScroll(mixer,tabs),"Mixer");tabs->addTab(workspaceScroll(gradient,tabs),"Gradients");
-    auto checkedNames=[=]{QStringList result;for(int i=0;i<sources->count();++i)if(sources->item(i)->checkState()==Qt::Checked)result.append(sources->item(i)->data(Qt::UserRole).toString());result.sort();return result;};
-    auto filterSources=[=]{
-        const auto text=sourceFilter->text();
-        for(int i=0;i<sources->count();++i){
-            auto *item=sources->item(i);
-            item->setHidden(!item->data(Qt::UserRole).toString().contains(text,Qt::CaseInsensitive));
-        }
-    };
+    auto checkedNames=[=]{return checkedMixerNames(sources);};
+    auto filterSources=[=]{filterMixerNames(sources,sourceFilter->text());};
     QObject::connect(sourceFilter,&QLineEdit::textChanged,mixer,filterSources);
     auto populate=[=](QStringList chosen,QStringList extra={}){
-        const QSignalBlocker block(sources);auto live=mixerSources(host);auto names=live;
-        for(const auto &n:chosen+extra)if(!names.contains(n))names.append(n);
-        names.sort();sources->clear();
-        for(const auto &n:names){
-            auto *item=new QListWidgetItem(n+(live.contains(n)?"":"  ·  Not in current mixer"),sources);
-            item->setData(Qt::UserRole,n);item->setFlags(item->flags()|Qt::ItemIsUserCheckable);item->setCheckState(chosen.contains(n)?Qt::Checked:Qt::Unchecked);
-        }
-        filterSources();
+        populateMixerNames(sources,mixerSources(host),chosen,sourceFilter->text(),extra);
     };
     state->refreshSources=[=]{populate(checkedNames());};
     auto enablement=[=]{
@@ -591,10 +561,10 @@ Inspector::Inspector(Controller &controller,QWidget *parent,Panels *panels,Prope
     ui->status->setWordWrap(true);ui->status->setTextFormat(Qt::PlainText);
     toolbar->addWidget(ui->pick);toolbar->addStretch();
     ui->motion=new QCheckBox("Motion",this);ui->motion->setObjectName("augment-motion");
-    ui->motion->setToolTip("Enable menu artwork, dock collapse and AudioBus transitions. Turn off for immediate UI changes and reduced motion; gradient animation updates immediately.");
+    ui->motion->setToolTip("Saves immediately, independently of Apply changes. Enable menu artwork, dock collapse and AudioBus transitions. Turn off for immediate UI changes and reduced motion; gradient animation updates immediately.");
     ui->motion->setChecked(controller.motionEnabled());
     ui->compactMenus=new QCheckBox("Compact menus",this);ui->compactMenus->setObjectName("augment-compact-menus");
-    ui->compactMenus->setToolTip("Tighten long menus into visible columns. Only explicitly selected actions enter More actions. Reopen a menu to apply.");
+    ui->compactMenus->setToolTip("Saves immediately. Tighten long menus into visible columns. Only explicitly selected actions enter More actions. Reopen a menu to apply.");
     ui->compactMenus->setChecked(controller.compactMenusEnabled());optionsLayout->addWidget(ui->compactMenus);
     if(compactBar){
         auto *main=qobject_cast<QMainWindow*>(parent);
@@ -602,7 +572,7 @@ Inspector::Inspector(Controller &controller,QWidget *parent,Panels *panels,Prope
         if(bar){
             auto *toggle=new QCheckBox(QString::fromUtf8("☰ Menu bar"),this);
             toggle->setObjectName("augment-hamburger-menu-bar");
-            toggle->setToolTip("Replace the native top-level OBS menu labels with one hamburger menu. Alt+M opens the original menus. Reversible.");
+            toggle->setToolTip("Saves immediately. Replace the native top-level OBS menu labels with one hamburger menu. Alt+M opens the original menus. Reversible.");
             toggle->setAccessibleName("Compact hamburger menu bar");
             toggle->setChecked(controller.hamburgerMenuBarEnabled());
             optionsLayout->addWidget(toggle);

@@ -1,5 +1,6 @@
 #include "tooltip-width.h"
 #include "obs-settings-page.h"
+#include "mixer-source-selection.h"
 #include "augment.h"
 #include "dock-title-icons.h"
 #include "gradient.h"
@@ -49,6 +50,50 @@ namespace augment {
 namespace {
 // Keep the native style's layout, row backgrounds and labels. Only replace
 // the decoration in the paint option; never modify another plugin's item.
+// A staged picker: its OK changes only the Settings draft, never the controller.
+bool selectMixerNames(const QStringList &initial,QStringList &selected){
+    QDialog dialog;dialog.setWindowTitle("Select mixer sources");dialog.resize(480,410);
+    auto *layout=new QVBoxLayout(&dialog);
+    auto *all=new QCheckBox("All current and future mixer sources",&dialog);all->setObjectName("augment-knob-all");
+    all->setChecked(initial.isEmpty());layout->addWidget(all);
+    auto *filter=new QLineEdit(&dialog);filter->setObjectName("augment-knob-source-filter");
+    filter->setPlaceholderText("Filter mixer sources…");filter->setClearButtonEnabled(true);layout->addWidget(filter);
+    auto *list=new QListWidget(&dialog);list->setObjectName("augment-knob-source-list");layout->addWidget(list,1);
+    auto *row=new QHBoxLayout;
+    auto *name=new QLineEdit(&dialog);name->setObjectName("augment-knob-add-name");name->setPlaceholderText("Exact source name (including offline sources)");
+    auto *add=new QPushButton("Add source",&dialog);add->setObjectName("augment-knob-add");
+    auto *refresh=new QPushButton("Refresh sources",&dialog);
+    row->addWidget(name,1);row->addWidget(add);row->addWidget(refresh);layout->addLayout(row);
+    auto *hint=new QLabel(&dialog);hint->setWordWrap(true);layout->addWidget(hint);
+    auto *buttons=new QDialogButtonBox(QDialogButtonBox::Ok|QDialogButtonBox::Cancel,&dialog);layout->addWidget(buttons);
+    auto *ok=buttons->button(QDialogButtonBox::Ok);
+    auto update=[&]{
+        const auto count=checkedMixerNames(list).size();
+        const bool specific=!all->isChecked();
+        for(auto *w:{static_cast<QWidget*>(filter),static_cast<QWidget*>(list),static_cast<QWidget*>(name),static_cast<QWidget*>(add)})w->setEnabled(specific);
+        ok->setEnabled(!specific||(count>0&&count<=256));
+        hint->setText(!specific?"All current and future sources.":count==0?"Check at least one source or choose All sources.":count>256?"Select at most 256 sources.":QString("%1 selected. Apply or OK in OBS Settings to save.").arg(count));
+    };
+    auto populate=[&](const QStringList &chosen){populateMixerNames(list,mixerSources(nullptr),chosen,filter->text());update();};
+    QObject::connect(all,&QCheckBox::toggled,&dialog,update);
+    QObject::connect(list,&QListWidget::itemChanged,&dialog,update);
+    QObject::connect(list,&QListWidget::itemDoubleClicked,&dialog,[](QListWidgetItem *item){if(item)item->setCheckState(item->checkState()==Qt::Checked?Qt::Unchecked:Qt::Checked);});
+    QObject::connect(filter,&QLineEdit::textChanged,&dialog,[&]{filterMixerNames(list,filter->text());});
+    QObject::connect(refresh,&QPushButton::clicked,&dialog,[&]{populate(checkedMixerNames(list));});
+    auto addName=[&]{
+        const auto value=name->text();if(value.trimmed().isEmpty())return;
+        auto names=checkedMixerNames(list);if(!names.contains(value))names.append(value);
+        populate(names);name->clear();
+    };
+    QObject::connect(add,&QPushButton::clicked,&dialog,addName);
+    QObject::connect(name,&QLineEdit::returnPressed,&dialog,addName);
+    QObject::connect(buttons,&QDialogButtonBox::accepted,&dialog,[&]{if(ok->isEnabled())dialog.accept();});
+    QObject::connect(buttons,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);
+    populate(initial);
+    if(dialog.exec()!=QDialog::Accepted)return false;
+    selected=all->isChecked()?QStringList{}:checkedMixerNames(list);
+    return true;
+}
 class NavigationInkDelegate final : public QStyledItemDelegate {
 public:
     explicit NavigationInkDelegate(QListWidget *nav):QStyledItemDelegate(nav){nav->installEventFilter(this);}
@@ -145,6 +190,8 @@ struct ObsSettingsPage::Entry {
     QHash<QString,QPointer<QCheckBox>> flags;
     QHash<QString,bool> baseline;
     QPointer<QLineEdit> gradientColors,knobSources;
+    QStringList selectedKnobSources;
+    QPointer<QPushButton> selectKnobSources;
     QPointer<QSpinBox> gradientPeriod,gradientScale,titlebarStrength,accentStrength,ditherStrength,ditherPixelSize,ditherColorStep;
     QPointer<QComboBox> ditherPattern;
     QPointer<QSlider> stripeStrength;
@@ -418,16 +465,23 @@ void ObsSettingsPage::attach(QDialog *dialog){
     auto *knobs=checkbox("knobs","Use gain knobs",gainGroup.second,gainGroup.first,spec.knobs);
     auto *knobMeters=checkbox("knob-meters","Peak meters integrated into knobs",gainGroup.second,gainGroup.first,spec.knobMeters);
     auto *gainForm=formLayout();
-    entry->knobSources=new QLineEdit(gainGroup.first);
+    entry->selectedKnobSources=spec.knobSources;
+    auto *sourceRow=new QWidget(gainGroup.first);auto *sourceLayout=new QHBoxLayout(sourceRow);
+    sourceLayout->setContentsMargins(0,0,0,0);
+    entry->knobSources=new QLineEdit(sourceRow);
     entry->knobSources->setObjectName("aftermarket-setting-knob-sources");
-    entry->knobSources->setText(spec.knobSources.join(", "));
-    entry->knobSources->setPlaceholderText("All sources");
-    entry->knobSources->setToolTip("Comma-separated exact source names; leave empty for all sources.");
-    gainForm->addRow("Knob sources",entry->knobSources);
+    entry->knobSources->setReadOnly(true);
+    entry->knobSources->setText(spec.knobSources.isEmpty()?"All sources":spec.knobSources.join(", "));
+    entry->knobSources->setToolTip("Selection summary. Choose Select sources to edit.");
+    entry->selectKnobSources=new QPushButton("Select sources…",sourceRow);
+    entry->selectKnobSources->setObjectName("aftermarket-select-knob-sources");
+    sourceLayout->addWidget(entry->knobSources,1);sourceLayout->addWidget(entry->selectKnobSources);
+    gainForm->addRow("Knob sources",sourceRow);
     gainGroup.second->addLayout(gainForm);
     auto updateGain=[entry,knobs,knobMeters]{
         knobMeters->setEnabled(knobs->isChecked());
         if(entry->knobSources)entry->knobSources->setEnabled(knobs->isChecked());
+        if(entry->selectKnobSources)entry->selectKnobSources->setEnabled(knobs->isChecked());
     };
     QObject::connect(knobs,&QCheckBox::toggled,page,updateGain);updateGain();
     auto meterGroup=section(mixer,"Audio effects");
@@ -598,7 +652,7 @@ void ObsSettingsPage::attach(QDialog *dialog){
         });
     }
     actionStrip.second->addStretch(1);
-    auto *workspaceHint=new QLabel("For source-specific mixer selection, visual rule editing, dock layouts and Cue Deck, open Tools → Aftermarket → Workspace after closing Settings.",page);
+    auto *workspaceHint=new QLabel("Settings is the home for global preferences. For interactive menu rules, mixer/gradient previews, dock layouts and Cue Deck, open Tools → Aftermarket → Workspace after closing Settings.",page);
     workspaceHint->setObjectName("aftermarket-settings-workspace-hint");
     workspaceHint->setWordWrap(true);
     root->addWidget(workspaceHint);
@@ -629,7 +683,7 @@ void ObsSettingsPage::attach(QDialog *dialog){
         if(entry->ditherColorStep->value()!=spec.ditherColorStep||entry->ditherPixelSize->value()!=spec.ditherPixelSize||entry->ditherStrength->value()!=spec.ditherStrength||entry->ditherPattern->currentData().toString()!=spec.ditherPattern)changed=true;
         if(entry->gradientColors&&entry->gradientColors->text()!=originalColors.join(", "))
             changed=true;
-        if(entry->knobSources&&entry->knobSources->text()!=spec.knobSources.join(", "))
+        if(entry->knobSources&&entry->selectedKnobSources!=spec.knobSources)
             changed=true;
         if(entry->healthPlacement&&entry->healthPlacement->currentData().toInt()!=entry->healthPlacementBaseline)changed=true;
         if(entry->diskWarning&&entry->diskWarning->value()!=entry->diskWarningBaseline)changed=true;
@@ -677,8 +731,13 @@ void ObsSettingsPage::attach(QDialog *dialog){
     QObject::connect(entry->ditherPattern,&QComboBox::currentIndexChanged,page,[updateDirty](int){updateDirty();});
     QObject::connect(entry->gradientColors,&QLineEdit::textChanged,
                      page,[updateDirty](const QString &){updateDirty();});
-    QObject::connect(entry->knobSources,&QLineEdit::textChanged,
-                     page,[updateDirty](const QString &){updateDirty();});
+    QObject::connect(entry->selectKnobSources,&QPushButton::clicked,page,[entry,updateDirty]{
+        QStringList selected;
+        if(!selectMixerNames(entry->selectedKnobSources,selected)||!entry->page||!entry->knobSources)return;
+        entry->selectedKnobSources=selected;
+        entry->knobSources->setText(selected.isEmpty()?"All sources":selected.join(", "));
+        updateDirty();
+    });
 
     stack->addWidget(page);
     auto *item=new QListWidgetItem("Aftermarket",nav);
@@ -874,15 +933,8 @@ bool ObsSettingsPage::commit(const std::shared_ptr<Entry> &entry){
     if(entry->ditherPixelSize->value()!=originalSpec.ditherPixelSize)updatedGradient["ditherPixelSize"]=entry->ditherPixelSize->value();
     if(entry->ditherStrength->value()!=originalSpec.ditherStrength)updatedGradient["ditherStrength"]=entry->ditherStrength->value();
     if(entry->ditherPattern->currentData().toString()!=originalSpec.ditherPattern)updatedGradient["ditherPattern"]=entry->ditherPattern->currentData().toString();
-    const QStringList sources=entry->knobSources->text()
-        .split(',',Qt::SkipEmptyParts);
-    QStringList cleanSources;
-    for(auto value:sources){
-        value=value.trimmed();
-        if(!value.isEmpty()&&!cleanSources.contains(value))cleanSources.append(value);
-    }
-    if(cleanSources!=originalSpec.knobSources)
-        updatedGradient["knobSources"]=QJsonArray::fromStringList(cleanSources);
+    if(entry->selectedKnobSources!=originalSpec.knobSources)
+        updatedGradient["knobSources"]=QJsonArray::fromStringList(entry->selectedKnobSources);
     QStringList existingColors;
     for(const auto &color:originalSpec.colors)existingColors.append(color.name());
     if(entry->gradientColors->text().trimmed()!=existingColors.join(", ")){
@@ -939,6 +991,11 @@ bool ObsSettingsPage::commit(const std::shared_ptr<Entry> &entry){
     entry->tooltipBaseline=controller_->tooltipWidth();
     if(entry->textures)entry->textures->acceptSaved(controller_->textureSettings());
     entry->gradientBaseline=controller_->gradientSettings();
+    GradientSpec savedSpec;
+    GradientSpec::parse(entry->gradientBaseline,savedSpec);
+    entry->selectedKnobSources=savedSpec.knobSources;
+    entry->knobSources->setText(savedSpec.knobSources.isEmpty()?"All sources":savedSpec.knobSources.join(", "));
+
     entry->listRowsBaseline=controller_->listRowSettings();
     entry->existingMode=mode==Qt::ElideMiddle?"middle":"end";
     entry->editPending=false;

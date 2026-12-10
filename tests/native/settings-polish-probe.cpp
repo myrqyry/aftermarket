@@ -1,6 +1,7 @@
 #include <QSpinBox>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QJsonArray>
 #include <obs-module.h>
 #include <obs-frontend-api.h>
 #include <QApplication>
@@ -63,6 +64,31 @@ static void next(){
  check("no_horizontal_overflow",fitted);
  check("native_groups_all_tabs",groups);
  check("controls_fit",controls);
+ tabs->setCurrentIndex(2);
+ auto *knobs=dialog->findChild<QCheckBox*>("aftermarket-setting-knobs");
+ auto *select=dialog->findChild<QPushButton*>("aftermarket-select-knob-sources");
+ auto *summary=dialog->findChild<QLineEdit*>("aftermarket-setting-knob-sources");
+ bool picked=false;
+ if(knobs&&select&&summary){
+   knobs->setChecked(true);
+   QTimer::singleShot(0,qApp,[&]{
+     auto *picker=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+     if(!picker||picker==dialog)return;
+     auto *all=picker->findChild<QCheckBox*>("augment-knob-all");
+     auto *name=picker->findChild<QLineEdit*>("augment-knob-add-name");
+     auto *add=picker->findChild<QPushButton*>("augment-knob-add");
+     auto *buttons=picker->findChild<QDialogButtonBox*>();
+     if(!all||!name||!add||!buttons){picker->reject();return;}
+     all->setChecked(false);
+     const bool blocked=!buttons->button(QDialogButtonBox::Ok)->isEnabled();
+     name->setText("Fixture, offline");add->click();
+     picked=blocked&&buttons->button(QDialogButtonBox::Ok)->isEnabled();
+     buttons->button(QDialogButtonBox::Ok)->click();
+   });
+   select->click();
+ }
+ check("native_source_picker",picked&&summary&&summary->isReadOnly()&&summary->text()=="Fixture, offline");
+
  tabs->setCurrentIndex(3);
  auto *colors=dialog->findChild<QLineEdit*>("aftermarket-setting-gradient-colors");
  auto *preview=dialog->findChild<QWidget*>("aftermarket-settings-palette-preview");
@@ -97,6 +123,7 @@ static void next(){
     auto data=file.readAll();
     check("native_apply_persists",data.contains("#ff0000")&&data.contains("#00ff00"));
     const auto gradient=QJsonDocument::fromJson(data).object().value("gradient").toObject();
+    check("native_source_identity_persists",gradient.value("knobSources").toArray()==QJsonArray{"Fixture, offline"});
     check("native_dither_persists",gradient.value("dither").toBool()&&gradient.value("ditherStrength").toInt()==65&&gradient.value("ditherPattern").toString()=="noise"&&gradient.value("ditherPixelSize").toInt()==4&&gradient.value("ditherColorStep").toInt()==24);
     dialog->reject();
     QTimer::singleShot(200,qApp,[]{mainWindow->close();});

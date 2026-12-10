@@ -93,6 +93,9 @@ native Settings controls as other OBS pages, with a dedicated control-panel glyp
 and unrelated OBS settings are preserved. Advanced target-specific tools
 remain in the Workspace; the regular preferences now have their own home.
 
+In **Mixer**, enable gain knobs and use **Select sources…** to choose all current/future mixer sources or a searchable checklist of exact names. Refresh the list or add offline names; commas and semicolons are part of names, not separators. The read-only summary is not an editable list. The picker’s OK updates only the Settings draft; Cancel in the picker retains the previous selection, and native Apply/OK commits the draft.
+
+
 ![Aftermarket entry in the real OBS Settings sidebar, with global Appearance preferences](screenshots/readme/aftermarket-obs-settings.webp)
 
 ![Grouped mixer controls inside OBS Settings Aftermarket](screenshots/readme/aftermarket-settings-mixer.webp)
@@ -102,7 +105,7 @@ remain in the Workspace; the regular preferences now have their own home.
 ### Unified Workspace
 
 The native Tools menu has one Aftermarket submenu: Workspace, Find Sources, Command Center, and Emergency restore. The Workspace contains Menus & widgets, Mixer, Gradients, Panels, Action strip, Dock layouts, and Cue Deck tabs. In emergency safe mode only Resume UI customizations is visible. Open **Tools → Aftermarket → Workspace** for advanced per-target editing and
-richer visual editors. The Workspace uses the active theme palette without patterned chrome, compact native sections and contextual toolbar/Apply controls. Dense pages scroll at smaller window sizes while their primary actions stay reachable. The **OBS Settings…** button on Menus & widgets, Mixer, Gradients, Panels and Action strip opens the corresponding category of the native Aftermarket Settings page. Native Apply/OK/Cancel rules remain intact; navigating does not apply or discard a Workspace draft. Clean Mixer/Gradients controls reload saved preferences on return; a pending draft retains its baseline and must still be applied or explicitly reloaded. The button is absent on Dock layouts and Cue Deck, which are Workspace-specific editors. The Settings page also explains where to find the advanced Workspace tools. Its specialized pages remain available for:
+richer visual editors. The Workspace uses the active theme palette without patterned chrome, compact native sections and contextual toolbar/Apply controls. Dense pages scroll at smaller window sizes while their primary actions stay reachable. The **OBS Settings…** button on Menus & widgets, Mixer, Gradients, Panels and Action strip opens the corresponding category of the native Aftermarket Settings page. Native Apply/OK/Cancel rules remain intact; navigating does not apply or discard a Workspace draft. Clean Mixer/Gradients controls reload saved preferences on return; a pending draft retains its baseline and must still be applied or explicitly reloaded. Workspace keeps the interactive mixer/gradient editors. Motion and compact-menu toolbar preferences save immediately (as their tooltips explain); the Gradients page places modern transform styling in a separate “Preview selection · saves immediately” section. These immediate controls are independent of the mixer/gradient Apply changes transaction. The button is absent on Dock layouts and Cue Deck, which are Workspace-specific editors. The Settings page also explains where to find the advanced Workspace tools. Its specialized pages remain available for:
 
 - **Menus & widgets:** Pick target with an adjustable 2–10 second delay,
   open a context menu and hover an action. A non-interactive countdown banner
