@@ -207,8 +207,8 @@ actions themselves can change what's on air.
 
 [See Cue Deck instructions](docs/user-guide.md#cue-deck)
 
-**Rhythm cue triggers:** With JKPS Rhythm Scene Director installed, open
-**Tools → Aftermarket Rhythm Cue Triggers** (also searchable in the
+**Rhythm cue triggers:** To configure JKPS Rhythm Scene Director integration, open
+**Tools → Aftermarket → Rhythm Cue Triggers…** (also searchable in the
 Command Center). Assign saved Cue Deck sequences to game states and
 rulesets, then explicitly enable the table for the current scene
 collection. An exact ruleset match overrides Any mode. The trigger

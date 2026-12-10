@@ -24,17 +24,21 @@ int main(int argc,char **argv){
   auto *find=menu.action(Cmd::Find);
   auto *resume=menu.action(Cmd::Resume);
   auto *cue=menu.action(Cmd::CueDeck);REQUIRE(cue&&cue->objectName()=="aftermarket-tools-cue-deck");
+  auto *rhythm=menu.action(Cmd::RhythmTriggers);
+  REQUIRE(rhythm&&rhythm->objectName()=="aftermarket-tools-rhythm-triggers");
+  int rhythmOpened=0;QObject::connect(rhythm,&QAction::triggered,[&]{++rhythmOpened;});
   int invoked=0;QObject::connect(find,&QAction::triggered,[&]{++invoked;});
   menu.setState(true,false);
   REQUIRE(!menu.action(Cmd::Restart)->isEnabled()&&!find->isEnabled()&&!resume->isVisible()&&!menu.action(Cmd::CommandCenter)->isEnabled()&&!menu.action(Cmd::Diagnostics)->isEnabled()&&!menu.action(Cmd::Midi)->isEnabled());
-  REQUIRE(!cue->isEnabled());
+  REQUIRE(!cue->isEnabled()&&!rhythm->isEnabled());
   menu.setState(true,true);
-  REQUIRE(cue->isEnabled()&&cue->isVisible());
+  REQUIRE(cue->isEnabled()&&cue->isVisible()&&rhythm->isEnabled()&&rhythm->isVisible());
+  rhythm->trigger();REQUIRE(rhythmOpened==1);
   REQUIRE(find->isEnabled()&&find->isVisible());
   REQUIRE(menu.action(Cmd::Workspace)->isEnabled()&&menu.action(Cmd::Restart)->isEnabled());
   QStringList labels;
   for(auto *a:anchor->menu()->actions())if(a->isVisible()&&!a->isSeparator())labels<<a->text();
-  REQUIRE(labels==QStringList({"Workspace","Find Sources…","Command Center…","Emergency restore (Ctrl+Alt+Shift+F12)","Restart OBS…","Plugin diagnostics…","MIDI Control…","Cue Deck…"}));
+  REQUIRE(labels==QStringList({"Workspace","Find Sources…","Command Center…","Emergency restore (Ctrl+Alt+Shift+F12)","Restart OBS…","Plugin diagnostics…","MIDI Control…","Cue Deck…","Rhythm Cue Triggers…"}));
   auto *plugins=menu.action(Cmd::Plugins);
   REQUIRE(plugins&&!plugins->isVisible()&&!plugins->isEnabled());
   int opened=0;
@@ -62,10 +66,10 @@ int main(int argc,char **argv){
   REQUIRE(tools->actions().contains(anchor));
   REQUIRE(compact.setEnabled(bar,false));
   menu.setState(false,true);
-  REQUIRE(resume->isEnabled()&&resume->isVisible()&&anchor->isEnabled());
+  REQUIRE(resume->isEnabled()&&resume->isVisible()&&anchor->isEnabled()&&!rhythm->isEnabled()&&!rhythm->isVisible());
   for(auto *a:anchor->menu()->actions())if(a!=resume)REQUIRE(!a->isVisible());
   menu.setState(true,true);
-  REQUIRE(menu.action(Cmd::Find)==find&&find->isVisible()&&find->isEnabled()&&!resume->isVisible());
+  REQUIRE(menu.action(Cmd::Find)==find&&find->isVisible()&&find->isEnabled()&&!resume->isVisible()&&rhythm->isEnabled());
   native->trigger();REQUIRE(nativeInvoked==1);
  }
  REQUIRE(!safeAnchor&&tools->actions()==QList<QAction*>({native,other}));

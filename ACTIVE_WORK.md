@@ -1,5 +1,12 @@
 # Active work
 
+## 2026-12-10 — Cold-start review: rhythm tools consolidation (FP-09)
+
+- Moved Rhythm Cue Triggers into the existing Aftermarket Tools submenu; removed standalone native Tools registration from RhythmTriggers. Both Command Center and the menu route through the same readiness/safe-mode-gated action and queued dialog open. Retained access without JKPS so existing configurations can be reviewed; no changes to telemetry, rule persistence or dispatch policy.
+- RED missing submenu command; GREEN Tools menu ownership, readiness and safe-mode regression plus existing rhythm policy tests. Full 61/61 CTests and isolated native OBS Command Center 27/27 checks passed, including exactly one top-level Aftermarket Tools entry and actual 7x5 rhythm editor opening through both routes. Live JKPS telemetry was not requalified in this navigation-only slice.
+- README and user guide updated. Remaining FP-01/02/10. Next terminology and empty-state polish (FP-10), then configurable overflow visibility and collapsible drawing toolbar. No install or push in this slice.
+
+
 ## 2026-12-10 — Cold-start review: Settings and Workspace consistency (FP-08)
 
 - Native Settings Mixer uses a read-only summary and Select sources dialog, with all current/future sources or a searchable exact-name checklist, offline names and refresh. Both editors share native mixer enumeration, list population, checked identity and filter helpers. Native draft holds QStringList directly, never splits display text; picker Cancel preserves draft and native Apply/OK commits. Specific mode requires 1–256 selected names. After successful Apply, source draft/summary reflect saved state.

@@ -3,6 +3,9 @@
 #include <QApplication>
 #include <QMainWindow>
 #include <QMenuBar>
+#include <QMenu>
+#include <QTableWidget>
+#include <QEventLoop>
 #include <QAction>
 #include <QLineEdit>
 #include <QListWidget>
@@ -21,6 +24,7 @@
 #include <QScreen>
 #include <QWindow>
 #include <memory>
+#include <functional>
 OBS_DECLARE_MODULE()
 static QMainWindow *mainWindow=nullptr;
 static QPointer<QLineEdit> field,input;
@@ -164,6 +168,32 @@ static void probe(){
     check("plugin_dialog_on_host_screen",host.screen()->availableGeometry().contains(orphan.frameGeometry()));
     orphan.close();host.close();
 
+    auto *anchor=mainWindow->findChild<QAction*>("aftermarket-tools");
+    auto *rhythm=mainWindow->findChild<QAction*>("aftermarket-tools-rhythm-triggers");
+    QMenu *tools=nullptr;
+    for(auto *menu:mainWindow->findChildren<QMenu*>())
+      if(anchor&&menu->actions().contains(anchor)){tools=menu;break;}
+    int aftermarketCount=0;
+    if(tools)for(auto *action:tools->actions())
+      if(action->text().remove('&').startsWith("Aftermarket",Qt::CaseInsensitive))++aftermarketCount;
+    check("single_aftermarket_tools_entry",tools&&aftermarketCount==1&&anchor->menu()&&rhythm&&anchor->menu()->actions().contains(rhythm));
+    auto inspectRhythm=[](const std::function<void()> &launch){
+      bool opened=false;
+      QEventLoop loop;
+      QTimer watcher;watcher.setInterval(50);
+      QObject::connect(&watcher,&QTimer::timeout,&loop,[&]{
+        auto *editor=mainWindow->findChild<QDialog*>("aftermarket-rhythm-triggers");
+        if(!editor||!editor->isVisible())return;
+        auto *grid=editor->findChild<QTableWidget*>();
+        opened=grid&&grid->rowCount()==7&&grid->columnCount()==5;
+        editor->reject();loop.quit();
+      });
+      QTimer::singleShot(2500,&loop,&QEventLoop::quit);
+      watcher.start();launch();loop.exec();
+      return opened;
+    };
+    check("rhythm_tools_opens",rhythm&&rhythm->isEnabled()&&inspectRhythm([rhythm]{rhythm->trigger();}));
+    check("rhythm_command_opens",inspectRhythm([]{if(open("/rhythm cue triggers"))enter();}));
     if(mainWindow)mainWindow->grab().save(QString::fromUtf8(qgetenv("PRESET_ROOT"))+"/command-center.png");
     if(source){obs_source_remove(source);obs_source_release(source);source=nullptr;}
     mainWindow->close();

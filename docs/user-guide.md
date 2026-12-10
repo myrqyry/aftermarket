@@ -633,7 +633,7 @@ dock late, and stops retrying on emergency recovery. It does not copy Timeline's
 
 ### Cue Deck
 
-Use **Tools → Aftermarket Rhythm Cue Triggers** to map the stable
+Use **Tools → Aftermarket → Rhythm Cue Triggers…** to map the stable
 game-state events published by JKPS to existing saved cues. Each row
 represents a game state; columns select Any mode or an individual
 ruleset. Select No action to leave a cell unbound. The configuration

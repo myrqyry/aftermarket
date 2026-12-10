@@ -33,6 +33,7 @@ ToolsMenu::ToolsMenu(QAction *anchor):anchor_(anchor){
     add("MIDI Control…","midi");
     add("Cue Deck…","cue-deck");
     add("Plugin Manager…","plugins");
+    add("Rhythm Cue Triggers…","rhythm-triggers");
     QObject::connect(action(Command::Plugins),&QAction::triggered,menu_,[this]{openPluginExplorer();});
     QObject::connect(menu_,&QMenu::aboutToShow,menu_,[this]{refreshPluginExplorer();});
     setState(false,false);
@@ -69,7 +70,7 @@ void ToolsMenu::setState(bool active,bool frontendReady){
     for(int i=0;i<actions_.size();++i){
         auto *a=actions_[i].data();if(!a)continue;
         const bool resume=i==static_cast<int>(Command::Resume);
-        const bool needsReady=i==static_cast<int>(Command::Find)||i==static_cast<int>(Command::Workspace)||i==static_cast<int>(Command::CommandCenter)||i==static_cast<int>(Command::Restart)||i==static_cast<int>(Command::Diagnostics)||i==static_cast<int>(Command::Midi)||i==static_cast<int>(Command::CueDeck);
+        const bool needsReady=i==static_cast<int>(Command::Find)||i==static_cast<int>(Command::Workspace)||i==static_cast<int>(Command::CommandCenter)||i==static_cast<int>(Command::Restart)||i==static_cast<int>(Command::Diagnostics)||i==static_cast<int>(Command::Midi)||i==static_cast<int>(Command::CueDeck)||i==static_cast<int>(Command::RhythmTriggers);
         a->setVisible(resume?!active:active);
         a->setEnabled(resume?!active:active&&(!needsReady||frontendReady));
     }

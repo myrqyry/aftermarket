@@ -25,8 +25,6 @@ public:
     using Run=std::function<bool(const QString&)>;
     RhythmTriggers(const char* key,QString title,Choices choices,Run run):
         key_(key),title_(std::move(title)),choices_(std::move(choices)),run_(std::move(run)){
-        menu_=static_cast<QAction*>(obs_frontend_add_tools_menu_qaction(title_.toUtf8().constData()));
-        if(menu_)connect(menu_,&QAction::triggered,this,[this]{open();});
         obs_frontend_add_save_callback(save,this);
         obs_frontend_add_event_callback(frontend,this);
         signal_handler_connect_global(obs_get_signal_handler(),signal,this);
@@ -36,13 +34,13 @@ public:
         obs_frontend_remove_event_callback(frontend,this);
         obs_frontend_remove_save_callback(save,this);
         if(dialog_)dialog_->reject();
-        if(menu_)delete menu_.data();
     }
     void open(){
         if(!ready_)return;
         if(dialog_){dialog_->raise();dialog_->activateWindow();return;}
         QDialog dlg(static_cast<QWidget*>(obs_frontend_get_main_window()));
         dialog_=&dlg;
+        dlg.setObjectName("aftermarket-rhythm-triggers");
         const auto generation=generation_;
         dlg.setWindowTitle(title_);dlg.resize(860,420);
         auto* layout=new QVBoxLayout(&dlg);
@@ -166,7 +164,6 @@ private:
     const char* key_;
     QString title_,status_="Waiting for game-state events";
     Choices choices_;Run run_;
-    QPointer<QAction> menu_;
     QPointer<QDialog> dialog_;
     QPointer<QLabel> connectionLabel_;
     QString connection_="Waiting for telemetry from Rhythm Scene Director";

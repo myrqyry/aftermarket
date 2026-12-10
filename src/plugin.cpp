@@ -970,7 +970,11 @@ static bool startCustomUi(){
                 using Command=augment::ToolsMenu::Command;
                 if(id=="inspect")return showSourceInspector();
                 if(id=="plugins")return toolsMenu&&toolsMenu->openPluginExplorer();
-                if(id=="rhythm-triggers"&&rhythmTriggers){rhythmTriggers->open();return true;}
+                if(id=="rhythm-triggers"){
+                    auto *action=toolsMenu?toolsMenu->action(Command::RhythmTriggers):nullptr;
+                    if(!action||!action->isEnabled()||!rhythmTriggers)return false;
+                    action->trigger();return true;
+                }
                 if(id=="output-monitor"){
                     augment::showOutputMonitor(static_cast<QWidget*>(obs_frontend_get_main_window()));return true;
                 }
@@ -1217,6 +1221,11 @@ MODULE_EXPORT bool obs_module_load(void) {
             });
         inspector->show();inspector->raise();inspector->activateWindow();
     });
+    if(auto *rhythmAction=toolsMenu->action(Command::RhythmTriggers))
+        QObject::connect(rhythmAction,&QAction::triggered,controller,[]{
+            // Open after the native menu or Command Center has closed.
+            QTimer::singleShot(0,[]{if(frontendReady&&uiActive&&rhythmTriggers)rhythmTriggers->open();});
+        });
     if(auto *cueAction=toolsMenu->action(Command::CueDeck))
         QObject::connect(cueAction,&QAction::triggered,controller,[]{
             if(!uiActive||!frontendReady||!toolsMenu)return;
