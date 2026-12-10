@@ -78,8 +78,14 @@ static void probe(){
     check("tools",preview&&region&&edit&&arrow&&undo&&toggle&&edit->isChecked());
     if(!preview||!region||!edit||!arrow||!undo||!toggle){main->close();return;}
     main->activateWindow();toggle->setChecked(true);
+    auto *draw=main->findChild<QToolButton*>("aftermarket-spatial-draw");
+    auto *status=main->findChild<QLabel*>("aftermarket-spatial-status");
+    check("collapsed_by_default",draw&&draw->isVisible()&&!draw->isChecked()&&!region->isVisible()&&emptyChannel());
+    if(!draw){main->close();return;}
+    draw->click();
     QTimer::singleShot(350,qApp,[=]{
         check("fitted_ready",region->isEnabled());
+        check("expanded_private_label",draw->isChecked()&&region->isVisible()&&status&&status->text()=="PRIVATE");
         region->click();
         const auto c=QPointF(preview->rect().center());
         const auto a=c-QPointF(25,20),b=c+QPointF(25,20);
@@ -106,7 +112,7 @@ static void probe(){
         auto *air=main->findChild<QToolButton*>("aftermarket-spatial-air");
         auto *color=main->findChild<QToolButton*>("aftermarket-spatial-color");
         auto *pick=main->findChild<QToolButton*>("aftermarket-spatial-eyedropper");
-        check("layer_controls",live&&studio&&air&&color&&pick&&studio->isChecked()&&!air->isChecked()&&emptyChannel());
+        check("layer_controls",live&&studio&&air&&color&&pick&&studio->text()=="Private"&&studio->isChecked()&&!air->isChecked()&&emptyChannel());
         if(!live||!studio||!air||!color||!pick){main->close();return;}
         auto *sceneSource=obs_frontend_get_current_scene();
         auto *scene=obs_scene_from_source(sceneSource);
@@ -147,6 +153,12 @@ static void probe(){
                     mouse(preview,QEvent::MouseButtonRelease,center+QPointF(60,0));
                 sample([=](QColor output){
                     blog(LOG_INFO,"SPATIAL output=%s valid=%d",qPrintable(output.name()),output.isValid());check("live_program_pixels",output.isValid()&&output.green()>180&&output.red()<80);
+                    draw->click();
+                    check("collapsed_live_visible",!draw->isChecked()&&draw->text().contains("LIVE ON")&&!arrow->isVisible()&&edit->isChecked()&&liveChannel());
+                    sample([=](QColor collapsed){
+                    check("collapsed_live_pixels",collapsed.isValid()&&collapsed.green()>180&&collapsed.red()<80);
+                    draw->click();
+                    check("reopened_live",draw->isChecked()&&live->isChecked()&&air->isChecked()&&liveChannel());
                     studio->click();check("studio_switch_keeps_live",studio->isChecked()&&liveChannel()&&air->isChecked());
                     air->click();check("air_off_detaches",emptyChannel()&&!air->isChecked());
                     sample([=](QColor hidden){
@@ -155,6 +167,7 @@ static void probe(){
                         toggle->setChecked(false);check("hide_detaches",emptyChannel());
                         toggle->setChecked(true);
                         main->close();
+                    });
                     });
                 });
                 });

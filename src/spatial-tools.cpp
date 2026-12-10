@@ -14,6 +14,7 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QToolButton>
+#include <QSettings>
 #include <cmath>
 namespace augment {
 QRectF spatialCanvas(QSize canvas,QSize viewport,qreal dpr){
@@ -43,12 +44,26 @@ protected:
     }
 };
 }
-SpatialTools::SpatialTools(QWidget *b,QWidget *p,CanvasProvider provider,bool surfaceSupported,Publish publish,Sample sample)
-    :bar(b),preview(p),canvas(std::move(provider)),publisher(std::move(publish)),sampler(std::move(sample)),supported(surfaceSupported){
+SpatialTools::SpatialTools(QWidget *b,QWidget *p,CanvasProvider provider,bool surfaceSupported,Publish publish,Sample sample,QString settingsPath)
+    :bar(b),preview(p),canvas(std::move(provider)),publisher(std::move(publish)),sampler(std::move(sample)),settingsPath_(std::move(settingsPath)),supported(surfaceSupported){
     if(!bar||!preview)return;
     auto *layout=qobject_cast<QBoxLayout*>(bar->layout());
     if(!layout)return;
-    rail=new QWidget(bar);rail->setObjectName("aftermarket-spatial-toolbar");
+    if(!settingsPath_.isEmpty())
+        expanded_=QSettings(settingsPath_,QSettings::IniFormat).value("drawing/expanded",false).toBool();
+    shell=new QWidget(bar);shell->setObjectName("aftermarket-spatial-shell");
+    auto *shellLayout=new QHBoxLayout(shell);shellLayout->setContentsMargins(0,0,0,0);shellLayout->setSpacing(2);
+    draw=new QToolButton(shell);draw->setObjectName("aftermarket-spatial-draw");draw->setText("Draw");
+    draw->setCheckable(true);draw->setChecked(expanded_);draw->setAutoRaise(true);
+    draw->setAccessibleName("Toggle preview drawing tools");
+    draw->setToolTip("Expand or collapse preview drawing tools. Collapsing returns to native editing without clearing marks or changing live output.");
+    shellLayout->addWidget(draw,0,Qt::AlignTop);
+    rail=new QWidget(shell);rail->setObjectName("aftermarket-spatial-toolbar");
+    shellLayout->addWidget(rail,1);shellLayout->addStretch(0);
+    rail->setVisible(expanded_);
+    QObject::connect(draw,&QToolButton::clicked,this,[this](bool on){
+        if(!setExpanded(on)){draw->setChecked(expanded_);draw->setToolTip("Could not save drawing toolbar preference. Check file permissions and free space.");}
+    });
     auto *rows=new QVBoxLayout(rail);rows->setContentsMargins(0,0,0,0);rows->setSpacing(1);
     auto *row=new QHBoxLayout;row->setContentsMargins(0,0,0,0);row->setSpacing(2);rows->addLayout(row);
     auto *group=new QButtonGroup(rail);group->setExclusive(true);
@@ -68,16 +83,16 @@ SpatialTools::SpatialTools(QWidget *b,QWidget *p,CanvasProvider provider,bool su
     clear=button("clear","Clear","Clear selected layer",false);
     row->addStretch(1);
     row=new QHBoxLayout;row->setContentsMargins(0,0,0,0);row->setSpacing(2);rows->addLayout(row);
-    studio=button("studio","Studio","Private operator-only annotation layer",false);
+    studio=button("studio","Private","Private operator-only notes (not included in OBS program output)",false);
     live=button("live","Live","Edit audience-visible broadcast ink",false);
     auto *layers=new QButtonGroup(rail);layers->setExclusive(true);
     for(auto *v:{studio.data(),live.data()}){v->setCheckable(true);layers->addButton(v);}
     studio->setChecked(true);
     air=button("air","On air","Show or hide live ink on program output",false);air->setCheckable(true);
-    status=new QLabel(rail);status->setObjectName("aftermarket-spatial-status");status->setToolTip("Studio marks are private. Live marks are separate and can appear on program output.");
+    status=new QLabel(rail);status->setObjectName("aftermarket-spatial-status");status->setToolTip("Private marks are operator-only. Live marks are separate and can appear on program output.");
     status->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);
     status->setMinimumWidth(0);row->addWidget(status);
-    layout->insertWidget(0,rail);
+    layout->insertWidget(0,shell);
     QObject::connect(edit,&QToolButton::clicked,this,[this]{select(SpatialMode::Edit);});
     QObject::connect(region,&QToolButton::clicked,this,[this]{select(SpatialMode::Region);});
     QObject::connect(arrow,&QToolButton::clicked,this,[this]{select(SpatialMode::Arrow);});
@@ -107,7 +122,27 @@ SpatialTools::SpatialTools(QWidget *b,QWidget *p,CanvasProvider provider,bool su
 SpatialTools::~SpatialTools(){
     timer.stop();if(publisher)publisher({},liveCanvas,false);delete chooser.data();if(preview){preview->removeEventFilter(this);if(mode!=SpatialMode::Edit)preview->unsetCursor();}
     if(bar)bar->removeEventFilter(this);
-    delete layer.data();delete rail.data();
+    delete layer.data();delete shell.data();
+}
+bool SpatialTools::setExpanded(bool expanded){
+    if(!draw||!rail)return false;
+    if(expanded_==expanded)return true;
+    if(!settingsPath_.isEmpty()){
+        QSettings settings(settingsPath_,QSettings::IniFormat);
+        settings.setValue("drawing/expanded",expanded);
+        settings.sync();
+        if(settings.status()!=QSettings::NoError)return false;
+    }
+    expanded_=expanded;
+    draw->setChecked(expanded_);
+    if(!expanded_){
+        ++colorEpoch;delete chooser.data();
+        select(SpatialMode::Edit);
+        if(liveSelected&&liveVisible)publishLive(true);
+    }
+    rail->setVisible(expanded_);
+    sync();
+    return true;
 }
 void SpatialTools::cancelStroke(){strokeValid=false;stroke.points.clear();}
 void SpatialTools::setColor(QColor c){
@@ -124,7 +159,7 @@ void SpatialTools::publishLive(bool force){
         visibleMarks.append(stroke);
     if(!publisher(visibleMarks,liveCanvas,liveVisible)){
         liveVisible=false;publisher({},liveCanvas,false);
-        if(status)status->setToolTip("Live output unavailable: no free output channel, or ownership lost. Studio is unaffected.");
+        if(status)status->setToolTip("Live output unavailable: no free output channel, or ownership lost. Private notes are unaffected.");
     }
     liveDirty=false;
     if(air)air->setChecked(liveVisible);
@@ -148,7 +183,7 @@ void SpatialTools::reset(){
 }
 void SpatialTools::select(SpatialMode m){
     if(!edit||!preview)return;
-    if(m!=SpatialMode::Edit&&(!supported||!canvas||canvas().isEmpty()||nativePress||QApplication::mouseButtons()!=Qt::NoButton))
+    if(m!=SpatialMode::Edit&&(!expanded_||!supported||!canvas||canvas().isEmpty()||nativePress||QApplication::mouseButtons()!=Qt::NoButton))
         m=mode;
     cancelStroke();
     mode=m;
@@ -164,12 +199,13 @@ void SpatialTools::sync(){
     const bool usable=supported&&!size.isEmpty()&&bar->isVisible()&&preview->isVisible();
     if(!usable&&mode!=SpatialMode::Edit){cancelStroke();mode=SpatialMode::Edit;edit->setChecked(true);preview->unsetCursor();}
     if(liveVisible)publishLive(true);
+    if(draw){const QString title=liveVisible&&!expanded_?"Draw · LIVE ON":"Draw";if(draw->text()!=title)draw->setText(title);}
     for(auto *v:{region.data(),arrow.data(),ink.data()})v->setEnabled(usable&&!nativePress);
     pick->setEnabled(usable&&!nativePress&&bool(sampler));
     live->setEnabled(usable&&bool(publisher));air->setEnabled(bool(publisher)&&(usable||liveVisible));
     air->setChecked(liveVisible);
     undo->setEnabled(!selectedMarks().isEmpty());clear->setEnabled(!selectedMarks().isEmpty()||strokeValid);
-    const QString hint=!supported?"Unavailable":!usable?"Fit preview":liveSelected?(liveVisible?"LIVE":"LIVE HIDDEN"):(liveVisible?"STUDIO · LIVE ON":"STUDIO");
+    const QString hint=!supported?"Unavailable":!usable?"Fit preview":liveSelected?(liveVisible?"LIVE":"LIVE HIDDEN"):(liveVisible?"PRIVATE · LIVE ON":"PRIVATE");
     if(status->text()!=hint)status->setText(hint);
     repaintLayer();
 }

@@ -1,5 +1,12 @@
 # Active work
 
+## 2026-12-10 — Cold-start review: collapsible drawing controls (FP-02)
+
+- Preview toolbar retains its existing above-preview placement, but drawing controls start collapsed behind Draw. Persist drawing/expanded in spatial-tools.ini, with immediate toggle and staged native Settings → Panels → Preview drawing option. Private replaces Studio in layer labels/status; internal IDs unchanged. Collapse cancels incomplete drawing and returns to native editing, retains marks and live output, indicates LIVE ON on the collapsed button. Entire native toolbar hiding and scene changes still reset. Expansion does not automatically arm drawing or live output.
+- RED missing collapsed API; GREEN spatial fixture. Initial real native probe exposed dropped final live stroke when expanded button label changed its width during drawing. Keep expanded label stable; regression asserts preview geometry stable when selecting Live. Final 61/61 CTests, native spatial tools 31/31 (actual rendered private/live output, drag, committed stroke, collapsed live pixels, reopen, detach); native Settings 20/20 before the final expanded-label-only adjustment. Linux X11 qualified; other window systems not requalified.
+- README/user guide updated. All ten requested audit features now implemented. FP-01 retains separate pre-existing mixer direct-hit/stacking defect: native hover 15/16, reproduced on installed baseline. Do not declare entire review fully qualified until resolved. No install or push in this slice.
+
+
 ## 2026-12-10 — Cold-start review: configurable dock overflow (FP-01)
 
 - Persist title/hoverRevealOverflow in dock-title-settings.ini, default true to retain Mat's established hover-only choice rather than audit's proposed visible default. Native Settings → Panels → Dock controls stages this preference through Apply/OK. Optional persistent resting presentation uses 55% painter opacity, full visibility on header hover/focus/menu-open; ordinary dock, mixer title and active tab buttons share the policy. Inactive tabs and native fallback controls remain unchanged.

@@ -382,15 +382,15 @@ restored it. Also verified by Qt dock-layout regression tests.
 Aftermarket positions the existing native source toolbar above the preview
 when its UI is active. Properties, Filters, source-specific controls and the
 native context-toolbar visibility action remain OBS-owned. The original
-placement returns on Aftermarket UI teardown. The spatial editing rail offers Edit (native OBS), Region, Arrow, Ink,
+placement returns on Aftermarket UI teardown. Click **Draw** to expand the collapsed-by-default spatial editing rail. Its expansion preference saves immediately, or change it through **Settings → Aftermarket → Panels → Preview drawing** and Apply. The rail offers Edit (native OBS), Region, Arrow, Ink,
 Undo and Clear. Escape returns to native editing. Private marks are
 session-only and clear on scene changes or toolbar hiding. Drawing is
 currently enabled only on fitted, unlocked X11 previews; the annotations
-are not sent to Soma yet. The Studio layer is private; select Live to\ndraw audience-visible ink and use **On air** to hide or restore it.
+are not sent to Soma yet. The Private layer is operator-only; select Live to draw audience-visible ink and use **On air** to hide or restore it.
 Undo/Clear affect only the selected layer, and existing marks keep their
 colors. **Pick** samples a video pixel; click the swatch to choose a color.
 Live ink and video sampling require ordinary (non-Studio-Mode) OBS preview
-for now. Hiding the toolbar or changing scenes clears both layers.
+for now. Collapsing Draw returns to native editing, retains both layers, and does not switch live ink off; the compact button reads **Draw · LIVE ON** while live ink is enabled. Expand it to use On air. Hiding the entire native toolbar or changing scenes clears both layers. The expansion preference lives in spatial-tools.ini.
 
 The preview normally stays in the center of OBS. To move it into the native
 dock system, open **Tools → Aftermarket → Workspace → Panels** and press **Make preview dockable**. The Preview dock can be

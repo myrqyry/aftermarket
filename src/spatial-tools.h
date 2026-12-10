@@ -19,11 +19,13 @@ public:
     using CanvasProvider=std::function<QSize()>;
     using Publish=std::function<bool(const QVector<SpatialMark>&,QSize,bool)>;
     using Sample=std::function<void(QPointF,std::function<void(QColor)>)>;
-    SpatialTools(QWidget *bar,QWidget *preview,CanvasProvider canvas,bool surfaceSupported,Publish publish={},Sample sample={});
+    SpatialTools(QWidget *bar,QWidget *preview,CanvasProvider canvas,bool surfaceSupported,Publish publish={},Sample sample={},QString settingsPath={});
     ~SpatialTools() override;
     const QVector<SpatialMark>& marks() const {return objects;}
     const QVector<SpatialMark>& liveMarks() const {return liveObjects;}
     QColor color()const{return inkColor;}
+    bool expanded()const{return expanded_;}
+    bool setExpanded(bool expanded);
     void reset();
     void setColor(QColor);
 protected:
@@ -37,12 +39,14 @@ private:
     void selectLayer(bool live);
     QVector<SpatialMark>& selectedMarks(){return liveSelected?liveObjects:objects;}
     QPointF normalized(QPointF,const QRectF&)const;
-    QPointer<QWidget> bar,preview,rail,layer;
-    QPointer<QToolButton> edit,region,arrow,ink,undo,clear,studio,live,air,pick,colorButton;
+    QPointer<QWidget> bar,preview,shell,rail,layer;
+    QPointer<QToolButton> draw,edit,region,arrow,ink,undo,clear,studio,live,air,pick,colorButton;
     QPointer<QLabel> status;
     CanvasProvider canvas;
     Publish publisher;
     Sample sampler;
+    QString settingsPath_;
+    bool expanded_=false;
     QColor inkColor{Qt::white};
     quint64 colorEpoch=0;
     bool liveSelected=false,liveVisible=false,liveDirty=false;
