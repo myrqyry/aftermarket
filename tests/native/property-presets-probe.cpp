@@ -42,8 +42,8 @@ static QComboBox *combo(){return dlg?dlg->findChild<QComboBox*>("aftermarket-pre
 static QToolButton *button(const char *name){return dlg?dlg->findChild<QToolButton*>(name):nullptr;}
 static bool save(const char *name){
  auto *b=button("aftermarket-preset-save");if(!b||!b->isEnabled())return false;b->click();
- auto *prompt=dlg->findChild<QInputDialog*>();if(!prompt)return false;
- prompt->setTextValue(name);prompt->accept();return true;
+ for(auto *prompt:dlg->findChildren<QInputDialog*>())if(prompt->isVisible()){prompt->setTextValue(name);prompt->accept();return true;}
+ return false;
 }
 static bool load(const char *name){
  auto *c=combo();auto *b=button("aftermarket-preset-load");if(!c||!b)return false;
@@ -92,9 +92,10 @@ static bool writeChain(const QString &file,const QString &name,const QString &id
  auto bytes=QJsonDocument(QJsonObject{{"format","aftermarket-preset"},{"version",1},{"type","chain"},{"name",name},{"settings",QString::fromUtf8(payload)}}).toJson();
  return output.write(bytes)==bytes.size();
 }
-static bool dismissWarning(){
+static bool dismissWarning(const QString &expected={}){
  for(auto *prompt:dlg->findChildren<QMessageBox*>())if(prompt->isVisible()&&prompt->icon()==QMessageBox::Warning){
-  prompt->accept();return true;
+  const bool match=prompt->text().contains(expected,Qt::CaseInsensitive);
+  prompt->accept();return match;
  }
  return false;
 }
@@ -125,6 +126,8 @@ static void probe(){
     check("source_footer",c&&c->isVisible());
   check("source_save",save("Small"));
   check("source_saved",combo()&&combo()->findData("Small")>=0);
+  check("duplicate_name_error",save("Small")&&dismissWarning("already exists")&&combo()->count()==2);
+  check("empty_name_error",save("   ")&&dismissWarning("cannot be empty")&&combo()->count()==2);
   nativeButton(QDialogButtonBox::Ok);
   obs_frontend_open_source_properties(other);
  });
@@ -223,10 +226,10 @@ static void probe(){
   auto *old=obs_source_get_filter_by_name(other,"Original target");check("chain_undo_settings",old&&get(old,"gamma")==.4);if(old)obs_source_release(old);
   const auto bad=QString::fromUtf8(qgetenv("PRESET_ROOT"))+"/missing.json";
   check("missing_import",writeChain(bad,"Missing","missing_filter_for_test")&&fileAction("Import preset…",bad));
-  check("missing_load_rejected",load("Missing")&&confirmYes()&&dismissWarning()&&chainIds(other)==oldIds);
+  check("missing_load_rejected",load("Missing")&&confirmYes()&&dismissWarning("filter plugins")&&chainIds(other)==oldIds);
   const auto incompatible=QString::fromUtf8(qgetenv("PRESET_ROOT"))+"/audio.json";
   check("audio_import",writeChain(incompatible,"Audio only","gain_filter")&&fileAction("Import preset…",incompatible));
-  check("incompatible_load_rejected",load("Audio only")&&confirmYes()&&dismissWarning()&&chainIds(other)==oldIds);
+  check("incompatible_load_rejected",load("Audio only")&&confirmYes()&&dismissWarning("filter plugins")&&chainIds(other)==oldIds);
   nativeButton(QDialogButtonBox::Close);
   obs_frontend_open_source_filters(other);
  });

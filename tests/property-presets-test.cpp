@@ -10,7 +10,8 @@ int main(int argc,char **argv){
  const QByteArray a=R"({"gamma":0.25,"enabled":true,"text":"123"})", b=R"({"gamma":0.5})";
  REQUIRE(store.save("filter:color_filter_v2","Warm",a,false));
  REQUIRE(store.save("input:image_source","Warm",b,false));
- REQUIRE(!store.save("filter:color_filter_v2","Warm",b,false));
+ QString error;
+ REQUIRE(!store.save("filter:color_filter_v2","Warm",b,false,&error)&&error.contains("already exists"));
  REQUIRE(store.names("filter:color_filter_v2")==QStringList{"Warm"});
  REQUIRE(store.read("filter:color_filter_v2","Warm")==a);
  REQUIRE(store.read("input:image_source","Warm")==b);
@@ -18,7 +19,7 @@ int main(int argc,char **argv){
  REQUIRE(store.rename("filter:color_filter_v2","Warm","Cool"));
  REQUIRE(store.read("filter:color_filter_v2","Cool")==b);
  REQUIRE(!store.read("filter:color_filter_v2","Warm").size());
- REQUIRE(!store.save("filter:color_filter_v2","",a,false));
+ REQUIRE(!store.save("filter:color_filter_v2","",a,false,&error)&&error.contains("empty"));
  REQUIRE(!store.save("filter:color_filter_v2","Bad","[]",false));
  REQUIRE(store.remove("filter:color_filter_v2","Cool"));
  REQUIRE(store.names("filter:color_filter_v2").isEmpty());
@@ -27,8 +28,8 @@ int main(int argc,char **argv){
  REQUIRE(!(QFile::permissions(dir.filePath("presets.json"))&(QFileDevice::ReadOther|QFileDevice::WriteOther|QFileDevice::ReadGroup|QFileDevice::WriteGroup)));
  const auto exported=dir.filePath("portable.json");
  REQUIRE(store.exportPreset("input:image_source","Warm",exported));
- REQUIRE(!store.exportPreset("input:image_source","Warm",exported));
- REQUIRE(!store.importPreset("filter:color_filter_v2",exported));
+ REQUIRE(!store.exportPreset("input:image_source","Warm",exported,&error)&&error.contains("already exists"));
+ REQUIRE(!store.importPreset("filter:color_filter_v2",exported,{},&error)&&error.contains("type"));
  REQUIRE(!store.importPreset("input:image_source",exported));
  augment::PropertyPresets imported(dir.filePath("imported.json"));
  REQUIRE(imported.importPreset("input:image_source",exported));
@@ -44,7 +45,7 @@ int main(int argc,char **argv){
  REQUIRE(imported.importPreset("chain",dir.filePath("chain.json")));
  REQUIRE(imported.read("chain","Grade")==chain);
  QFile f(dir.filePath("presets.json"));REQUIRE(f.open(QIODevice::WriteOnly|QIODevice::Truncate));f.write("corrupt");f.close();
- REQUIRE(!store.save("input:image_source","Other",b,false));
+ REQUIRE(!store.save("input:image_source","Other",b,false,&error)&&error.contains("invalid"));
  REQUIRE(f.open(QIODevice::ReadOnly));REQUIRE(f.readAll()=="corrupt");
  std::cout<<"PROPERTY_PRESETS_PASS\n";
 }

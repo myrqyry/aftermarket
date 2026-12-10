@@ -16,5 +16,5 @@ set -e
 echo "OBS_EXIT=$rc"
 grep PRESETPROBE "$root/obs.log" || true
 [[ "$rc" == 0 ]]
-[[ $(grep -c 'PRESETPROBE .*=[1]$' "$root/obs.log") == 41 ]]
+[[ $(grep -c 'PRESETPROBE .*=[1]$' "$root/obs.log") == 43 ]]
 ! grep -q 'PRESETPROBE .*=[0]$' "$root/obs.log"

@@ -210,7 +210,7 @@ void PropertyPresetFooter::scan(){
             auto refreshAll=[this,f](const QString &name){
                 for(auto &entry:state->footers)if(entry)entry->refresh(state->store,entry==f?name:QString{});
             };
-            auto warn=[f]{if(!f->dialog)return;auto *box=new QMessageBox(QMessageBox::Warning,"Presets","The preset could not be saved or applied. The target may have changed or the preset file may be invalid.",QMessageBox::Ok,f);box->setAttribute(Qt::WA_DeleteOnClose);box->open();};
+            auto warn=[f](const QString &message){if(!f->dialog)return;auto *box=new QMessageBox(QMessageBox::Warning,"Presets",message,QMessageBox::Ok,f);box->setTextFormat(Qt::PlainText);box->setAttribute(Qt::WA_DeleteOnClose);box->open();};
             // Heap-owned asynchronous prompt; recovery/removal destroys it with the footer.
             auto askName=[f](const QString &title,const QString &initial,std::function<void(QString)> callback){
                 auto *prompt=new QInputDialog(f);prompt->setAttribute(Qt::WA_DeleteOnClose);prompt->setWindowTitle(title);
@@ -223,8 +223,9 @@ void PropertyPresetFooter::scan(){
                 auto source=f->target();if(!source)return;
                 auto type=f->type,uuid=f->uuid;
                 askName("Save preset",{},[this,f,type,uuid,refreshAll,warn](QString name){
-                    auto target=f->target();if(!target||f->uuid!=uuid||f->type!=type)return;
-                    if(!state->store.save(type,name,f->snapshot(target),false)){warn();return;}
+                    auto target=f->target();if(!target||f->uuid!=uuid||f->type!=type){warn("The preset target changed. Select it again before saving.");return;}
+                    QString error;
+                    if(!state->store.save(type,name,f->snapshot(target),false,&error)){warn(error);return;}
                     refreshAll(name);
                 });
             });
@@ -240,17 +241,18 @@ void PropertyPresetFooter::scan(){
                 auto target=f->target();if(!target)return;
                 auto data=state->store.read(f->type,f->combo->currentData().toString());
                 if(f->chain){
-                    if(!PropertyPresets::validChain(data)){warn();return;}
+                    if(!PropertyPresets::validChain(data)){warn("The selected filter chain is missing or invalid. Choose a valid chain preset.");return;}
                     const auto old=captureFilters(target);
                     const auto oldBytes=encodeFilters(old);
                     const auto uuid=f->ownerUuid;
-                    if(oldBytes.isEmpty()){warn();return;}
+                    if(oldBytes.isEmpty()){warn("Cannot capture the current filter chain for undo. No replacement attempted.");return;}
                     confirm("Replace filter chain","Replace every filter on this source? The previous chain can be restored with Undo last preset load while this dialog remains open.",[f,warn,data,old,oldBytes,uuid]{
                         auto parent=f->target();
                         if(!f->chain||!parent||f->ownerUuid!=uuid||
-                           captureFilters(parent)!=old||encodeFilters(old)!=oldBytes){warn();return;}
+                           captureFilters(parent)!=old||encodeFilters(old)!=oldBytes){warn("The source or filter chain changed during review. Reopen the preset and try again.");return;}
                         FilterChain next;
-                        if(!prepareFilters(parent,data,next)||!replaceFilters(parent,old,next)){warn();return;}
+                        if(!prepareFilters(parent,data,next)){warn("Cannot prepare the filter chain. Check that its filter plugins are installed and compatible.");return;}
+                        if(!replaceFilters(parent,old,next)){warn("Filter chain replacement could not be verified. Review the current filters before retrying.");return;}
                         f->chainBefore=old;f->beforeBytes=oldBytes;f->chainAfter=next;
                         f->afterBytes=encodeFilters(next);f->chainUndo=!f->afterBytes.isEmpty();
                         obs_frontend_save();f->buttons();
@@ -258,7 +260,8 @@ void PropertyPresetFooter::scan(){
                     return;
                 }
                 auto previous=settingsOf(target);
-                if(data.isEmpty()||!f->apply(data)){warn();return;}
+                if(data.isEmpty()){warn("The selected preset is missing or the preset library cannot be read.");return;}
+                if(!f->apply(data)){warn("Cannot apply this preset to the current target. Reopen Properties or Filters and check compatibility.");return;}
                 f->undoUuid=f->uuid;f->previous=previous;f->lastApplied=settingsOf(target);f->buttons();
             });
             connect(f->undo,&QAction::triggered,f,[f,warn]{
@@ -266,37 +269,41 @@ void PropertyPresetFooter::scan(){
                     auto parent=f->target();
                     if(!parent||!f->chainUndo||captureFilters(parent)!=f->chainAfter||
                        encodeFilters(f->chainAfter)!=f->afterBytes||encodeFilters(f->chainBefore)!=f->beforeBytes||
-                       !replaceFilters(parent,f->chainAfter,f->chainBefore)){warn();return;}
+                       !replaceFilters(parent,f->chainAfter,f->chainBefore)){warn("Cannot restore the previous chain. Its target or filters may have changed; review the current chain.");return;}
                     f->chainUndo=false;f->chainBefore.clear();f->chainAfter.clear();
                     obs_frontend_save();f->buttons();return;
                 }
                 if(f->uuid!=f->undoUuid||f->previous.isEmpty())return;
                 auto target=f->target();
-                if(!target||settingsOf(target)!=f->lastApplied){f->previous.clear();f->buttons();warn();return;}
-                if(!f->apply(f->previous)){warn();return;}
+                if(!target||settingsOf(target)!=f->lastApplied){f->previous.clear();f->buttons();warn("The target or its settings changed since the preset was applied. Undo is no longer available.");return;}
+                if(!f->apply(f->previous)){warn("Cannot restore the previous settings to this target.");return;}
                 f->previous.clear();f->buttons();
             });
             connect(f->rename,&QAction::triggered,f,[this,f,askName,refreshAll,warn]{
                 const auto type=f->type,old=f->combo->currentData().toString();
                 askName("Rename preset",old,[this,f,type,old,refreshAll,warn](QString name){
-                    if(f->type!=type||name==old)return;
-                    if(!state->store.rename(type,old,name)){warn();return;}
+                    if(f->type!=type){warn("The preset target type changed. Reopen the rename dialog.");return;}
+                    if(name==old)return;
+                    QString error;
+                    if(!state->store.rename(type,old,name,&error)){warn(error);return;}
                     refreshAll(name);
                 });
             });
             connect(f->update,&QAction::triggered,f,[this,f,confirm,refreshAll,warn]{
                 const auto type=f->type,uuid=f->uuid,name=f->combo->currentData().toString();
                 confirm("Update preset","Replace the saved settings for "+name+"?",[this,f,type,uuid,name,refreshAll,warn]{
-                    auto target=f->target();if(!target||f->uuid!=uuid||f->type!=type)return;
-                    if(!state->store.save(type,name,f->snapshot(target),true)){warn();return;}
+                    auto target=f->target();if(!target||f->uuid!=uuid||f->type!=type){warn("The preset target changed. Select it again before saving.");return;}
+                    QString error;
+                    if(!state->store.save(type,name,f->snapshot(target),true,&error)){warn(error);return;}
                     refreshAll(name);
                 });
             });
             connect(f->remove,&QAction::triggered,f,[this,f,confirm,refreshAll,warn]{
                 const auto type=f->type,name=f->combo->currentData().toString();
                 confirm("Delete preset","Delete "+name+"?",[this,f,type,name,refreshAll,warn]{
-                    if(f->type!=type)return;
-                    if(!state->store.remove(type,name)){warn();return;}
+                    if(f->type!=type){warn("The preset target type changed. Reopen the operation.");return;}
+                    QString error;
+                    if(!state->store.remove(type,name,&error)){warn(error);return;}
                     refreshAll({});
                 });
             });
@@ -310,16 +317,18 @@ void PropertyPresetFooter::scan(){
                 auto *picker=new QFileDialog(f,"Import preset");picker->setAttribute(Qt::WA_DeleteOnClose);
                 picker->setOption(QFileDialog::DontUseNativeDialog);picker->setFileMode(QFileDialog::ExistingFile);picker->setNameFilter("Aftermarket presets (*.json)");
                 connect(picker,&QFileDialog::fileSelected,f,[this,f,type,askName,refreshAll,warn](const QString &path){
-                    if(f->type!=type)return;
+                    if(f->type!=type){warn("The preset target type changed. Reopen the operation.");return;}
                     QString name;QByteArray payload;
-                    if(!PropertyPresets::readPortable(type,path,name,payload)){warn();return;}
+                    QString error;
+                    if(!PropertyPresets::readPortable(type,path,name,payload,&error)){warn(error);return;}
                     if(!state->store.names(type).contains(name)){
-                        if(!state->store.save(type,name,payload,false)){warn();return;}
+                        if(!state->store.save(type,name,payload,false,&error)){warn(error);return;}
                         refreshAll(name);return;
                     }
                     askName("Import under a different name",name,[this,f,type,payload,refreshAll,warn](QString name){
-                        if(f->type!=type)return;
-                        if(!state->store.save(type,name,payload,false)){warn();return;}
+                        if(f->type!=type){warn("The preset target type changed. Reopen the operation.");return;}
+                        QString error;
+                        if(!state->store.save(type,name,payload,false,&error)){warn(error);return;}
                         refreshAll(name);
                     });
                 });
@@ -333,7 +342,9 @@ void PropertyPresetFooter::scan(){
                 picker->setDefaultSuffix("json");picker->selectFile("preset.json");
                 picker->setOption(QFileDialog::DontConfirmOverwrite,true);
                 connect(picker,&QFileDialog::fileSelected,f,[this,f,type,name,warn](const QString &path){
-                    if(f->type!=type||!state->store.exportPreset(type,name,path))warn();
+                    if(f->type!=type){warn("Preset target changed. Reopen the export dialog.");return;}
+                    QString error;
+                    if(!state->store.exportPreset(type,name,path,&error))warn(error);
                 });
                 picker->open();
             });

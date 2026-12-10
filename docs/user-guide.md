@@ -205,7 +205,7 @@ strip next to **Defaults**:
   and version ID. Source and filter settings are separate.
 - **Load** applies the selected preset to the currently edited source
   or filter. Selecting a name alone never changes settings.
-- **Save** captures the current properties under a new name.
+- **Save** captures the current properties under a new name. Duplicate or empty names, mismatched import types, existing export files, and library read/write failures have distinct messages. Filter chain preparation and replacement failures identify the failed stage without exposing preset contents.
 - The single theme-aware three-dot overflow button opens **Update selected preset…**, **Rename…**,
   **Delete…**, and **Undo last preset load**. Update and delete ask for
   confirmation. Undo is scoped to the same dialog and source identity;
@@ -653,6 +653,8 @@ third-party animation engine. Use **New cue**, enter a name, then add steps:
   actions *when OBS has registered them*.
 - **+ Wait:** insert a delay (1–30,000 ms) between actions.
 - Move steps **Up**, **Down**, or **Remove** to arrange the sequence.
+
+Cue save errors identify missing or duplicate names, invalid steps, the 48-step limit, the 120-second cumulative wait limit, or persistence failures. The editor remains open after a failed save.
 
 Use **Run cue** to dispatch the sequence; **Stop** cancels pending steps but
 does not undo actions already sent to OBS. Running a cue is an explicit

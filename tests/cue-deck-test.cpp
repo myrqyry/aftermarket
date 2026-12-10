@@ -13,6 +13,7 @@
 #include <QLineEdit>
 #include <QTreeWidget>
 #include <QDialogButtonBox>
+#include <QMessageBox>
 #include <iostream>
 
 #define REQUIRE(cond) do { if(!(cond)){std::cerr<<"FAIL "<<__LINE__<<": "<<#cond<<"\n";return 1;} }while(false)
@@ -33,14 +34,16 @@ int main(int argc,char **argv) {
  auto runHotkey=[&](const QString &target){executed.append("key:"+target);return allow;};
  CueDeck deck(path,listLayouts,runLayout,listHotkeys,runHotkey);
  REQUIRE(deck.cues().isEmpty());
- REQUIRE(deck.addCue("  ") .isEmpty());
+ QString error;
+ REQUIRE(deck.addCue("  ",{},&error).isEmpty()&&error=="Cue name is required.");
  REQUIRE(deck.addCue(QString(140,'x')).isEmpty());
  const auto id=deck.addCue("Going Live");
  REQUIRE(!id.isEmpty());
- REQUIRE(deck.addCue("going live").isEmpty());
+ REQUIRE(deck.addCue("going live",{},&error).isEmpty()&&error.contains("already exists"));
+ REQUIRE(!deck.updateCue(id,"Too long",QList<CueStep>(5,CueStep{"wait",{},30000}),&error)&&error.contains("120 seconds"));
  REQUIRE(deck.updateCue(id,"Broken",{{"layout","missing",0}}));
  REQUIRE(!deck.updateCue(id,"Broken",{{"hotkey","",0}}));
- REQUIRE(!deck.updateCue(id,"Broken",{{"wait","",30001}}));
+ REQUIRE(!deck.updateCue(id,"Broken",{{"wait","",30001}},&error)&&error.contains("Step 1"));
  REQUIRE(!deck.updateCue(id,"Broken",{{"unknown","x",0}}));
  REQUIRE(!deck.updateCue(id,"Broken",{{"wait","x",20}}));
  REQUIRE(deck.updateCue(id,"Go Live",{{"layout","layout-a",0},
@@ -90,6 +93,27 @@ int main(int argc,char **argv) {
  REQUIRE(manager->findChild<QPushButton*>("aftermarket-cue-run"));
  // Drive the real editor and picker; adding a hotkey never dispatches it.
  hotkeys.append({"hotkey:v1:studio","Switch Studio Mode","OBS"});
+ bool validationPassed=false;
+ QTimer validate;validate.setInterval(10);
+ int validationStage=0;
+ QObject::connect(&validate,&QTimer::timeout,&app,[&]{
+  auto *dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+  if(!dialog)return;
+  if(validationStage==0){
+   auto *buttons=dialog->findChild<QDialogButtonBox*>();
+   if(!buttons){validate.stop();dialog->reject();return;}
+   validationStage=1;
+   QTimer::singleShot(0,buttons,[buttons]{buttons->button(QDialogButtonBox::Save)->click();});
+  }else if(validationStage==1){
+   auto *box=qobject_cast<QMessageBox*>(dialog);
+   validationPassed=box&&box->text()=="Cue name is required.";
+   validationStage=2;dialog->accept();
+  }else if(validationStage==2){validate.stop();dialog->reject();}
+ });
+ validate.start();
+ for(auto *b:manager->findChildren<QPushButton*>())if(b->text()=="New cue"){b->click();break;}
+ validate.stop();
+ REQUIRE(validationPassed&&restored.cues().isEmpty());
  bool pickerPassed=false;
  QTimer drive;
  drive.setInterval(10);

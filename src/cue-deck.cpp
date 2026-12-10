@@ -31,35 +31,40 @@
 namespace augment {
 namespace {
 constexpr int kMaxCues=32,kMaxSteps=48,kMaxWaitMs=30000,kMaxTotalWait=120000;
-bool validName(const QString &name){
+QString nameError(const QString &name){
     const auto s=name.trimmed();
-    return !s.isEmpty()&&s.size()<=80&&!s.contains('\n')&&!s.contains('\r');
+    if(s.isEmpty())return "Cue name is required.";
+    if(s.size()>80)return "Cue name cannot exceed 80 characters.";
+    if(s.contains(QChar(10))||s.contains(QChar(13)))return "Cue name must be a single line.";
+    return {};
 }
+bool validName(const QString &name){return nameError(name).isEmpty();}
 bool validId(const QString &id){
     static const QRegularExpression pattern(
         "^[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$");
     return pattern.match(id).hasMatch();
 }
 QString newId(){return QUuid::createUuid().toString(QUuid::WithoutBraces);}
-bool validStepsData(const QList<CueStep> &steps){
-    if(steps.size()>kMaxSteps)return false;
-    int wait=0;
+QString stepsError(const QList<CueStep> &steps){
+    if(steps.size()>kMaxSteps)return "A cue can contain at most 48 steps.";
+    int wait=0,index=0;
     for(const auto &step:steps){
+        const auto prefix=QString("Step %1: ").arg(++index);
         if(step.type=="wait"){
-            if(!step.target.isEmpty()||step.delayMs<1||step.delayMs>kMaxWaitMs)return false;
+            if(!step.target.isEmpty()||step.delayMs<1||step.delayMs>kMaxWaitMs)return prefix+"Wait must be between 1 and 30,000 milliseconds, without an action target.";
             wait+=step.delayMs;
-            if(wait>kMaxTotalWait)return false;
+            if(wait>kMaxTotalWait)return "Total wait time cannot exceed 120 seconds.";
         }else if(step.type=="hotkey"){
-            if(step.delayMs!=0||!step.target.startsWith("hotkey:v1:")||
-               step.target.size()>2048)return false;
+            if(step.delayMs!=0||!step.target.startsWith("hotkey:v1:")||step.target.size()>2048)return prefix+"Choose a valid native OBS hotkey.";
         }else if(step.type=="layout"){
-            if(step.delayMs!=0||step.target.isEmpty()||step.target.size()>256)return false;
+            if(step.delayMs!=0||step.target.isEmpty()||step.target.size()>256)return prefix+"Choose a valid saved dock layout.";
         }else if(step.type=="soma_recipe_v1"){
-            if(step.delayMs!=0||synapse::cue_v1::decode(step.target).isEmpty())return false;
-        }else return false;
+            if(step.delayMs!=0||synapse::cue_v1::decode(step.target).isEmpty())return prefix+"Soma recipe is invalid.";
+        }else return prefix+"Unsupported action type.";
     }
-    return true;
+    return {};
 }
+bool validStepsData(const QList<CueStep> &steps){return stepsError(steps).isEmpty();}
 QString stepLabel(const CueStep &step,const QList<CueChoice> &layouts,
                   const QList<CueChoice> &hotkeys){
     if(step.type=="wait")return QString("Wait %1 ms").arg(step.delayMs);
@@ -157,29 +162,38 @@ bool CueDeck::save() const{
         .toJson(QJsonDocument::Indented);
     return bytes.size()<=256*1024&&f.write(bytes)==bytes.size()&&f.commit();
 }
-QString CueDeck::addCue(const QString &name,const QList<CueStep> &steps){
+QString CueDeck::addCue(const QString &name,const QList<CueStep> &steps,QString *error){
+    if(error)error->clear();
+    auto fail=[&](const QString &message){if(error)*error=message;return QString{};};
     const QString clean=name.trimmed();
-    if(running_||!validName(clean)||cues_.size()>=kMaxCues||!validSteps(steps))return {};
+    if(running_)return fail("Stop the running cue before editing.");
+    if(const auto message=nameError(clean);!message.isEmpty())return fail(message);
+    if(cues_.size()>=kMaxCues)return fail("The cue library is full (32 cues). Delete an unused cue first.");
+    if(const auto message=stepsError(steps);!message.isEmpty())return fail(message);
     for(const auto &cue:cues_)
-        if(cue.name.compare(clean,Qt::CaseInsensitive)==0)return {};
+        if(cue.name.compare(clean,Qt::CaseInsensitive)==0)return fail("A cue with that name already exists.");
     const QString id=newId();
     cues_.append({id,clean,steps});
-    if(!save()){cues_.removeLast();return {};}
+    if(!save()){cues_.removeLast();return fail("Could not save the cue library. Check free space and file permissions.");}
     changed();
     return id;
 }
-bool CueDeck::updateCue(const QString &id,const QString &name,const QList<CueStep> &steps){
+bool CueDeck::updateCue(const QString &id,const QString &name,const QList<CueStep> &steps,QString *error){
+    if(error)error->clear();
+    auto fail=[&](const QString &message){if(error)*error=message;return false;};
     const QString clean=name.trimmed();
-    if(running_||!validName(clean)||!validSteps(steps))return false;
-    for(const auto &cue:cues_)if(cue.id!=id&&cue.name.compare(clean,Qt::CaseInsensitive)==0)return false;
+    if(running_)return fail("Stop the running cue before editing.");
+    if(const auto message=nameError(clean);!message.isEmpty())return fail(message);
+    if(const auto message=stepsError(steps);!message.isEmpty())return fail(message);
+    for(const auto &cue:cues_)if(cue.id!=id&&cue.name.compare(clean,Qt::CaseInsensitive)==0)return fail("A cue with that name already exists.");
     for(auto &cue:cues_)if(cue.id==id){
         const auto old=cue;
         cue.name=clean;cue.steps=steps;
-        if(!save()){cue=old;return false;}
+        if(!save()){cue=old;return fail("Could not save the cue library. Check free space and file permissions.");}
         changed();
         return true;
     }
-    return false;
+    return fail("The selected cue no longer exists.");
 }
 bool CueDeck::removeCue(const QString &id){
     if(running_)return false;
@@ -329,12 +343,9 @@ bool CueDeck::editCue(QWidget *owner,const QString &id){
     root->addWidget(bottom);
     QObject::connect(bottom,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);
     QObject::connect(bottom,&QDialogButtonBox::accepted,&dialog,[&]{
-        if(!validName(name->text())||!validSteps(steps)){
-            QMessageBox::warning(&dialog,"Invalid cue","Check the cue name, actions, and total wait duration.");
-            return;
-        }
-        const bool ok=id.isEmpty()?(!addCue(name->text(),steps).isEmpty()):updateCue(id,name->text(),steps);
-        if(!ok){QMessageBox::warning(&dialog,"Save failed","Cue could not be saved, or its name already exists.");return;}
+        QString error;
+        const bool ok=id.isEmpty()?(!addCue(name->text(),steps,&error).isEmpty()):updateCue(id,name->text(),steps,&error);
+        if(!ok){QMessageBox::warning(&dialog,"Cue not saved",error);return;}
         dialog.accept();
     });
     rebuild();

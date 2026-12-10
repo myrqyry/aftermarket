@@ -1,5 +1,12 @@
 # Active work
 
+## 2026-12-10 — Cold-start review: actionable preset and cue errors (FP-05)
+
+- Added optional model error outputs for preset save/rename/remove/import/export and cue add/update; preserved bool/ID semantics and storage formats. Distinguish name/duplicate, missing item, mismatched type, unsupported file, payload limits, read/write failures and export collisions. Native footer displays plain-text errors and stage-specific target/chain/undo failures. Cue editor uses shared model validation, identifies invalid steps and cumulative waits, keeps failed drafts open.
+- RED missing error API; GREEN model tests and actual Qt cue editor empty-name warning; full 61/61 CTests and isolated native OBS preset probe 43/43 (duplicate/empty name warnings, incompatible/missing filter plugin warnings, existing save/load/undo/import/export paths). Native cue editor interaction tested via Qt fixture, not OBS-host modal probe. Storage failures identify the operation and likely remedies rather than pretending to diagnose exact OS cause.
+- Remaining FP-01/02/08/09/10. Next FP-08 settings consistency, then consolidated rhythm tools and presentation preferences. User guide updated. No install or push in this slice.
+
+
 ## 2026-12-10 — Cold-start review: widget capture feedback (FP-03)
 
 - Pick target displays a theme-palette, non-activating, input-transparent countdown anchored to the OBS main window's screen. Timer remaining time drives the displayed seconds. Banner is removed before widget hit-testing; native menu capture semantics retained. Escape in the OBS application cancels capture and restores Workspace without changing its prior snapshot; reject/destruction cancels timers and removes the application filter and banner.

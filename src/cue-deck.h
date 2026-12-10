@@ -33,12 +33,12 @@ public:
     QList<Cue> cues() const{return cues_;}
     bool reload();
     bool save() const;
-    QString addCue(const QString &name,const QList<CueStep> &steps={});
+    QString addCue(const QString &name,const QList<CueStep> &steps={},QString *error=nullptr);
     // Empty result means validation or verified application succeeded.
     using RecipeDispatch=std::function<QString(const QString&,bool)>;
     void setRecipeDispatch(RecipeDispatch dispatch){recipeDispatch_=std::move(dispatch);}
     bool selectCue(const QString &id);
-    bool updateCue(const QString &id,const QString &name,const QList<CueStep> &steps);
+    bool updateCue(const QString &id,const QString &name,const QList<CueStep> &steps,QString *error=nullptr);
     bool removeCue(const QString &id);
     bool run(const QString &id,bool manual=false);
     void cancel();
