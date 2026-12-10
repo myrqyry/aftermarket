@@ -1,5 +1,12 @@
 # Active work
 
+## 2026-12-10 — Cold-start audit closure: native hover fixture correction
+
+- Supersedes earlier FP-01 mixer defect hypothesis. Actual hit-test ancestry and global geometry demonstrated that an unrelated third-party PluginUpdate window covered the mixer in the disposable OBS host, despite --no-updater. The viewport was not proven to belong to Aftermarket. No production stacking change was warranted.
+- Native dock hover fixture now dismisses only the exact PluginUpdate window in its own disposable host and verifies actual widgetAt/underMouse plus X11 pointer click opening the real menu on Sources and the visible mixer overflow. Revised probe passed 18/18 both on the current build and previously installed binary, demonstrating the reported failure was not a confirmed product defect. Current run explicitly logged dismissal of the unrelated update dialog. No installed plugin or real user profile changed.
+- Final native Settings probe 20/20 passed after FP-02 geometry adjustment; final CTests 61/61 and spatial tools 31/31 from the same build. Evidence /tmp/am-fp01-{hit-path,pointer-final,pointer-baseline}.log and /tmp/am-fp02-{stable-tests,stable-native,final-settings}.log. All ten audit items implemented; relevant Linux X11 host probes qualified. Other platforms remain unqualified; native hover exercised generic mixer fallback, not specialized mixer title accessory (Qt fixture covers specialized selection). No install or push.
+
+
 ## 2026-12-10 — Cold-start review: collapsible drawing controls (FP-02)
 
 - Preview toolbar retains its existing above-preview placement, but drawing controls start collapsed behind Draw. Persist drawing/expanded in spatial-tools.ini, with immediate toggle and staged native Settings → Panels → Preview drawing option. Private replaces Studio in layer labels/status; internal IDs unchanged. Collapse cancels incomplete drawing and returns to native editing, retains marks and live output, indicates LIVE ON on the collapsed button. Entire native toolbar hiding and scene changes still reset. Expansion does not automatically arm drawing or live output.

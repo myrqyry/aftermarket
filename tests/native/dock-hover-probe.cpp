@@ -9,6 +9,9 @@
 #include <QCursor>
 #include <QImage>
 #include <QPointer>
+#include <QDialog>
+#include <X11/Xlib.h>
+#include <X11/extensions/XTest.h>
 OBS_DECLARE_MODULE()
 static const char *fixtureName(void*){return "Hover fixture audio";}
 static void *fixtureCreate(obs_data_t*,obs_source_t*s){return s;}
@@ -22,7 +25,28 @@ static QString title;
 static int stage=0;
 static void check(const char *key,bool ok){blog(ok?LOG_INFO:LOG_ERROR,"HOVERCHECK %s=%d",key,ok);}
 static QImage pixels(){return dock&&button?dock->grab(button->geometry()).toImage():QImage{};}
+// System-installed third-party plugins may open their own update window
+// despite OBS --no-updater. Dismiss only that unrelated dialog in this
+// disposable host; do not modify the user's installed plugin or settings.
+static bool dismissPluginUpdate(){
+ for(auto *w:QApplication::topLevelWidgets())
+   if(w->isVisible()&&w->objectName()=="PluginUpdate"&&QString(w->metaObject()->className())=="PluginUpdate"){
+     if(auto *dialog=qobject_cast<QDialog*>(w))dialog->reject();else w->close();
+     blog(LOG_INFO,"HOVERDETAIL dismissed unrelated PluginUpdate dialog");
+     return true;
+   }
+ return false;
+}
+static void clickPointer(){
+ auto *display=XOpenDisplay(nullptr);if(!display)return;
+ XTestFakeButtonEvent(display,1,True,CurrentTime);
+ XTestFakeButtonEvent(display,1,False,CurrentTime);
+ XFlush(display);XCloseDisplay(display);
+}
 static void next(){
+ if(dismissPluginUpdate()){
+    QTimer::singleShot(300,qApp,next);return;
+ }
  if(!dock||!button){check("missing_dock_button",false);mainWindow->close();return;}
  const QByteArray prefix=dock->objectName().toUtf8()+"_";
  auto verify=[&](const char *key,bool ok){check((prefix+key).constData(),ok);};
@@ -43,25 +67,29 @@ static void next(){
    QCursor::setPos(button->mapToGlobal(button->rect().center()));
    break;
  case 3:
-   blog(LOG_INFO,"HOVERDETAIL button=%d,%d cursor=%d,%d under=%d",button->mapToGlobal(button->rect().center()).x(),button->mapToGlobal(button->rect().center()).y(),QCursor::pos().x(),QCursor::pos().y(),button->underMouse());
-   if(auto *hit=QApplication::widgetAt(QCursor::pos()))blog(LOG_INFO,"HOVERDETAIL hit=%s class=%s",qPrintable(hit->objectName()),hit->metaObject()->className());
-   verify("button_hover",pixels()!=idle);
-   QCursor::setPos(dock->mapToGlobal(QPoint(10,dock->widget()->geometry().top()+20)));
+   verify("button_hover",QApplication::widgetAt(QCursor::pos())==button&&button->underMouse()&&pixels()!=idle);
+   clickPointer();
    break;
  case 4:
+   verify("pointer_click_opens",button->menu()->isVisible());
+   button->menu()->hide();
+   button->clearFocus();
+   QCursor::setPos(dock->mapToGlobal(QPoint(10,dock->widget()->geometry().top()+20)));
+   break;
+ case 5:
    verify("body_hides",pixels()==idle);
    button->menu()->popup(button->mapToGlobal(QPoint(0,button->height())));
    break;
- case 5:
+ case 6:
    verify("open_menu_reveals",button->menu()->isVisible()&&pixels()!=idle);
    button->menu()->hide();
    QCursor::setPos(dock->mapToGlobal(QPoint(10,dock->widget()->geometry().top()+25)));
    break;
- case 6:
+ case 7:
    verify("closed_menu_hides",pixels()==idle);
    button->setFocus(Qt::TabFocusReason);
    break;
- case 7:
+ case 8:
    verify("keyboard_reveals",button->hasFocus()&&pixels()!=idle);
    button->clearFocus();
    if(dock->objectName()=="sourcesDock"){
