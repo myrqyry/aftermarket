@@ -2,7 +2,7 @@
 #include <QVBoxLayout>
 #include <QDialogButtonBox>
 #include <obs-module.h>
-#include "shared-synapse/render_pressure_v1.hpp"
+#include "shared-synapse/obs_video_diagnostics_v1.hpp"
 #include "shared-synapse/cue_recipe_v1.hpp"
 #include <obs-frontend-api.h>
 #include <obs-hotkey.h>
@@ -155,12 +155,12 @@ static void setHealthResources(bool enabled){
 static augment::HealthSample sampleHealth(){
     augment::HealthSample s;
     if(!frontendReady||!uiActive){s.valid=false;return s;}
-    auto *video=obs_get_video();
-    if(!video){s.valid=false;return s;}
-    s.rendered=obs_get_total_frames();s.renderMissed=obs_get_lagged_frames();
-    s.encoded=video_output_get_total_frames(video);s.encodeSkipped=video_output_get_skipped_frames(video);
+    const auto video=synapse::read_obs_video_diagnostics_v1();
+    if(!video||!video->video_counters){s.valid=false;return s;}
+    s.rendered=video->render_total;s.renderMissed=video->render_lagged;
+    s.encoded=video->video_counters->total;s.encodeSkipped=video->video_counters->skipped;
     if(healthCpu)s.obsCpu=os_cpu_usage_info_query(healthCpu.get());
-    if(const auto pressure=synapse::read_render_pressure())
+    if(const auto pressure=video->render_pressure())
         s.renderBudget=pressure->budget_percent();
     if(auto *output=obs_frontend_get_streaming_output()){
         s.stream=obs_output_active(output)||obs_output_reconnecting(output);

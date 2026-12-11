@@ -5109,3 +5109,16 @@ actual isolated native OBS mixer 11/11, reverse same-frame equality and zero
 synchronous front/back paints (initial flip one each). Evidence
 /tmp/am-flip-{red,green,full,native}.log. No live-output or cross-platform
 performance qualification; no installation or push.
+
+## 2026-12-10 — Shared Synapse video diagnostics reader
+
+Health Stats now reads primary OBS video counters and render pressure from the
+byte-identical Renderloom/Synapse `obs_video_diagnostics_v1.hpp` (canonical
+commit e1c4193). Existing warning thresholds, interval policy, stream/output
+sampling, resource worker and microphone policy remain unchanged. No new
+runtime dependency or background poller. A missing primary video counter
+snapshot remains unavailable rather than a valid zero sample. Native build,
+61/61 CTests (36.99s) and isolated OBS Health Stats fixture 17/17 passed;
+actual tooltip sampled render budget, cumulative frame counters, storage and
+resource observations; themed warning, placement, settings and disable passed.
+No live install or push. Historical report reuse is not part of this change.
