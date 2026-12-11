@@ -78,16 +78,23 @@ static void probe(){
     check("tools",preview&&region&&edit&&arrow&&undo&&toggle&&edit->isChecked());
     if(!preview||!region||!edit||!arrow||!undo||!toggle){main->close();return;}
     main->activateWindow();toggle->setChecked(true);
-    auto *draw=main->findChild<QToolButton*>("aftermarket-spatial-draw");
+    auto *rail=main->findChild<QWidget*>("aftermarket-spatial-toolbar");
     auto *status=main->findChild<QLabel*>("aftermarket-spatial-status");
-    check("collapsed_by_default",draw&&draw->isVisible()&&!draw->isChecked()&&!region->isVisible()&&emptyChannel());
-    if(!draw){main->close();return;}
-    draw->click();
+    check("no_extra_draw_toggle",rail&&!main->findChild<QToolButton*>("aftermarket-spatial-draw")&&emptyChannel());
+    if(!rail){main->close();return;}
     QTimer::singleShot(350,qApp,[=]{
         check("fitted_ready",region->isEnabled());
-        check("expanded_private_label",draw->isChecked()&&region->isVisible()&&status&&status->text()=="PRIVATE");
+        const auto controls=rail->findChildren<QToolButton*>(QString(),Qt::FindDirectChildrenOnly);
+        bool oneRow=controls.size()==11&&status&&status->isVisible()&&status->text()=="PRIVATE";
+        const auto y=edit->geometry().center().y();
+        for(auto *button:controls)
+            oneRow&=button->isVisible()&&button->width()>=(button->text().isEmpty()?button->iconSize().width():button->fontMetrics().horizontalAdvance(button->text()))+6&&qAbs(button->geometry().center().y()-y)<=1&&rail->rect().contains(button->geometry());
+        oneRow=oneRow&&qAbs(status->geometry().center().y()-y)<=1&&rail->rect().contains(status->geometry())&&status->width()>=status->fontMetrics().horizontalAdvance("PRIVATE · LIVE ON");
+        blog(LOG_INFO,"SPATIAL row width=%d height=%d controls=%d statusWidth=%d",rail->width(),rail->height(),int(controls.size()),status?status->width():0);
+        check("single_row_private_default",oneRow);
+        rail->grab().save(qEnvironmentVariable("PRESET_ROOT")+"/single-row.png");
         region->click();
-        const auto c=QPointF(preview->rect().center());
+        const auto c=QRectF(QPointF(0,0),QSizeF(preview->size())).center();
         const auto a=c-QPointF(25,20),b=c+QPointF(25,20);
         mouse(preview,QEvent::MouseButtonPress,a);
         mouse(preview,QEvent::MouseMove,b);
@@ -125,7 +132,7 @@ static void probe(){
         if(fixture)obs_source_release(fixture);
         obs_source_release(sceneSource);
         QTimer::singleShot(350,qApp,[=]{
-            const QPointF center=preview->rect().center();
+            const QPointF center=QRectF(QPointF(0,0),QSizeF(preview->size())).center();
             pick->click();mouse(preview,QEvent::MouseButtonPress,center);mouse(preview,QEvent::MouseButtonRelease,center);
             QTimer::singleShot(300,qApp,[=]{
             blog(LOG_INFO,"SPATIAL color %s",qPrintable(color->toolTip()));check("eyedropper",color->toolTip().contains("#FF0000",Qt::CaseInsensitive));
@@ -153,12 +160,11 @@ static void probe(){
                     mouse(preview,QEvent::MouseButtonRelease,center+QPointF(60,0));
                 sample([=](QColor output){
                     blog(LOG_INFO,"SPATIAL output=%s valid=%d",qPrintable(output.name()),output.isValid());check("live_program_pixels",output.isValid()&&output.green()>180&&output.red()<80);
-                    draw->click();
-                    check("collapsed_live_visible",!draw->isChecked()&&draw->text().contains("LIVE ON")&&!arrow->isVisible()&&edit->isChecked()&&liveChannel());
-                    sample([=](QColor collapsed){
-                    check("collapsed_live_pixels",collapsed.isValid()&&collapsed.green()>180&&collapsed.red()<80);
-                    draw->click();
-                    check("reopened_live",draw->isChecked()&&live->isChecked()&&air->isChecked()&&liveChannel());
+                    edit->click();
+                    check("native_edit_live_visible",arrow->isVisible()&&edit->isChecked()&&liveChannel());
+                    sample([=](QColor edited){
+                    check("native_edit_live_pixels",edited.isValid()&&edited.green()>180&&edited.red()<80);
+                    check("live_controls_still_visible",live->isVisible()&&live->isChecked()&&air->isVisible()&&air->isChecked()&&liveChannel());
                     studio->click();check("studio_switch_keeps_live",studio->isChecked()&&liveChannel()&&air->isChecked());
                     air->click();check("air_off_detaches",emptyChannel()&&!air->isChecked());
                     sample([=](QColor hidden){

@@ -14,7 +14,6 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QToolButton>
-#include <QSettings>
 #include <cmath>
 namespace augment {
 QRectF spatialCanvas(QSize canvas,QSize viewport,qreal dpr){
@@ -44,32 +43,19 @@ protected:
     }
 };
 }
-SpatialTools::SpatialTools(QWidget *b,QWidget *p,CanvasProvider provider,bool surfaceSupported,Publish publish,Sample sample,QString settingsPath)
-    :bar(b),preview(p),canvas(std::move(provider)),publisher(std::move(publish)),sampler(std::move(sample)),settingsPath_(std::move(settingsPath)),supported(surfaceSupported){
+SpatialTools::SpatialTools(QWidget *b,QWidget *p,CanvasProvider provider,bool surfaceSupported,Publish publish,Sample sample)
+    :bar(b),preview(p),canvas(std::move(provider)),publisher(std::move(publish)),sampler(std::move(sample)),supported(surfaceSupported){
     if(!bar||!preview)return;
     auto *layout=qobject_cast<QBoxLayout*>(bar->layout());
     if(!layout)return;
-    if(!settingsPath_.isEmpty())
-        expanded_=QSettings(settingsPath_,QSettings::IniFormat).value("drawing/expanded",false).toBool();
-    shell=new QWidget(bar);shell->setObjectName("aftermarket-spatial-shell");
-    auto *shellLayout=new QHBoxLayout(shell);shellLayout->setContentsMargins(0,0,0,0);shellLayout->setSpacing(2);
-    draw=new QToolButton(shell);draw->setObjectName("aftermarket-spatial-draw");draw->setText("Draw");
-    draw->setCheckable(true);draw->setChecked(expanded_);draw->setAutoRaise(true);
-    draw->setAccessibleName("Toggle preview drawing tools");
-    draw->setToolTip("Expand or collapse preview drawing tools. Collapsing returns to native editing without clearing marks or changing live output.");
-    shellLayout->addWidget(draw,0,Qt::AlignTop);
-    rail=new QWidget(shell);rail->setObjectName("aftermarket-spatial-toolbar");
-    shellLayout->addWidget(rail,1);shellLayout->addStretch(0);
-    rail->setVisible(expanded_);
-    QObject::connect(draw,&QToolButton::clicked,this,[this](bool on){
-        if(!setExpanded(on)){draw->setChecked(expanded_);draw->setToolTip("Could not save drawing toolbar preference. Check file permissions and free space.");}
-    });
-    auto *rows=new QVBoxLayout(rail);rows->setContentsMargins(0,0,0,0);rows->setSpacing(1);
-    auto *row=new QHBoxLayout;row->setContentsMargins(0,0,0,0);row->setSpacing(2);rows->addLayout(row);
+    rail=new QWidget(bar);rail->setObjectName("aftermarket-spatial-toolbar");
+    auto *row=new QHBoxLayout(rail);row->setContentsMargins(0,0,0,0);row->setSpacing(2);
     auto *group=new QButtonGroup(rail);group->setExclusive(true);
     auto button=[&](const QString &id,const QString &label,const QString &tip,bool checkable){
         auto *v=new QToolButton(rail);v->setObjectName("aftermarket-spatial-"+id);v->setText(label);
         v->setToolTip(tip);v->setAccessibleName(tip);v->setAutoRaise(true);v->setCheckable(checkable);
+        // Only compact the spacing; colors, checked state and borders remain theme-owned.
+        v->setStyleSheet("QToolButton { padding: 1px 3px; margin: 0; min-width: 0; min-height: 0; }");
         row->addWidget(v);if(checkable)group->addButton(v);return v;
     };
     edit=button("edit","Edit","Native select, move and transform",true);
@@ -81,8 +67,7 @@ SpatialTools::SpatialTools(QWidget *b,QWidget *p,CanvasProvider provider,bool su
     colorButton->setIconSize(QSize(18,18));
     undo=button("undo","↶","Undo last mark on selected layer",false);
     clear=button("clear","Clear","Clear selected layer",false);
-    row->addStretch(1);
-    row=new QHBoxLayout;row->setContentsMargins(0,0,0,0);row->setSpacing(2);rows->addLayout(row);
+    row->addSpacing(6);
     studio=button("studio","Private","Private operator-only notes (not included in OBS program output)",false);
     live=button("live","Live","Edit audience-visible broadcast ink",false);
     auto *layers=new QButtonGroup(rail);layers->setExclusive(true);
@@ -90,9 +75,13 @@ SpatialTools::SpatialTools(QWidget *b,QWidget *p,CanvasProvider provider,bool su
     studio->setChecked(true);
     air=button("air","On air","Show or hide live ink on program output",false);air->setCheckable(true);
     status=new QLabel(rail);status->setObjectName("aftermarket-spatial-status");status->setToolTip("Private marks are operator-only. Live marks are separate and can appear on program output.");
+    // Keep the layout stable as the on-air state changes. The status uses
+    // the remaining space rather than introducing a second toolbar row.
     status->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);
-    status->setMinimumWidth(0);row->addWidget(status);
-    layout->insertWidget(0,shell);
+    status->setMinimumWidth(status->fontMetrics().horizontalAdvance("PRIVATE · LIVE ON")+4);
+    status->setAlignment(Qt::AlignRight|Qt::AlignVCenter);
+    row->addWidget(status,1);
+    layout->insertWidget(0,rail);
     QObject::connect(edit,&QToolButton::clicked,this,[this]{select(SpatialMode::Edit);});
     QObject::connect(region,&QToolButton::clicked,this,[this]{select(SpatialMode::Region);});
     QObject::connect(arrow,&QToolButton::clicked,this,[this]{select(SpatialMode::Arrow);});
@@ -122,27 +111,7 @@ SpatialTools::SpatialTools(QWidget *b,QWidget *p,CanvasProvider provider,bool su
 SpatialTools::~SpatialTools(){
     timer.stop();if(publisher)publisher({},liveCanvas,false);delete chooser.data();if(preview){preview->removeEventFilter(this);if(mode!=SpatialMode::Edit)preview->unsetCursor();}
     if(bar)bar->removeEventFilter(this);
-    delete layer.data();delete shell.data();
-}
-bool SpatialTools::setExpanded(bool expanded){
-    if(!draw||!rail)return false;
-    if(expanded_==expanded)return true;
-    if(!settingsPath_.isEmpty()){
-        QSettings settings(settingsPath_,QSettings::IniFormat);
-        settings.setValue("drawing/expanded",expanded);
-        settings.sync();
-        if(settings.status()!=QSettings::NoError)return false;
-    }
-    expanded_=expanded;
-    draw->setChecked(expanded_);
-    if(!expanded_){
-        ++colorEpoch;delete chooser.data();
-        select(SpatialMode::Edit);
-        if(liveSelected&&liveVisible)publishLive(true);
-    }
-    rail->setVisible(expanded_);
-    sync();
-    return true;
+    delete layer.data();delete rail.data();
 }
 void SpatialTools::cancelStroke(){strokeValid=false;stroke.points.clear();}
 void SpatialTools::setColor(QColor c){
@@ -183,7 +152,7 @@ void SpatialTools::reset(){
 }
 void SpatialTools::select(SpatialMode m){
     if(!edit||!preview)return;
-    if(m!=SpatialMode::Edit&&(!expanded_||!supported||!canvas||canvas().isEmpty()||nativePress||QApplication::mouseButtons()!=Qt::NoButton))
+    if(m!=SpatialMode::Edit&&(!supported||!canvas||canvas().isEmpty()||nativePress||QApplication::mouseButtons()!=Qt::NoButton))
         m=mode;
     cancelStroke();
     mode=m;
@@ -199,7 +168,14 @@ void SpatialTools::sync(){
     const bool usable=supported&&!size.isEmpty()&&bar->isVisible()&&preview->isVisible();
     if(!usable&&mode!=SpatialMode::Edit){cancelStroke();mode=SpatialMode::Edit;edit->setChecked(true);preview->unsetCursor();}
     if(liveVisible)publishLive(true);
-    if(draw){const QString title=liveVisible&&!expanded_?"Draw · LIVE ON":"Draw";if(draw->text()!=title)draw->setText(title);}
+    // Do not allow a narrow native toolbar or stylesheet to clip the labels.
+    // Re-evaluate on theme/font changes without changing width with layer state.
+    for(auto *v:{edit.data(),region.data(),arrow.data(),ink.data(),pick.data(),colorButton.data(),undo.data(),clear.data(),studio.data(),live.data(),air.data()}){
+        const int width=(v->text().isEmpty()?v->iconSize().width():v->fontMetrics().horizontalAdvance(v->text()))+10;
+        if(v->minimumWidth()!=width)v->setMinimumWidth(width);
+    }
+    const int statusWidth=status->fontMetrics().horizontalAdvance("PRIVATE · LIVE ON")+4;
+    if(status->minimumWidth()!=statusWidth)status->setMinimumWidth(statusWidth);
     for(auto *v:{region.data(),arrow.data(),ink.data()})v->setEnabled(usable&&!nativePress);
     pick->setEnabled(usable&&!nativePress&&bool(sampler));
     live->setEnabled(usable&&bool(publisher));air->setEnabled(bool(publisher)&&(usable||liveVisible));

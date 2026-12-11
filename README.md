@@ -191,7 +191,7 @@ of being clipped. The optional hamburger menu frees additional space.
 
 ### Preview drawing and telestration
 
-The native source toolbar sits above the preview. Click **Draw** to expand the drawing controls (collapsed by default). Use Region, Arrow or Ink for Private annotations, or switch to Live and **On air** for audience-visible ink. Pick samples the current video color; Undo and Clear affect only the selected layer. Drawing requires a fitted, unlocked X11 preview; Live and pixel sampling require ordinary (non-Studio-Mode) preview. Collapsing Draw returns to native editing while retaining marks and live output, with a visible LIVE ON indication. Changing scenes or hiding the entire native toolbar clears the marks. Soma annotation handoff is not implemented. See [preview controls](docs/user-guide.md#dockable-video-preview).
+The native source toolbar sits above the preview. Drawing tools and layer controls share one compact row. Use Region, Arrow or Ink for Private annotations, or switch to Live and **On air** for audience-visible ink. Pick samples the current video color; Undo and Clear affect only the selected layer. Drawing requires a fitted, unlocked X11 preview; Live and pixel sampling require ordinary (non-Studio-Mode) preview. Edit or Escape returns to native editing without clearing committed marks or changing live output. Changing scenes or hiding the native toolbar clears the marks. Soma annotation handoff is not implemented. See [preview controls](docs/user-guide.md#dockable-video-preview).
 
 ### Cue Deck
 

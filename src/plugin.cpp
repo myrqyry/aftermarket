@@ -849,7 +849,7 @@ static bool startCustomUi(){
             },[](QPointF point,std::function<void(QColor)> callback){
                 if(!spatialOutput||obs_frontend_preview_program_mode_active()){if(callback)callback({});return;}
                 spatialOutput->sample(point,std::move(callback));
-            },QFileInfo(stripConfigPath).dir().filePath("spatial-tools.ini"));
+            });
         }
     }
     if(auto *main=qobject_cast<QMainWindow*>(static_cast<QWidget*>(obs_frontend_get_main_window())))
@@ -915,10 +915,6 @@ static bool startCustomUi(){
         services.setCompactSourcePicker=[](bool enabled){
             return sourcePicker&&sourcePicker->setEnabled(enabled);
         };
-        if(spatialTools){
-            services.spatialToolsExpanded=[]{return spatialTools&&spatialTools->expanded();};
-            services.setSpatialToolsExpanded=[](bool on){return spatialTools&&spatialTools->setExpanded(on);};
-        }
         services.healthPlacement=[]{return healthStats?int(healthStats->placement()):0;};
         services.setHealthPlacement=[](int value){return healthStats&&healthStats->setPlacement(static_cast<augment::HealthPlacement>(value));};
         services.diskWarningGiB=[]{return healthStats?healthStats->diskWarningGiB():5;};

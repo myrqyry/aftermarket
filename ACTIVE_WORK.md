@@ -1,5 +1,12 @@
 # Active work
 
+## 2026-12-10 — Simplify drawing toolbar per Mat's correction
+
+- Supersedes FP-02 collapse design. Mat pointed out the controls already fit a single row; remove the Draw gate and its Settings toggle, retain the existing above-preview placement and Private/Live naming. All eleven controls plus status share a compact row with theme-owned colors, stable text widths and font-aware minimum sizes; old spatial-tools.ini is ignored, not deleted. Native Edit/Escape preserves committed marks/live output; hiding the native toolbar still resets both layers.
+- RED old collapsed toolbar; final 61/61 CTests, native spatial 31/31 and native Settings 18/18. Actual native screenshot /tmp/am-spatial-tools.2dBetd/single-row.png inspected: 557x36, all labels visible. Earlier geometry-only check missed clipped labels; final checks require adequate text/icon widths and status width. Native pixel test samples exact floating-point canvas center, not rounded integer center; actual red private background, green live drag/committed/native-Edit output and air-off red passed.
+- Docs updated. Local checkpoint only; no live installation or push of this new correction. Existing OBS X11 qualification scope applies; extremely narrow layouts and other window systems not qualified.
+
+
 ## 2026-12-10 — Cold-start audit closure: native hover fixture correction
 
 - Supersedes earlier FP-01 mixer defect hypothesis. Actual hit-test ancestry and global geometry demonstrated that an unrelated third-party PluginUpdate window covered the mixer in the disposable OBS host, despite --no-updater. The viewport was not proven to belong to Aftermarket. No production stacking change was warranted.

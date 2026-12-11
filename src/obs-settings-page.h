@@ -26,8 +26,6 @@ public:
         std::function<void(const QJsonObject&)> setRowStripes;
         std::function<bool()> compactSourcePickerEnabled;
         std::function<bool(bool)> setCompactSourcePicker;
-        std::function<bool()> spatialToolsExpanded;
-        std::function<bool(bool)> setSpatialToolsExpanded;
         std::function<bool()> healthStatsEnabled;
         std::function<bool(bool)> setHealthStats;
         std::function<int()> healthPlacement;

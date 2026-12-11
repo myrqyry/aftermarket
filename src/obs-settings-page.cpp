@@ -637,11 +637,6 @@ void ObsSettingsPage::attach(QDialog *dialog){
                                  "These actions are local to the dock.",panels.first);
     panelsHint->setWordWrap(true);
     dockGroup.second->addWidget(panelsHint);
-    if(services_.spatialToolsExpanded&&services_.setSpatialToolsExpanded){
-        auto drawingGroup=section(panels,"Preview drawing");
-        checkbox("spatial-tools","Show preview drawing and telestration tools",drawingGroup.second,drawingGroup.first,
-                 services_.spatialToolsExpanded())->setToolTip("Expand the Draw controls above the preview. Collapsing them returns to native editing and does not change on-air ink.");
-    }
     panels.second->addStretch(1);
 
     auto actionStrip=makeTab("Action strip");
@@ -839,11 +834,6 @@ bool ObsSettingsPage::commit(const std::shared_ptr<Entry> &entry){
             if(services_.setCompactSourcePicker(b))return true;
             e="Unable to save the Add Source picker setting.";
             return false;
-        });
-    if(services_.setSpatialToolsExpanded)
-        addFlag("spatial-tools",[this](bool b,QString &e){
-            if(services_.setSpatialToolsExpanded(b))return true;
-            e="Unable to save the preview drawing toolbar setting.";return false;
         });
     if(services_.setHealthStats)
         addFlag("health-stats",[this](bool b,QString &e){

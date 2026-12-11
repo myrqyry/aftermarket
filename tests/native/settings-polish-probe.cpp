@@ -71,10 +71,6 @@ static void next(){
  auto *overflow=dialog->findChild<QCheckBox*>("aftermarket-setting-hover-overflow");
  check("hover_overflow_default",overflow&&overflow->isChecked());
  if(overflow)overflow->setChecked(false);
- auto *drawing=dialog->findChild<QCheckBox*>("aftermarket-setting-spatial-tools");
- check("drawing_collapsed_default",drawing&&!drawing->isChecked());
- if(drawing)drawing->setChecked(true);
-
  tabs->setCurrentIndex(2);
  auto *knobs=dialog->findChild<QCheckBox*>("aftermarket-setting-knobs");
  auto *select=dialog->findChild<QPushButton*>("aftermarket-select-knob-sources");
@@ -135,9 +131,6 @@ static void next(){
     check("native_apply_persists",data.contains("#ff0000")&&data.contains("#00ff00"));
     const auto gradient=QJsonDocument::fromJson(data).object().value("gradient").toObject();
     QSettings titleSettings(QDir::homePath()+"/.config/obs-studio/plugin_config/aftermarket/dock-title-settings.ini",QSettings::IniFormat);
-    QSettings drawingSettings(QDir::homePath()+"/.config/obs-studio/plugin_config/aftermarket/spatial-tools.ini",QSettings::IniFormat);
-    auto *draw=mainWindow->findChild<QToolButton*>("aftermarket-spatial-draw");
-    check("native_drawing_persists",drawingSettings.value("drawing/expanded",false).toBool()&&draw&&draw->isChecked());
     check("native_overflow_persists",titleSettings.contains("title/hoverRevealOverflow")&&!titleSettings.value("title/hoverRevealOverflow").toBool());
     check("native_source_identity_persists",gradient.value("knobSources").toArray()==QJsonArray{"Fixture, offline"});
     check("native_dither_persists",gradient.value("dither").toBool()&&gradient.value("ditherStrength").toInt()==65&&gradient.value("ditherPattern").toString()=="noise"&&gradient.value("ditherPixelSize").toInt()==4&&gradient.value("ditherColorStep").toInt()==24);
