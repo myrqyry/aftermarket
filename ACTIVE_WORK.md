@@ -1,5 +1,11 @@
 # Active work
 
+## 2026-12-10 — Connected drawing-layer toggle
+
+- Mat requested connected Private/Live segments and disabled On air while editing Private. Joined palette-aware button faces with zero gap, retained exclusive native button group and keyboard access. Disabled On air retains checked state and explicit PRIVATE · LIVE ON status when ink is broadcasting. Returning to Live enables the control and preserves the prior on/off state, including an empty live layer. Retained existing first-entry auto-enable after scene reset; no rearming on subsequent layer switches. Native hide/scene resets unchanged.
+- RED focused regression on initial disabled state and zero-gap geometry. GREEN state preservation (including empty layer), 61/61 CTests and 36/36 native spatial checks including live program pixels, disabled click, and off-state round trip. Inspected actual native screenshots /tmp/am-spatial-tools.k7427z/{private-live-on,live-off}.png; joined segments and grey disabled state legible at 494x36. Linux X11 qualified; other platforms/themes not visually requalified. README and user guide updated. Local checkpoint only; no install or push.
+
+
 ## 2026-12-10 — Icon-only preview drawing tools
 
 - Mat requested familiar paint-program icons instead of text-heavy drawing controls. Cursor, rectangle, arrow, pencil, eyedropper, color swatch, undo and clear are icon-only; accessible names and descriptive tooltips retained. Private, Live, On air and status remain explicit text so broadcast state is unambiguous. Single-row geometry and native editing behavior preserved.

@@ -144,6 +144,26 @@ SpatialTools::SpatialTools(QWidget *b,QWidget *p,CanvasProvider provider,bool su
     row->addSpacing(6);
     studio=button("studio","Private","Private operator-only notes (not included in OBS program output)",false);
     live=button("live","Live","Edit audience-visible broadcast ink",false);
+    // Keep both buttons in the native tab order, but join their faces at
+    // a single seam. Palette roles follow the active OBS theme.
+    row->removeWidget(studio);row->removeWidget(live);
+    auto *segments=new QHBoxLayout;
+    segments->setContentsMargins(0,0,0,0);segments->setSpacing(0);
+    row->addLayout(segments);
+    segments->addWidget(studio);segments->addWidget(live);
+    const QString segmentStyle=
+        "QToolButton { padding: 1px 3px; margin: 0; min-width: 0; min-height: 0;"
+        " background: palette(button); color: palette(button-text); border: 1px solid palette(mid); }"
+        "QToolButton:checked { background: palette(highlight); color: palette(highlighted-text); }"
+        "QToolButton:hover:!checked { background: palette(midlight); }"
+        "QToolButton:disabled { color: palette(mid); }"
+        "QToolButton:focus { border-color: palette(highlight); }";
+    studio->setStyleSheet(segmentStyle+
+        "QToolButton { border-top-left-radius: 5px; border-bottom-left-radius: 5px;"
+        " border-top-right-radius: 0px; border-bottom-right-radius: 0px; }");
+    live->setStyleSheet(segmentStyle+
+        "QToolButton { border-top-left-radius: 0px; border-bottom-left-radius: 0px;"
+        " border-top-right-radius: 5px; border-bottom-right-radius: 5px; border-left: 0px; }");
     auto *layers=new QButtonGroup(rail);layers->setExclusive(true);
     for(auto *v:{studio.data(),live.data()}){v->setCheckable(true);layers->addButton(v);}
     studio->setChecked(true);
@@ -173,6 +193,7 @@ SpatialTools::SpatialTools(QWidget *b,QWidget *p,CanvasProvider provider,bool su
     QObject::connect(studio,&QToolButton::clicked,this,[this]{selectLayer(false);});
     QObject::connect(live,&QToolButton::clicked,this,[this]{selectLayer(true);});
     QObject::connect(air,&QToolButton::clicked,this,[this](bool on){
+        if(!liveSelected){air->setChecked(liveVisible);return;}
         if(on&&liveCanvas.isEmpty()&&canvas)liveCanvas=canvas();
         liveVisible=on;liveDirty=true;publishLive(true);sync();
     });
@@ -211,7 +232,8 @@ void SpatialTools::selectLayer(bool on){
     cancelStroke();
     if(on&&!publisher)on=false;
     liveSelected=on;
-    if(on&&!liveVisible&&liveObjects.isEmpty()){
+    if(on&&!liveVisited){
+        liveVisited=true;
         liveCanvas=canvas?canvas():QSize{};
         liveVisible=true;publishLive(true);
     }
@@ -220,7 +242,7 @@ void SpatialTools::selectLayer(bool on){
 }
 void SpatialTools::reset(){
     ++colorEpoch;cancelStroke();objects.clear();liveObjects.clear();markCanvas={};
-    liveVisible=false;liveSelected=false;publishLive(true);liveCanvas={};
+    liveVisible=false;liveSelected=false;liveVisited=false;publishLive(true);liveCanvas={};
     if(studio)studio->setChecked(true);
     select(SpatialMode::Edit);
 }
@@ -252,7 +274,8 @@ void SpatialTools::sync(){
     if(status->minimumWidth()!=statusWidth)status->setMinimumWidth(statusWidth);
     for(auto *v:{region.data(),arrow.data(),ink.data()})v->setEnabled(usable&&!nativePress);
     pick->setEnabled(usable&&!nativePress&&bool(sampler));
-    live->setEnabled(usable&&bool(publisher));air->setEnabled(bool(publisher)&&(usable||liveVisible));
+    live->setEnabled(usable&&bool(publisher));air->setEnabled(liveSelected&&bool(publisher)&&(usable||liveVisible));
+    air->setToolTip(liveSelected?"Show or hide live ink on program output":(liveVisible?"Live ink remains on air. Select Live to change it.":"Select Live to change on-air visibility."));
     air->setChecked(liveVisible);
     undo->setEnabled(!selectedMarks().isEmpty());clear->setEnabled(!selectedMarks().isEmpty()||strokeValid);
     const QString hint=!supported?"Unavailable":!usable?"Fit preview":liveSelected?(liveVisible?"LIVE":"LIVE HIDDEN"):(liveVisible?"PRIVATE · LIVE ON":"PRIVATE");

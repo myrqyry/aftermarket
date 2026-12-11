@@ -191,7 +191,7 @@ of being clipped. The optional hamburger menu frees additional space.
 
 ### Preview drawing and telestration
 
-The native source toolbar sits above the preview. Drawing tools use familiar paint icons in one compact row; hover for tool names. Private, Live and On air remain labeled. Use Region, Arrow or Ink for Private annotations, or switch to Live and **On air** for audience-visible ink. Pick samples the current video color; Undo and Clear affect only the selected layer. Drawing requires a fitted, unlocked X11 preview; Live and pixel sampling require ordinary (non-Studio-Mode) preview. Edit or Escape returns to native editing without clearing committed marks or changing live output. Changing scenes or hiding the native toolbar clears the marks. Soma annotation handoff is not implemented. See [preview controls](docs/user-guide.md#dockable-video-preview).
+The native source toolbar sits above the preview. Drawing tools use familiar paint icons in one compact row; hover for tool names. Private/Live is a connected layer toggle. On air is disabled while editing Private and preserves live output state across layer switches. Use Region, Arrow or Ink for Private annotations, or switch to Live and **On air** for audience-visible ink. Pick samples the current video color; Undo and Clear affect only the selected layer. Drawing requires a fitted, unlocked X11 preview; Live and pixel sampling require ordinary (non-Studio-Mode) preview. Edit or Escape returns to native editing without clearing committed marks or changing live output. Changing scenes or hiding the native toolbar clears the marks. Soma annotation handoff is not implemented. See [preview controls](docs/user-guide.md#dockable-video-preview).
 
 ### Cue Deck
 

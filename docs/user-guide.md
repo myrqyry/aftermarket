@@ -383,7 +383,7 @@ Aftermarket positions the existing native source toolbar above the preview
 when its UI is active. Properties, Filters, source-specific controls and the
 native context-toolbar visibility action remain OBS-owned. The original
 placement returns on Aftermarket UI teardown. The single-row drawing toolbar uses icon-only paint tools with tooltips and accessible names: cursor for Edit (native OBS), rectangle for Region, Arrow, pencil for Ink,
-Undo and Clear. Private, Live and On air retain explicit labels. Escape returns to native editing. Private marks are
+Undo and Clear. Private and Live form a connected layer toggle. On air is disabled in Private; the status still reports any live output. Switching back to Live preserves the existing on-air state. On first selecting Live after a scene reset, the existing auto-enable behavior is retained. Escape returns to native editing. Private marks are
 session-only and clear on scene changes or toolbar hiding. Drawing is
 currently enabled only on fitted, unlocked X11 previews; the annotations
 are not sent to Soma yet. The Private layer is operator-only; select Live to draw audience-visible ink and use **On air** to hide or restore it.

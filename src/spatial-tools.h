@@ -45,7 +45,7 @@ private:
     Sample sampler;
     QColor inkColor{Qt::white};
     quint64 colorEpoch=0;
-    bool liveSelected=false,liveVisible=false,liveDirty=false;
+    bool liveSelected=false,liveVisible=false,liveDirty=false,liveVisited=false;
     QSize liveCanvas;
     QPointer<QWidget> chooser;
     bool supported=false,ownedPress=false,nativePress=false,strokeValid=false;

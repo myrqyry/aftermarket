@@ -127,8 +127,9 @@ static void probe(){
         auto *air=main->findChild<QToolButton*>("aftermarket-spatial-air");
         auto *color=main->findChild<QToolButton*>("aftermarket-spatial-color");
         auto *pick=main->findChild<QToolButton*>("aftermarket-spatial-eyedropper");
-        check("layer_controls",live&&studio&&air&&color&&pick&&studio->text()=="Private"&&studio->isChecked()&&!air->isChecked()&&emptyChannel());
+        check("layer_controls",live&&studio&&air&&color&&pick&&studio->text()=="Private"&&studio->isChecked()&&!air->isChecked()&&!air->isEnabled()&&emptyChannel());
         if(!live||!studio||!air||!color||!pick){main->close();return;}
+        check("connected_layer_toggle",studio->geometry().right()+1==live->geometry().left()&&studio->height()==live->height());
         auto *sceneSource=obs_frontend_get_current_scene();
         auto *scene=obs_scene_from_source(sceneSource);
         auto *settings=obs_data_create();obs_data_set_int(settings,"color",0xff0000ff);
@@ -173,8 +174,13 @@ static void probe(){
                     sample([=](QColor edited){
                     check("native_edit_live_pixels",edited.isValid()&&edited.green()>180&&edited.red()<80);
                     check("live_controls_still_visible",live->isVisible()&&live->isChecked()&&air->isVisible()&&air->isChecked()&&liveChannel());
-                    studio->click();check("studio_switch_keeps_live",studio->isChecked()&&liveChannel()&&air->isChecked());
+                    studio->click();check("studio_switch_keeps_live",studio->isChecked()&&liveChannel()&&air->isChecked()&&!air->isEnabled());
+                    air->click();check("private_air_disabled",air->isChecked()&&liveChannel());
+                    rail->grab().save(qEnvironmentVariable("PRESET_ROOT")+"/private-live-on.png");
+                    live->click();check("live_air_enabled",live->isChecked()&&air->isEnabled()&&air->isChecked()&&liveChannel());
                     air->click();check("air_off_detaches",emptyChannel()&&!air->isChecked());
+                    studio->click();live->click();check("air_off_preserved",air->isEnabled()&&!air->isChecked()&&emptyChannel());
+                    rail->grab().save(qEnvironmentVariable("PRESET_ROOT")+"/live-off.png");
                     sample([=](QColor hidden){
                         check("air_off_pixels",hidden.isValid()&&hidden.red()>200&&hidden.green()<30);
                         air->click();check("air_restores",liveChannel());

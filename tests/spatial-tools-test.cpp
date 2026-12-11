@@ -71,6 +71,9 @@ int main(int argc,char **argv){
  auto *pick=bar->findChild<QToolButton*>("aftermarket-spatial-eyedropper");
  auto *color=bar->findChild<QToolButton*>("aftermarket-spatial-color");
  REQUIRE(live&&studio&&air&&pick&&color&&studio->isChecked()&&!airing&&aired.isEmpty());
+ REQUIRE(!air->isEnabled()&&studio->geometry().right()+1==live->geometry().left());
+ air->click();REQUIRE(!airing&&!air->isChecked());
+
  pick->click();mouse(preview,QEvent::MouseButtonPress,z);mouse(preview,QEvent::MouseButtonRelease,z);
  REQUIRE(tools.color()==QColor("#123456")&&tools.marks().size()==1);
  const QSize beforeLive=preview->size();
@@ -85,14 +88,25 @@ int main(int argc,char **argv){
  REQUIRE(studio->text()=="Private");
 
  REQUIRE(tools.marks().size()==1);
- studio->click();REQUIRE(studio->isChecked()&&aired.size()==1&&airing);
+ studio->click();REQUIRE(studio->isChecked()&&aired.size()==1&&airing&&!air->isEnabled()&&air->isChecked()&&status->text()=="PRIVATE · LIVE ON");
+ air->click();REQUIRE(airing&&air->isChecked());
+ live->click();REQUIRE(live->isChecked()&&air->isEnabled()&&air->isChecked());
  air->click();REQUIRE(!airing&&tools.liveMarks().size()==1);
+ studio->click();REQUIRE(!air->isEnabled()&&!air->isChecked());
+ live->click();REQUIRE(air->isEnabled()&&!air->isChecked()&&!airing);
  air->click();REQUIRE(airing&&aired.size()==1);
+ studio->click();
  arrow->click();
  mouse(preview,QEvent::MouseButtonPress,a);mouse(preview,QEvent::MouseButtonRelease,z);
  REQUIRE(tools.marks().size()==2);
  undo->click(); REQUIRE(tools.marks().size()==1);
  tools.reset(); REQUIRE(tools.marks().isEmpty()&&tools.liveMarks().isEmpty()&&!airing&&edit->isChecked());
+ // Even an empty live layer must remember an explicit off state.
+ live->click();REQUIRE(air->isEnabled()&&air->isChecked());
+ air->click();studio->click();live->click();
+ REQUIRE(air->isEnabled()&&!air->isChecked()&&!airing&&tools.liveMarks().isEmpty());
+ tools.reset();REQUIRE(!air->isEnabled()&&!air->isChecked());
+
  region->click();mouse(preview,QEvent::MouseButtonPress,a);
  allowed=false;mouse(preview,QEvent::MouseMove,z);mouse(preview,QEvent::MouseButtonRelease,z);
  REQUIRE(tools.marks().isEmpty()&&preview->releases==2);
