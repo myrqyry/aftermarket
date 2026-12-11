@@ -382,8 +382,8 @@ restored it. Also verified by Qt dock-layout regression tests.
 Aftermarket positions the existing native source toolbar above the preview
 when its UI is active. Properties, Filters, source-specific controls and the
 native context-toolbar visibility action remain OBS-owned. The original
-placement returns on Aftermarket UI teardown. The single-row drawing toolbar offers Edit (native OBS), Region, Arrow, Ink,
-Undo and Clear. Escape returns to native editing. Private marks are
+placement returns on Aftermarket UI teardown. The single-row drawing toolbar uses icon-only paint tools with tooltips and accessible names: cursor for Edit (native OBS), rectangle for Region, Arrow, pencil for Ink,
+Undo and Clear. Private, Live and On air retain explicit labels. Escape returns to native editing. Private marks are
 session-only and clear on scene changes or toolbar hiding. Drawing is
 currently enabled only on fitted, unlocked X11 previews; the annotations
 are not sent to Soma yet. The Private layer is operator-only; select Live to draw audience-visible ink and use **On air** to hide or restore it.

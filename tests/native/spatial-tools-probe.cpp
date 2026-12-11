@@ -92,6 +92,14 @@ static void probe(){
         oneRow=oneRow&&qAbs(status->geometry().center().y()-y)<=1&&rail->rect().contains(status->geometry())&&status->width()>=status->fontMetrics().horizontalAdvance("PRIVATE · LIVE ON");
         blog(LOG_INFO,"SPATIAL row width=%d height=%d controls=%d statusWidth=%d",rail->width(),rail->height(),int(controls.size()),status?status->width():0);
         check("single_row_private_default",oneRow);
+        bool icons=true;
+        for(const auto *id:{"edit","region","arrow","ink","eyedropper","undo","clear"}){
+            auto *button=rail->findChild<QToolButton*>(QString("aftermarket-spatial-")+id);
+            icons&=button&&button->toolButtonStyle()==Qt::ToolButtonIconOnly&&button->text().isEmpty()&&
+                !button->icon().isNull()&&!button->toolTip().isEmpty()&&!button->accessibleName().isEmpty();
+        }
+        check("paint_tool_icons",icons);
+
         rail->grab().save(qEnvironmentVariable("PRESET_ROOT")+"/single-row.png");
         region->click();
         const auto c=QRectF(QPointF(0,0),QSizeF(preview->size())).center();

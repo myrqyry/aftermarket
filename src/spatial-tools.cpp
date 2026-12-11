@@ -15,6 +15,7 @@
 #include <QPainterPath>
 #include <QToolButton>
 #include <cmath>
+#include <optional>
 namespace augment {
 QRectF spatialCanvas(QSize canvas,QSize viewport,qreal dpr){
     if(canvas.isEmpty()||viewport.isEmpty()||!std::isfinite(dpr)||dpr<=0)return {};
@@ -25,6 +26,79 @@ QRectF spatialCanvas(QSize canvas,QSize viewport,qreal dpr){
     return QRectF(QPointF((viewport.width()-size.width())/2.,(viewport.height()-size.height())/2.),size);
 }
 namespace {
+// Familiar paint-tool silhouettes, drawn in palette ink at the actual DPR.
+enum class PaintGlyph { Cursor, Rectangle, Arrow, Pencil, Eyedropper, Undo, Clear };
+QPixmap paintGlyph(PaintGlyph glyph,QColor ink,qreal dpr){
+    QPixmap pix(QSize(18,18)*dpr);
+    pix.setDevicePixelRatio(dpr);pix.fill(Qt::transparent);
+    QPainter p(&pix);p.setRenderHint(QPainter::Antialiasing);
+    p.scale(18./24,18./24);
+    p.setPen(QPen(ink,1.9,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
+    p.setBrush(Qt::NoBrush);
+    auto path=[&](std::initializer_list<QPointF> points,bool close=false){
+        QPainterPath shape;bool first=true;
+        for(const auto &point:points){if(first){shape.moveTo(point);first=false;}else shape.lineTo(point);}
+        if(close)shape.closeSubpath();
+        p.drawPath(shape);
+    };
+    switch(glyph){
+    case PaintGlyph::Cursor:
+        path({{5,3},{5,20},{10,15},{14,21},{17,19},{13,13},{20,12}},true);break;
+    case PaintGlyph::Rectangle:
+        p.drawRoundedRect(QRectF(3.5,5,17,14),1.5,1.5);break;
+    case PaintGlyph::Arrow:
+        path({{4,20},{20,4}});path({{12,4},{20,4},{20,12}});break;
+    case PaintGlyph::Pencil:
+        path({{4,20},{5.5,14.5},{16,4},{20,8},{9.5,18.5}},true);
+        path({{13.5,6.5},{17.5,10.5}});break;
+    case PaintGlyph::Eyedropper:
+        path({{14,5},{17,2.5},{21.5,7},{18.5,10},{20,11.5}});
+        path({{12.5,5.5},{18.5,11.5},{8.5,21},{4,21},{4,16.5},{12.5,8}});
+        path({{3,21},{1.8,22.2}});break;
+    case PaintGlyph::Undo:{
+        path({{8,4},{3,9},{8,14}});
+        QPainterPath curve;curve.moveTo(3,9);curve.lineTo(14,9);curve.cubicTo(23,9,23,20,14,20);curve.lineTo(10,20);p.drawPath(curve);break;
+    }
+    case PaintGlyph::Clear:
+        path({{5,6},{19,6}});path({{9,6},{9,3},{15,3},{15,6}});
+        path({{7,6},{8,21},{16,21},{17,6}});
+        path({{10.5,10},{10.5,17}});path({{13.5,10},{13.5,17}});break;
+    }
+    return pix;
+}
+class PaintToolButton final:public QToolButton{
+public:
+    PaintToolButton(PaintGlyph glyph,QWidget *parent):QToolButton(parent),glyph_(glyph){
+        setToolButtonStyle(Qt::ToolButtonIconOnly);setIconSize(QSize(18,18));refreshIcon();
+    }
+protected:
+    bool event(QEvent *event) override{
+        const bool result=QToolButton::event(event);
+        switch(event->type()){
+        case QEvent::PaletteChange:case QEvent::ApplicationPaletteChange:
+        case QEvent::StyleChange:case QEvent::ScreenChangeInternal:
+        case QEvent::Show:refreshIcon();break;
+        default:break;
+        }
+        return result;
+    }
+private:
+    void refreshIcon(){
+        QIcon icon;
+        QList<qreal> ratios{1.,2.};
+        if(!ratios.contains(devicePixelRatioF()))ratios.append(devicePixelRatioF());
+        const auto pal=palette();
+        for(auto dpr:ratios)
+            for(auto mode:{QIcon::Normal,QIcon::Active,QIcon::Selected,QIcon::Disabled}){
+                const auto group=mode==QIcon::Disabled?QPalette::Disabled:QPalette::Active;
+                const auto normal=paintGlyph(glyph_,pal.color(group,QPalette::ButtonText),dpr);
+                icon.addPixmap(normal,mode,QIcon::Off);
+                icon.addPixmap(paintGlyph(glyph_,pal.color(group,mode==QIcon::Disabled?QPalette::ButtonText:QPalette::HighlightedText),dpr),mode,QIcon::On);
+            }
+        setIcon(icon);
+    }
+    PaintGlyph glyph_;
+};
 class InkLayer final:public QWidget{
 public:
     explicit InkLayer(QWidget *parent):QWidget(parent,Qt::Tool|Qt::FramelessWindowHint|Qt::WindowDoesNotAcceptFocus|Qt::WindowTransparentForInput){
@@ -51,22 +125,22 @@ SpatialTools::SpatialTools(QWidget *b,QWidget *p,CanvasProvider provider,bool su
     rail=new QWidget(bar);rail->setObjectName("aftermarket-spatial-toolbar");
     auto *row=new QHBoxLayout(rail);row->setContentsMargins(0,0,0,0);row->setSpacing(2);
     auto *group=new QButtonGroup(rail);group->setExclusive(true);
-    auto button=[&](const QString &id,const QString &label,const QString &tip,bool checkable){
-        auto *v=new QToolButton(rail);v->setObjectName("aftermarket-spatial-"+id);v->setText(label);
+    auto button=[&](const QString &id,const QString &label,const QString &tip,bool checkable,std::optional<PaintGlyph> glyph={}){
+        QToolButton *v=glyph?static_cast<QToolButton*>(new PaintToolButton(*glyph,rail)):new QToolButton(rail);v->setObjectName("aftermarket-spatial-"+id);v->setText(glyph?QString{}:label);
         v->setToolTip(tip);v->setAccessibleName(tip);v->setAutoRaise(true);v->setCheckable(checkable);
         // Only compact the spacing; colors, checked state and borders remain theme-owned.
         v->setStyleSheet("QToolButton { padding: 1px 3px; margin: 0; min-width: 0; min-height: 0; }");
         row->addWidget(v);if(checkable)group->addButton(v);return v;
     };
-    edit=button("edit","Edit","Native select, move and transform",true);
-    region=button("region","Region","Draw a layout region on the selected layer",true);
-    arrow=button("arrow","Arrow","Draw a movement arrow on the selected layer",true);
-    ink=button("ink","Ink","Draw freehand on the selected layer",true);
-    pick=button("eyedropper","Pick","Sample a color from the visible preview",true);
+    edit=button("edit","Edit","Native select, move and transform",true,PaintGlyph::Cursor);
+    region=button("region","Region","Draw a layout region on the selected layer",true,PaintGlyph::Rectangle);
+    arrow=button("arrow","Arrow","Draw a movement arrow on the selected layer",true,PaintGlyph::Arrow);
+    ink=button("ink","Ink","Draw freehand on the selected layer",true,PaintGlyph::Pencil);
+    pick=button("eyedropper","Pick","Sample a color from the visible preview",true,PaintGlyph::Eyedropper);
     colorButton=button("color","","Choose ink color",false);
     colorButton->setIconSize(QSize(18,18));
-    undo=button("undo","↶","Undo last mark on selected layer",false);
-    clear=button("clear","Clear","Clear selected layer",false);
+    undo=button("undo","Undo","Undo last mark on selected layer",false,PaintGlyph::Undo);
+    clear=button("clear","Clear","Clear selected layer",false,PaintGlyph::Clear);
     row->addSpacing(6);
     studio=button("studio","Private","Private operator-only notes (not included in OBS program output)",false);
     live=button("live","Live","Edit audience-visible broadcast ink",false);

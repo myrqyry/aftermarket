@@ -41,6 +41,16 @@ int main(int argc,char **argv){
  REQUIRE(rail);
  const auto buttons=rail->findChildren<QToolButton*>(QString(),Qt::FindDirectChildrenOnly);
  REQUIRE(buttons.size()==11);
+ for(const auto *id:{"edit","region","arrow","ink","eyedropper","undo","clear"}){
+   auto *button=rail->findChild<QToolButton*>(QString("aftermarket-spatial-")+id);
+   REQUIRE(button&&button->toolButtonStyle()==Qt::ToolButtonIconOnly&&!button->icon().isNull()&&
+       button->text().isEmpty()&&!button->toolTip().isEmpty()&&!button->accessibleName().isEmpty());
+ }
+ const auto initialInk=edit->icon().pixmap(QSize(18,18)).toImage();
+ auto changedPalette=edit->palette();changedPalette.setColor(QPalette::ButtonText,Qt::magenta);
+ edit->setPalette(changedPalette);app.processEvents();
+ REQUIRE(edit->icon().pixmap(QSize(18,18)).toImage()!=initialInk);
+
  const int center=edit->geometry().center().y();
  for(auto *button:buttons)
    REQUIRE(button->isVisible()&&button->width()>=(button->text().isEmpty()?button->iconSize().width():button->fontMetrics().horizontalAdvance(button->text()))+6&&qAbs(button->geometry().center().y()-center)<=1&&rail->rect().contains(button->geometry()));

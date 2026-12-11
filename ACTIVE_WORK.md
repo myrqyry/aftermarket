@@ -1,5 +1,11 @@
 # Active work
 
+## 2026-12-10 — Icon-only preview drawing tools
+
+- Mat requested familiar paint-program icons instead of text-heavy drawing controls. Cursor, rectangle, arrow, pencil, eyedropper, color swatch, undo and clear are icon-only; accessible names and descriptive tooltips retained. Private, Live, On air and status remain explicit text so broadcast state is unambiguous. Single-row geometry and native editing behavior preserved.
+- Palette-aware original glyphs with normal, checked and disabled pixmaps, DPR variants, refresh on theme/palette/screen changes; no external icon dependency. RED old text buttons; GREEN icon and palette-change regression, 61/61 CTests, native spatial 32/32 including actual program pixels. Inspected native screenshot /tmp/am-spatial-tools.1a3m8x/single-row.png: 496x36, readable glyphs and state labels. Linux X11 tested; other window systems and all themes not qualified. Docs updated. Local commit only, not installed or pushed.
+
+
 ## 2026-12-10 — Simplify drawing toolbar per Mat's correction
 
 - Supersedes FP-02 collapse design. Mat pointed out the controls already fit a single row; remove the Draw gate and its Settings toggle, retain the existing above-preview placement and Private/Live naming. All eleven controls plus status share a compact row with theme-owned colors, stable text widths and font-aware minimum sizes; old spatial-tools.ini is ignored, not deleted. Native Edit/Escape preserves committed marks/live output; hiding the native toolbar still resets both layers.
