@@ -629,7 +629,7 @@ GPLv3 historical diagnostics SDK maintained in Soma. Select a saved OBS log,
 a Windows-format OBS crash report, or a completed recording for local
 FFprobe metadata inspection, or explicitly check the native recording
 destination. No raw report upload, automatic repair, or recording start.
-Only sanitized findings are copyable from this separate dialog. The media
+Only sanitized findings are copyable from this separate dialog. Compatible Pluginarium builds can also open it from their Installed page through the optional `aftermarket-historical-diagnostics-v1` GUI action. The action opens a local review only, with no report payload or repair authority. The action is disabled in safe mode; its review dialog is retired on collection change or teardown. The media
 probe requires local FFprobe; it is not playback verification. Text file
 and filesystem metadata reads are bounded but synchronous. Linux core dumps
 and macOS crash reports are unsupported.

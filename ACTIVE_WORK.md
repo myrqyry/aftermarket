@@ -5140,3 +5140,22 @@ Existing live counter refresh and closure passed. Synthetic Windows report,
 not a real crash; no full playback verification, native Windows/macOS
 qualification or live installation. Text/metadata file reads remain synchronous.
 No push. Evidence in ignored build/diagnostics-evidence.
+
+## 2026-12-11 — Optional Pluginarium historical review endpoint
+
+Versioned direct main-window QAction aftermarket-historical-diagnostics-v1
+opens the same local HistoricalDiagnostics dialog with no request payload,
+report transfer or mutation authority. Available only when UI active and
+frontend ready; native Settings modal must have the exact expected identity
+and QObject ownership under the host main window. The direct dialog is
+retired during collection change, safe-mode suspension and teardown.
+Recording metadata helper shared with the existing dashboard entry.
+Pluginarium's separate GPLv2-family distribution does not copy or link the
+GPLv3 parser implementation. Initial paired host test failed because QWidget
+ancestry stops at window boundaries; corrected to QObject ownership and
+retested. Real isolated OBS pair passed two Settings rounds with local
+log import, sanitized module-load report, return to Settings. Standalone
+Pluginarium absent-provider path passed separately. Aftermarket native build
+and full 61/61 CTests (36.98s) passed. Evidence retained in Pluginarium
+build_x86_64/host-evidence/historical-paired. No live install or push;
+paired native Tools-window path and safe-mode lifecycle not directly exercised.

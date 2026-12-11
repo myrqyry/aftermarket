@@ -132,6 +132,8 @@ static std::unique_ptr<augment::ObsSettingsPage> nativeSettings;
 static std::unique_ptr<augment::SourcePicker> sourcePicker;
 static std::unique_ptr<augment::HealthStats> healthStats;
 static QPointer<augment::DiagnosticsDashboard> diagnosticsDashboard;
+static QPointer<QAction> historicalDiagnosticsEndpoint;
+static QPointer<augment::HistoricalDiagnostics> historicalReview;
 static std::unique_ptr<augment::HealthResources> healthResources;
 static std::unique_ptr<os_cpu_usage_info_t,decltype(&os_cpu_usage_info_destroy)> healthCpu(nullptr,os_cpu_usage_info_destroy);
 static std::unique_ptr<augment::NativePluginIcons> nativePluginIcons;
@@ -144,6 +146,39 @@ static QString mixerOrderScene(){
 
 static std::unique_ptr<augment::EmergencyRecovery> emergency;
 static bool uiActive=false,frontendReady=false;
+static QJsonObject historicalRecordingHealth(){
+    const bool active=obs_frontend_recording_active();
+    char *directory=obs_frontend_get_current_record_output_path();
+    char *last=active?nullptr:obs_frontend_get_last_recording();
+    auto report=synapse::recording_health(QString::fromUtf8(directory?directory:""),
+        QString::fromUtf8(last?last:""),active);
+    bfree(directory);bfree(last);
+    return report;
+}
+static void openHistoricalReview(){
+    if(!uiActive||!frontendReady)return;
+    auto *main=static_cast<QWidget*>(obs_frontend_get_main_window());
+    if(!main)return;
+    if(historicalReview){
+        historicalReview->raise();historicalReview->activateWindow();return;
+    }
+    // Native Settings is modal. Parent to that exact dialog when invoked
+    // from its Installed page, not to a blocked sibling window.
+    auto *parent=main;
+    if(auto *modal=QApplication::activeModalWidget()){
+        // QWidget::isAncestorOf stops at a top-level dialog boundary.
+        // Follow QObject ownership instead, still require native Settings.
+        QObject *owner=modal;
+        while(owner&&owner!=main)owner=owner->parent();
+        if(modal->objectName()!="OBSBasicSettings"||owner!=main)return;
+        parent=modal;
+    }
+    historicalReview=new augment::HistoricalDiagnostics(parent,historicalRecordingHealth,
+        []{return obs_frontend_recording_active();});
+    historicalReview->setAttribute(Qt::WA_DeleteOnClose);
+    historicalReview->open();
+}
+
 static void setHealthResources(bool enabled){
     if(enabled){
         if(!healthResources){healthResources=std::make_unique<augment::HealthResources>();healthResources->start();}
@@ -691,6 +726,8 @@ static bool showSourceInspector(const augment::QuickFindEntry *entry=nullptr){
     dock->show();dock->raise();sourceInspector->refresh();return true;
 }
 static void stopCustomUi(){
+    if(historicalDiagnosticsEndpoint)historicalDiagnosticsEndpoint->setEnabled(false);
+    delete historicalReview.data();
     if(cueImportEndpoint)cueImportEndpoint->setEnabled(false);
     if(midiManager)midiManager->suspend();
     // The recovery marker is written before this runs. Do not touch the OBS
@@ -1021,6 +1058,7 @@ static bool startCustomUi(){
     if(healthStats&&commandCenter)healthStats->setCommandField(commandCenter->launcher());
     if(toolsMenu)toolsMenu->setState(true,frontendReady);
     if(cueImportEndpoint)cueImportEndpoint->setEnabled(frontendReady);
+    if(historicalDiagnosticsEndpoint)historicalDiagnosticsEndpoint->setEnabled(frontendReady);
     if(midiManager&&frontendReady)midiManager->setContext(actionCollection(),true);
     return true;
 }
@@ -1028,6 +1066,7 @@ static void cleanupUi(){
     stopCustomUi();
     emergency.reset(); // remove key filter before deleting the tool actions
     delete cueImportEndpoint.data();
+    delete historicalDiagnosticsEndpoint.data();
     toolsMenu.reset();
     cueDeck.reset();
     dockLayouts.reset();
@@ -1050,8 +1089,10 @@ static void frontendEvent(enum obs_frontend_event event, void *) {
         if(event==OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGED&&frontendReady&&uiActive)midiManager->setContext(actionCollection(),true);
     }
     if(event==OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGING||
-       event==OBS_FRONTEND_EVENT_SCENE_COLLECTION_CLEANUP)
+       event==OBS_FRONTEND_EVENT_SCENE_COLLECTION_CLEANUP){
         delete diagnosticsDashboard.data();
+        delete historicalReview.data();
+    }
     if(event==OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGING||
        event==OBS_FRONTEND_EVENT_SCENE_COLLECTION_CLEANUP)
         sourceActions.clear();
@@ -1087,6 +1128,7 @@ static void frontendEvent(enum obs_frontend_event event, void *) {
         if(midiManager&&uiActive)midiManager->setContext(actionCollection(),true);
         if(toolsMenu)toolsMenu->setState(uiActive,frontendReady);
         if(cueImportEndpoint)cueImportEndpoint->setEnabled(uiActive&&frontendReady);
+        if(historicalDiagnosticsEndpoint)historicalDiagnosticsEndpoint->setEnabled(uiActive&&frontendReady);
         if(actionStrip)actionStrip->refresh();
         if(uiActive&&controller&&controller->mixerBacksideEnabled()&&mixerRetry)
             mixerRetry->start();
@@ -1234,6 +1276,12 @@ MODULE_EXPORT bool obs_module_load(void) {
             workspace->trigger();
             if(inspector)inspector->selectCueDeck();
         });
+    if(mainWindow){
+        historicalDiagnosticsEndpoint=new QAction(mainWindow);
+        historicalDiagnosticsEndpoint->setObjectName("aftermarket-historical-diagnostics-v1");
+        historicalDiagnosticsEndpoint->setEnabled(uiActive&&frontendReady);
+        QObject::connect(historicalDiagnosticsEndpoint,&QAction::triggered,controller,[]{openHistoricalReview();});
+    }
     if(mainWindow)cueImportEndpoint=synapse::cue_v1::register_endpoint(mainWindow,synapse::cue_v1::import_endpoint,
         [](const QString &operation,const QString &payload,const QString &name)->synapse::cue_v1::Result{
             if(operation!="save"||!frontendReady||!uiActive||!cueDeck||cueDeck->running()||!toolsMenu)
@@ -1279,15 +1327,7 @@ MODULE_EXPORT bool obs_module_load(void) {
                             const QString directory=path?QString::fromUtf8(path):QString{};
                             if(path)bfree(path);
                             return healthResources->latest(directory).gpuMemory;
-                        },[]{
-                            const bool active=obs_frontend_recording_active();
-                            char *directory=obs_frontend_get_current_record_output_path();
-                            char *last=active?nullptr:obs_frontend_get_last_recording();
-                            auto report=synapse::recording_health(QString::fromUtf8(directory?directory:""),
-                                QString::fromUtf8(last?last:""),active);
-                            bfree(directory);bfree(last);
-                            return report;
-                        },[]{return obs_frontend_recording_active();});
+                        },historicalRecordingHealth,[]{return obs_frontend_recording_active();});
                     diagnosticsDashboard->setAttribute(Qt::WA_DeleteOnClose);
                 }
                 diagnosticsDashboard->show();diagnosticsDashboard->raise();diagnosticsDashboard->activateWindow();
