@@ -9,6 +9,13 @@
 #include <QPushButton>
 #include <QPointer>
 #include <QTimer>
+#include <QFileDialog>
+#include <QLineEdit>
+#include <QPlainTextEdit>
+#include <QThread>
+#include <QElapsedTimer>
+#include <QFileInfo>
+#include <util/bmem.h>
 OBS_DECLARE_MODULE()
 namespace {
 obs_source_t *cache=nullptr,*tracker=nullptr;
@@ -50,6 +57,41 @@ void probe(){
   check("missing_group",cell(table,"Counter fixture","Shared captures",3)=="Unavailable");
   check("manual_default",live&&!live->isChecked()&&reads==1);
   if(!dialog||!table||!live||!refresh){main->close();return;}
+  auto *historical=dialog->findChild<QPushButton*>("aftermarket-diagnostics-historical");
+  if(historical)historical->click();
+  qApp->processEvents();
+  auto *history=dialog->findChild<QDialog*>("aftermarket-historical-diagnostics");
+  auto *review=history?history->findChild<QPlainTextEdit*>("aftermarket-historical-review"):nullptr;
+  auto *clear=history?history->findChild<QPushButton*>("aftermarket-historical-clear"):nullptr;
+  auto choose=[&](const char *id,const QString &path,const QString &expected){
+    auto *button=history?history->findChild<QPushButton*>(id):nullptr;
+    if(!button||!review)return false;
+    button->click();qApp->processEvents();
+    auto *picker=qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
+    auto *filename=picker?picker->findChild<QLineEdit*>("fileNameEdit"):nullptr;
+    if(!filename)return false;
+    filename->setText(qEnvironmentVariable("DIAG_ROOT")+"/"+path);
+    QMetaObject::invokeMethod(picker,"accept",Qt::DirectConnection);
+    QElapsedTimer elapsed;elapsed.start();
+    while(!review->toPlainText().contains(expected)&&elapsed.elapsed()<5000){
+      qApp->processEvents();QThread::msleep(10);
+    }
+    return review->toPlainText().contains(expected)&&!review->toPlainText().contains("PRIVATE_HISTORY");
+  };
+  check("historical_log",choose("aftermarket-historical-log","PRIVATE_HISTORY_LOG.txt","Encoder error"));
+  check("historical_crash",choose("aftermarket-historical-crash","PRIVATE_HISTORY_CRASH.txt","access violation")&&review->toPlainText().contains("not a root-cause verdict"));
+  auto *storage=history?history->findChild<QPushButton*>("aftermarket-historical-storage"):nullptr;
+  if(storage)storage->click();
+  char *destinationPath=obs_frontend_get_current_record_output_path();
+  const QString destination=QString::fromUtf8(destinationPath?destinationPath:"");
+  bfree(destinationPath);
+  const QFileInfo destinationInfo(destination);
+  const auto expectedDestination=destination.isEmpty()||!destinationInfo.isAbsolute()?"unknown":!destinationInfo.exists()?"missing":destinationInfo.isDir()?"directory exists":"not a directory";
+  check("historical_storage",review&&review->toPlainText().contains(QString("Configured destination: ")+expectedDestination)&&review->toPlainText().contains("not verified playable")&&!review->toPlainText().contains(qEnvironmentVariable("DIAG_ROOT")));
+  check("historical_media",choose("aftermarket-historical-probe","PRIVATE_HISTORY_MEDIA.mkv","160 × 90")&&review->toPlainText().contains("Audio streams: 1")&&review->toPlainText().contains("not a full decode"));
+  if(clear)clear->click();
+  check("historical_clear",review&&review->toPlainText().isEmpty()&&clear&&!clear->isEnabled()&&reads==1&&!obs_frontend_recording_active());
+  if(history)history->close();
   captures+=5;refresh->click();
   check("manual_delta",cell(table,"Counter fixture","Submitted captures",4)=="+5");
   action->trigger();

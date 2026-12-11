@@ -5122,3 +5122,21 @@ snapshot remains unavailable rather than a valid zero sample. Native build,
 actual tooltip sampled render budget, cumulative frame counters, storage and
 resource observations; themed warning, placement, settings and disable passed.
 No live install or push. Historical report reuse is not part of this change.
+
+## 2026-12-11 — Shared historical diagnostics in native dashboard
+
+Plugin diagnostics → Historical reports opens a separate local review dialog.
+Explicit saved log/Windows crash selection, native recording destination
+metadata and asynchronous selected-media FFprobe inspection; clear/cancel
+and copy sanitized findings. No automatic capture, repair, model request
+or new live poller. Four GPLv3 SDK snapshots match canonical Soma commit
+5b3711a; original OBS Helper MIT notice retained in the existing packaged
+third-party notice asset, verified in private stage. GPLv2-family consumers
+not changed. Focused UI RED missing action, GREEN explicit file selection,
+redaction, unrecognized crash rejection and clear. Full native build and
+61/61 CTests (37.60s); real isolated OBS dashboard 16/16, including five
+historical checks and actual generated H.264/AAC MKV metadata via FFprobe.
+Existing live counter refresh and closure passed. Synthetic Windows report,
+not a real crash; no full playback verification, native Windows/macOS
+qualification or live installation. Text/metadata file reads remain synchronous.
+No push. Evidence in ignored build/diagnostics-evidence.

@@ -4,6 +4,11 @@
 #include <QCheckBox>
 #include <QPushButton>
 #include <QLabel>
+#include <QFileDialog>
+#include <QPlainTextEdit>
+#include <QTemporaryFile>
+#include <QDir>
+#include <QLineEdit>
 #include <iostream>
 #define CHECK(x) do{if(!(x)){std::cerr<<__LINE__<<" "<<#x<<"\n";return 1;}}while(0)
 using namespace augment;
@@ -50,6 +55,34 @@ int main(int argc,char**argv){
   CHECK(summary->text().contains("2.0 / 8.0 GiB")&&summary->text().contains("16.0 KiB / 256.0 MiB"));
   CHECK(summary->text().contains("HyperShader graph reservations: 256.0 KiB"));
   CHECK(summary->text().contains("Current cache allowance: 0 B"));
+  // Historical reports are explicit, local, independent of the live refresh.
+  auto *historical=dialog.findChild<QPushButton*>("aftermarket-diagnostics-historical");
+  CHECK(historical);
+  historical->click();app.processEvents();
+  auto *history=dialog.findChild<QDialog*>("aftermarket-historical-diagnostics");
+  CHECK(history&&history->isVisible()&&reads==1);
+  auto *log=history->findChild<QPushButton*>("aftermarket-historical-log");
+  auto *crash=history->findChild<QPushButton*>("aftermarket-historical-crash");
+  auto *clear=history->findChild<QPushButton*>("aftermarket-historical-clear");
+  auto *review=history->findChild<QPlainTextEdit*>("aftermarket-historical-review");
+  CHECK(log&&crash&&clear&&review&&review->isReadOnly()&&!clear->isEnabled());
+  QTemporaryFile localLog(QDir::tempPath()+"/history-log-XXXXXX.txt");
+  CHECK(localLog.open()&&localLog.write("12:00:01.001: NVENC error: PRIVATE_HISTORY\n")>0&&localLog.flush());
+  auto choose=[&](QPushButton *button,const QString &path){
+    button->click();app.processEvents();
+    auto *picker=qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
+    if(!picker)return false;
+    auto *filename=picker->findChild<QLineEdit*>("fileNameEdit");
+    if(!filename)return false;
+    filename->setText(path);app.processEvents();
+    QMetaObject::invokeMethod(picker,"accept",Qt::DirectConnection);app.processEvents();return true;
+  };
+  CHECK(choose(log,localLog.fileName()));
+  CHECK(review->toPlainText().contains("Encoder")&&!review->toPlainText().contains("PRIVATE_HISTORY")&&clear->isEnabled()&&reads==1);
+  CHECK(choose(crash,localLog.fileName()));
+  CHECK(review->toPlainText().contains("Unrecognized OBS Windows crash report"));
+  clear->click();CHECK(review->toPlainText().isEmpty()&&!clear->isEnabled());
+  history->close();app.processEvents();
   auto *stableCell=table->item(0,0);
   sample.instances[0].metrics[0].value=125;
   sample.instances[1].metrics[0].value=9;

@@ -1279,7 +1279,15 @@ MODULE_EXPORT bool obs_module_load(void) {
                             const QString directory=path?QString::fromUtf8(path):QString{};
                             if(path)bfree(path);
                             return healthResources->latest(directory).gpuMemory;
-                        });
+                        },[]{
+                            const bool active=obs_frontend_recording_active();
+                            char *directory=obs_frontend_get_current_record_output_path();
+                            char *last=active?nullptr:obs_frontend_get_last_recording();
+                            auto report=synapse::recording_health(QString::fromUtf8(directory?directory:""),
+                                QString::fromUtf8(last?last:""),active);
+                            bfree(directory);bfree(last);
+                            return report;
+                        },[]{return obs_frontend_recording_active();});
                     diagnosticsDashboard->setAttribute(Qt::WA_DeleteOnClose);
                 }
                 diagnosticsDashboard->show();diagnosticsDashboard->raise();diagnosticsDashboard->activateWindow();

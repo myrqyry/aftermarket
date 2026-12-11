@@ -624,8 +624,19 @@ modify, and redistribute it under those terms. When distributing binaries,
 provide the corresponding source as required by the GPL. The canonical
 source repository is https://github.com/myrqyry/aftermarket.
 
+The Diagnostics dashboard's **Historical reports…** dialog reuses the
+GPLv3 historical diagnostics SDK maintained in Soma. Select a saved OBS log,
+a Windows-format OBS crash report, or a completed recording for local
+FFprobe metadata inspection, or explicitly check the native recording
+destination. No raw report upload, automatic repair, or recording start.
+Only sanitized findings are copyable from this separate dialog. The media
+probe requires local FFprobe; it is not playback verification. Text file
+and filesystem metadata reads are bounded but synchronous. Linux core dumps
+and macOS crash reports are unsupported.
+
 The bundled libebur128 library and its queue header retain their original
 MIT and BSD-3-Clause terms; see the [third-party notices](third_party/libebur128/THIRD_PARTY_NOTICES.txt).
+Adapted OBS Helper log signatures retain their MIT notice in the same packaged third-party notices.
 OBS Studio, Qt, and separately installed companion plugins retain their own
 licenses. This license does not imply endorsement by their maintainers.
 

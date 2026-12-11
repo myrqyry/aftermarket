@@ -1,6 +1,7 @@
 #pragma once
 #include "plugin-diagnostics.h"
 #include "health-resources.h"
+#include "historical-diagnostics.h"
 #include <QDialog>
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -26,7 +27,8 @@ class DiagnosticsDashboard final:public QDialog {
 public:
     using Provider=std::function<DiagnosticSnapshot()>;
     using MemoryProvider=std::function<std::optional<GpuMemorySample>()>;
-    DiagnosticsDashboard(QWidget *parent,Provider provider,MemoryProvider memory)
+    DiagnosticsDashboard(QWidget *parent,Provider provider,MemoryProvider memory,
+                         HistoricalDiagnostics::RecordingReader recording={},HistoricalDiagnostics::ActiveReader active={})
         :QDialog(parent),provider_(std::move(provider)),memory_(std::move(memory)){
         setObjectName("aftermarket-diagnostics-dashboard");
         setWindowTitle("Plugin diagnostics");
@@ -66,6 +68,17 @@ public:
         live_->setObjectName("aftermarket-diagnostics-live");
         retry_=new QPushButton("Retry selected model",this);retry_->setObjectName("aftermarket-diagnostics-retry");retry_->setEnabled(false);
         actions->addWidget(refresh);actions->addWidget(retry_);actions->addWidget(copy);actions->addWidget(live_);actions->addStretch();
+        auto *history=new QPushButton("Historical reports…",this);
+        history->setObjectName("aftermarket-diagnostics-historical");
+        actions->insertWidget(actions->count()-1,history);
+        connect(history,&QPushButton::clicked,this,[this,recording=std::move(recording),active=std::move(active)]{
+            if(auto *existing=findChild<QDialog*>("aftermarket-historical-diagnostics",Qt::FindDirectChildrenOnly)){
+                existing->raise();existing->activateWindow();return;
+            }
+            auto *dialog=new HistoricalDiagnostics(this,recording,active);
+            dialog->setAttribute(Qt::WA_DeleteOnClose);
+            dialog->open();
+        });
         auto *close=new QPushButton("Close",this);actions->addWidget(close);
         layout->addLayout(actions);
         timer_.setInterval(1000);
