@@ -2,6 +2,7 @@
 #include <QObject>
 #include <QTimer>
 #include <functional>
+#include <memory>
 namespace augment {
 // Bounded, cancelable attempt to attach to a plugin/dock that may initialize
 // after OBS_FRONTEND_EVENT_FINISHED_LOADING. Never modifies the dock itself.
@@ -15,9 +16,9 @@ public:
     bool pending() const;
     int attempts() const;
 private:
-    std::function<bool()> attach_;
+    std::shared_ptr<std::function<bool()>> attach_;
     QTimer timer_;
     int attempts_=0,maxAttempts_=8;
-    bool pending_=false;
+    bool pending_=false, attempting_=false;
 };
 }

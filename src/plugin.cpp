@@ -594,6 +594,7 @@ static bool setHamburgerMenuBar(bool enabled) {
     return compactBar->setEnabled(main->menuBar(),enabled);
 }
 static bool setAudioMixerBackside(bool enabled) {
+    if(!enabled&&mixerRetry)mixerRetry->cancel();
     if(!dockFaces)return false;
     auto *main=static_cast<QMainWindow*>(obs_frontend_get_main_window());
     if(!main)return !enabled;
