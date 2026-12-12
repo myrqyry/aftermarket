@@ -8,6 +8,10 @@
 #include "motion.h"
 #include "gradient.h"
 #include <QElapsedTimer>
+#include <QDateTime>
+#ifdef Q_OS_UNIX
+#include <sys/stat.h>
+#endif
 #include <QFileSystemWatcher>
 #include <QPaintEvent>
 #include <QtMath>
@@ -237,10 +241,45 @@ bool validListRows(const QJsonValue &value){
     }
     return true;
 }
+// Compare file identity and metadata without opening/reading the content.
+// Unix uses nanosecond mtime/ctime and inode to recognize same-size writes
+// and atomic replacements even before Qt delivers its watcher event.
+struct RuleStamp {
+    bool exists=false;
+    quint64 device=0,inode=0;
+    qint64 size=0,modified=0,modifiedSub=0,changed=0,changedSub=0;
+    bool operator==(const RuleStamp &o)const{
+        return exists==o.exists&&device==o.device&&inode==o.inode&&size==o.size&&
+            modified==o.modified&&modifiedSub==o.modifiedSub&&changed==o.changed&&changedSub==o.changedSub;
+    }
+};
+RuleStamp ruleStamp(const QString &path){
+#ifdef Q_OS_UNIX
+    struct stat info{};
+    if(::stat(QFile::encodeName(path).constData(),&info)!=0)return {};
+#ifdef Q_OS_MACOS
+    const auto mt=info.st_mtimespec,ct=info.st_ctimespec;
+#else
+    const auto mt=info.st_mtim,ct=info.st_ctim;
+#endif
+    return {true,quint64(info.st_dev),quint64(info.st_ino),qint64(info.st_size),
+        qint64(mt.tv_sec),qint64(mt.tv_nsec),qint64(ct.tv_sec),qint64(ct.tv_nsec)};
+#else
+    const QFileInfo info(path);
+    if(!info.exists())return {};
+    return {true,0,0,info.size(),info.lastModified().toMSecsSinceEpoch(),0,
+        info.fileTime(QFileDevice::FileMetadataChangeTime).toMSecsSinceEpoch(),0};
+#endif
+}
 struct Rules {
     QString path;
     Logger logger;
     QByteArray lastRead;
+    RuleStamp stamp;
+    QElapsedTimer lastAttempt;
+    bool dirty=true,hasRead=false;
+    quint64 reads=0,revision=0;
+    void invalidate(){dirty=true;}
     int propertyColumns=0,tooltipWidth=360;
     bool enabled = true, inspect = false, motion = false, compactMenus = true, hamburgerMenuBar=false, showSubmenuSelections = false, modernTransforms=false, collapsibleGroups=false, mixerBackside=false;
     QJsonObject listRows;
@@ -396,13 +435,22 @@ struct Rules {
         return true;
     }
     void refresh() {
+        const auto observed=ruleStamp(path);
+        if(!dirty&&observed==stamp&&lastAttempt.isValid()&&lastAttempt.elapsed()<5000)return;
+        stamp=observed;dirty=false;lastAttempt.start();
+        if(!observed.exists)return;
         QFile file(path);
-        if (!file.open(QIODevice::ReadOnly)) return;
-        auto bytes = file.read(256*1024+1);
-        if (bytes == lastRead) return;
-        lastRead = bytes;
-        if (bytes.size()>256*1024 || !parse(bytes))
+        ++reads;
+        if(!file.open(QIODevice::ReadOnly))return;
+        const auto bytes=file.read(256*1024+1);
+        if(file.error()!=QFileDevice::NoError)return;
+        // Do not accept bytes from a file that changed during the read.
+        if(!(ruleStamp(path)==observed)){dirty=true;return;}
+        if(hasRead&&bytes==lastRead)return;
+        hasRead=true;lastRead=bytes;
+        if(bytes.size()>256*1024||!parse(bytes))
             log("Invalid rules; retaining last valid configuration");
+        else ++revision;
     }
     const Rule *matchNormalized(const QString &text, const QString &id, const QString &menuId, const QStringList &labels) const {
         for (const auto &r : entries)
@@ -811,8 +859,11 @@ struct Controller::State {
     TooltipWidth tooltips;
     DialogPlacement dialogPlacement;
     QFileSystemWatcher watcher;
-    QTimer reload;
+    QTimer reload,fallback;
+    RuleStamp watchedFile,watchedDirectory;
+    quint64 appliedRevision=0;
     void refreshGradients(){
+        appliedRevision=rules.revision;
         textures.configure(rules.textureRaw,rules.enabled&&!suspended);
         tooltips.configure(rules.enabled&&!suspended?rules.tooltipWidth:0);
         auto spec=rules.gradient;spec.enabled &= rules.enabled&&!suspended;spec.knobs &= rules.enabled&&!suspended;
@@ -831,12 +882,41 @@ Controller::Controller(QString rulesFile, QObject *parent, Logger logger,bool in
     state->reload.setSingleShot(true);state->reload.setInterval(80);
     auto arm=[this]{
         const auto path=state->rules.path;
-        if(QFileInfo::exists(path)&&!state->watcher.files().contains(path))state->watcher.addPath(path);
+        const auto dir=QFileInfo(path).absolutePath();
+        auto syncWatch=[this](const QString &name,RuleStamp &previous,bool directory){
+            const auto current=ruleStamp(name);
+            const auto registered=directory?state->watcher.directories():state->watcher.files();
+#ifdef Q_OS_UNIX
+            const bool replaced=current.exists!=previous.exists||
+                current.device!=previous.device||current.inode!=previous.inode;
+#else
+            const bool replaced=!(current==previous);
+#endif
+            if(registered.contains(name)&&replaced)state->watcher.removePath(name);
+            const auto remaining=directory?state->watcher.directories():state->watcher.files();
+            if(current.exists&&!remaining.contains(name))state->watcher.addPath(name);
+            previous=current;
+        };
+        // A renamed directory can still be registered under its old path
+        // in QFileSystemWatcher. Check identity, not just the path list.
+        syncWatch(dir,state->watchedDirectory,true);
+        syncWatch(path,state->watchedFile,false);
     };
-    state->watcher.addPath(QFileInfo(state->rules.path).absolutePath());arm();
-    connect(&state->watcher,&QFileSystemWatcher::fileChanged,this,[this]{state->reload.start();});
+    arm();
+    connect(&state->watcher,&QFileSystemWatcher::fileChanged,this,[this]{
+        state->rules.invalidate();state->reload.start();
+    });
     connect(&state->watcher,&QFileSystemWatcher::directoryChanged,this,[this]{state->reload.start();});
-    connect(&state->reload,&QTimer::timeout,this,[this,arm]{arm();state->rules.refresh();state->refreshGradients();});
+    auto reconcile=[this,arm]{
+        arm();state->rules.refresh();
+        if(state->appliedRevision!=state->rules.revision)state->refreshGradients();
+    };
+    connect(&state->reload,&QTimer::timeout,this,reconcile);
+    // Also recover missed notifications, unavailable watches, and a
+    // recreated parent directory when no menu/getter runs.
+    state->fallback.setInterval(1000);
+    connect(&state->fallback,&QTimer::timeout,this,reconcile);
+    state->fallback.start();
     if(!state->suspended)
         for (auto *w : QApplication::allWidgets())
             if (auto *menu = qobject_cast<QMenu*>(w)) attach(menu);
@@ -962,7 +1042,7 @@ bool editRules(Rules &current, const QJsonObject &entry, bool remove, QString *e
     QSaveFile out(current.path);
     if (!out.open(QIODevice::WriteOnly) || out.write(after)!=after.size() || !out.commit())
         return fail(error,"Could not atomically save rules.json.");
-    current.refresh();
+    current.invalidate();current.refresh();
     if (error) error->clear();
     return true;
 }
@@ -1099,6 +1179,7 @@ bool Controller::setOverflowRule(const QJsonObject &selector,bool enabled,QStrin
     return editRules(state->rules,selector,false,error,nullptr,nullptr,nullptr,nullptr,&enabled);
 }
 bool Controller::motionEnabled() const {state->rules.refresh();return state->rules.motion;}
+quint64 Controller::rulesFileReadCount() const{return state->rules.reads;}
 bool Controller::cachedMotionEnabled() const {return state->rules.enabled&&state->rules.motion&&!state->suspended;}
 bool Controller::setMotionEnabled(bool enabled, QString *error) {
     if(!editRules(state->rules,{},false,error,&enabled))return false;

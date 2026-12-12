@@ -20,6 +20,10 @@
 #include <QPainter>
 #include <QTemporaryDir>
 #include <QFile>
+#include <QSaveFile>
+#include <QFileInfo>
+#include <QDir>
+#include <QEventLoop>
 #include <QImage>
 #include <QElapsedTimer>
 #include <QThread>
@@ -53,6 +57,68 @@ int main(int argc, char **argv) {
     const auto path = dir.filePath("rules.json");
     auto write = [&](const QByteArray &json) { QFile f(path); return f.open(QIODevice::WriteOnly | QIODevice::Truncate) && f.write(json)==json.size(); };
     REQUIRE(write(R"({"enabled":true,"rules":[{"text":"Rename","icon":"pencil","color":"#ff00ff"},{"text":"Copy","icon":"copy","color":"#ff00ff"},{"text":"Remove","icon":"trash","color":"#ff00ff"}]})"));
+    // Exercise real files, including external replacement and deletion.
+    {
+        const auto cachePath=dir.filePath("cache/rules.json");
+        REQUIRE(QDir().mkpath(QFileInfo(cachePath).absolutePath()));
+        auto replace=[&](const QByteArray &bytes){
+            QSaveFile f(cachePath);
+            return f.open(QIODevice::WriteOnly)&&f.write(bytes)==bytes.size()&&f.commit();
+        };
+        const QByteArray first=R"({"rules":[],"tooltipWidth":321,"motion":true})";
+        const QByteArray next=R"({"rules":[],"tooltipWidth":432,"motion":true})";
+        REQUIRE(replace(first));
+        int warnings=0;
+        augment::Controller cached(cachePath,nullptr,[&](const QString &){++warnings;});
+        REQUIRE(cached.tooltipWidth()==321);
+        const auto reads=cached.rulesFileReadCount();
+        for(int i=0;i<1000;++i){REQUIRE(cached.tooltipWidth()==321);REQUIRE(cached.motionEnabled());}
+        REQUIRE(cached.rulesFileReadCount()==reads);
+        REQUIRE(replace(next));
+        REQUIRE(cached.tooltipWidth()==432);
+        REQUIRE(cached.rulesFileReadCount()==reads+1);
+        REQUIRE(replace("{"));
+        REQUIRE(cached.tooltipWidth()==432&&warnings==1);
+        const auto invalidReads=cached.rulesFileReadCount();
+        for(int i=0;i<100;++i)REQUIRE(cached.tooltipWidth()==432);
+        REQUIRE(cached.rulesFileReadCount()==invalidReads&&warnings==1);
+        QString error;
+        REQUIRE(!cached.setTooltipWidth(500,&error)&&!error.isEmpty());
+        REQUIRE(QFile::remove(cachePath)&&cached.tooltipWidth()==432);
+        REQUIRE(replace(first)&&cached.tooltipWidth()==321);
+        // Immediate mutation must read actual disk and preserve external fields.
+        REQUIRE(replace(next));
+        REQUIRE(cached.setMotionEnabled(false,&error)&&error.isEmpty());
+        REQUIRE(cached.tooltipWidth()==432&&!cached.motionEnabled());
+        QFile actual(cachePath);REQUIRE(actual.open(QIODevice::ReadOnly));
+        REQUIRE(actual.readAll().contains("432"));actual.close();
+        // No getter or menu event is needed for external reload.
+        REQUIRE(replace(first));
+        QEventLoop loop;QTimer::singleShot(350,&loop,&QEventLoop::quit);loop.exec();
+        REQUIRE(cached.cachedMotionEnabled());
+        // Same-size in-place edits also invalidate before event delivery.
+        QFile inplace(cachePath);
+        REQUIRE(inplace.open(QIODevice::WriteOnly|QIODevice::Truncate)&&inplace.write(next)==next.size());
+        inplace.close();REQUIRE(cached.tooltipWidth()==432);
+        // Lose the entire watched directory, process its removal, then
+        // recreate it. The periodic recovery must rearm and update cached
+        // motion without a getter forcing a read.
+        const auto cacheDir=QFileInfo(cachePath).absolutePath();
+        REQUIRE(QDir().rename(cacheDir,cacheDir+"-old"));
+        QTimer::singleShot(250,&loop,&QEventLoop::quit);loop.exec();
+        REQUIRE(QDir().mkpath(cacheDir));
+        REQUIRE(replace(R"({"rules":[],"motion":false,"tooltipWidth":432})"));
+        QElapsedTimer recovery;recovery.start();
+        while(cached.cachedMotionEnabled()&&recovery.elapsed()<6200){
+            QTimer::singleShot(100,&loop,&QEventLoop::quit);loop.exec();
+        }
+        REQUIRE(!cached.cachedMotionEnabled());
+        REQUIRE(cached.tooltipWidth()==432);
+        REQUIRE(replace(first));
+        QTimer::singleShot(350,&loop,&QEventLoop::quit);loop.exec();
+        REQUIRE(cached.cachedMotionEnabled()); // recreated watch is active
+        std::cout<<"RULES_CACHE_IDLE_GETTERS=2000 READS=0\n";
+    }
     // A parentless dialog opened from a control should have a native transient
     // owner, not an independent taskbar window centered on the wrong monitor.
     {

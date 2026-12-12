@@ -64,6 +64,8 @@ public:
     bool motionEnabled() const;
     // GUI animation ticks use last-good configuration, never disk reads.
     bool cachedMotionEnabled() const;
+    // Diagnostic count of cache read attempts (excludes transactional edits).
+    quint64 rulesFileReadCount() const;
     bool setMotionEnabled(bool enabled, QString *error = nullptr);
     bool saveRule(const QJsonObject &rule, QString *error = nullptr);
     bool removeRule(const QJsonObject &selector, QString *error = nullptr);

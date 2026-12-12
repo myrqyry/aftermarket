@@ -23,6 +23,16 @@ Restart OBS (or open it if closed). The module creates its rules file at
 `~/.config/obs-studio/plugin_config/aftermarket/rules.json` by default.
 If XDG_CONFIG_HOME is set, use that configuration root.
 
+Rules are cached in memory. Configuration lookups check file metadata and
+avoid rereading unchanged contents; filesystem notifications trigger a
+debounced reload. A periodic metadata/watch recovery check runs every
+second, and a content verification is due after five seconds, even without
+a menu opening. Invalid or temporarily missing files retain the last valid
+configuration. Settings mutations validate fresh disk contents and compare
+them again before an atomic save; they do not overwrite malformed JSON.
+The compare-and-save sequence is not a filesystem-wide lock against
+uncooperative external editors.
+
 ### Upgrading from obs-ui-augment
 
 Close OBS before launching the new version. The Linux installer preserves the
