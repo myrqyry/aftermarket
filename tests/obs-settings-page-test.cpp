@@ -89,6 +89,7 @@ int main(int argc,char **argv){
     services.setMixer=[&](bool){++mixerCalls;return true;};
     services.setActionStrip=[&](bool b){stripEnabled=b;++stripCalls;return true;};
     services.actionStripEnabled=[&]{return stripEnabled;};
+    services.editActionStrip=[&](QWidget*){stripEnabled=!stripEnabled;};
     services.setPropertySections=[&](bool){++sectionUpdates;};
     int columnUpdates=0;
     services.setPropertyColumns=[&](int mode){columnUpdates=mode;};
@@ -396,6 +397,15 @@ int main(int argc,char **argv){
         REQUIRE(dialog->findChild<QComboBox*>("aftermarket-setting-gradient-pattern")->currentData().toString()=="nebula");
         REQUIRE(dialog->findChild<QSpinBox*>("aftermarket-setting-gradient-scale")->value()==275);
         REQUIRE(dialog->findChild<QCheckBox*>("aftermarket-setting-action-strip")->isChecked());
+        auto *stripFlag=dialog->findChild<QCheckBox*>("aftermarket-setting-action-strip");
+        auto *editStrip=dialog->findChild<QPushButton*>("aftermarket-action-strip-edit");
+        REQUIRE(editStrip&&stripFlag&&stripFlag->isChecked());
+        editStrip->click();REQUIRE(!stripEnabled&&!stripFlag->isChecked());
+        stripFlag->setChecked(true);
+        editStrip->click();REQUIRE(stripEnabled&&stripFlag->isChecked());
+        const int callsBefore=stripCalls;
+        dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Apply)->click();
+        REQUIRE(stripEnabled&&stripCalls==callsBefore);
         // Do not shift / override the original OBS native settings categories.
         for(int i=0;i<9;++i)REQUIRE(nav->item(i)->text()!="Aftermarket");
         dialog->close();

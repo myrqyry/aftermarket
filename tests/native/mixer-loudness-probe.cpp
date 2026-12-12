@@ -82,6 +82,10 @@ static void probe(){
        if(enabled)enabled->trigger();
        QTimer::singleShot(500,qApp,[enabled]{
         check("disable",enabled&&!footer->isVisible()&&footer->property("frames").toULongLong()==0);
+        auto *refreshTimer=footer->findChild<QTimer*>(QString(),Qt::FindDirectChildrenOnly);
+        check("disabled_timer_stopped",refreshTimer&&!refreshTimer->isActive());
+        if(enabled)enabled->trigger();
+        check("enabled_timer_restarts",refreshTimer&&refreshTimer->isActive());
         finish();
        });
       });

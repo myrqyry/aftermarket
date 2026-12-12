@@ -647,11 +647,7 @@ void ObsSettingsPage::attach(QDialog *dialog){
         auto *edit=new QPushButton("Configure action-strip buttons…",actionStrip.first);
         edit->setObjectName("aftermarket-action-strip-edit");
         stripGroup.second->addWidget(edit);
-        QPointer<ObsSettingsPage> safe=this;
-        QObject::connect(edit,&QPushButton::clicked,page,[safe,entry]{
-            if(safe&&safe->services_.editActionStrip&&entry->dialog)
-                safe->services_.editActionStrip(entry->dialog);
-        });
+
     }
     actionStrip.second->addStretch(1);
     auto *workspaceHint=new QLabel("Settings is the home for global preferences. For interactive menu rules, mixer/gradient previews, dock layouts and Cue Deck, open Tools → Aftermarket → Workspace after closing Settings.",page);
@@ -709,6 +705,24 @@ void ObsSettingsPage::attach(QDialog *dialog){
             // Do not disable native Apply: OBS may have OTHER unsaved fields.
         }
     };
+    if(auto *edit=page->findChild<QPushButton*>("aftermarket-action-strip-edit")){
+        QPointer<ObsSettingsPage> safe=this;
+        QObject::connect(edit,&QPushButton::clicked,page,[safe,entry,updateDirty]{
+            if(!safe||!safe->services_.editActionStrip||!entry->dialog)return;
+            auto *flag=entry->flags.value("action-strip").data();
+            const bool before=entry->baseline.value("action-strip");
+            const bool hadDraft=flag&&flag->isChecked()!=before;
+            safe->services_.editActionStrip(entry->dialog);
+            if(!safe||!entry->page||!safe->services_.actionStripEnabled)return;
+            const bool actual=safe->services_.actionStripEnabled();
+            entry->baseline["action-strip"]=actual;
+            if(auto *current=entry->flags.value("action-strip").data();current&&!hadDraft){
+                const QSignalBlocker blocker(current);
+                current->setChecked(actual);
+            }
+            updateDirty();
+        });
+    }
     if(entry->textures)entry->textures->changed=updateDirty;
     if(entry->healthPlacement)QObject::connect(entry->healthPlacement,&QComboBox::currentIndexChanged,page,[updateDirty](int){updateDirty();});
     if(entry->diskWarning)QObject::connect(entry->diskWarning,&QSpinBox::valueChanged,page,[updateDirty](int){updateDirty();});

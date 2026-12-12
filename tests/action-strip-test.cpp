@@ -56,6 +56,7 @@ int main(int argc,char **argv){
  REQUIRE(strip.setEnabled(win.menuBar(),true));
  app.processEvents();
  REQUIRE(strip.enabled());
+ REQUIRE(strip.setEnabled(win.menuBar(),true));
  REQUIRE(win.menuBar()->cornerWidget()!=corner);
  REQUIRE(strip.widget()!=nullptr);
  REQUIRE(file->menuAction()==win.menuBar()->actions().at(0));
@@ -165,7 +166,7 @@ int main(int argc,char **argv){
      REQUIRE(restored.load());
      REQUIRE(!restored.enabled());
      REQUIRE(restored.items()==strip.items());
-     REQUIRE(!restored.setEnabled(win.menuBar(),false));
+     REQUIRE(restored.setEnabled(win.menuBar(),false));
  }
  REQUIRE(!strip.addItem({"evil","dock","","No target"}));
  REQUIRE(!strip.replaceItem("dock",{"dock","status","bogus",""}));
@@ -189,6 +190,9 @@ int main(int argc,char **argv){
  {
    augment::ActionStrip restored(safePath);
    REQUIRE(restored.desiredEnabled()&&!restored.enabled());
+   REQUIRE(restored.setEnabled(nullptr,false)&&!restored.desiredEnabled());
+   augment::ActionStrip check(safePath);REQUIRE(!check.desiredEnabled());
+
    REQUIRE(restored.setEnabled(spare.menuBar(),true));
    REQUIRE(restored.setEnabled(spare.menuBar(),false));
  }
@@ -279,6 +283,14 @@ int main(int argc,char **argv){
  overflowHotkey->trigger();
  REQUIRE(hotkeyCalls==beforeOverflowHotkey+1);
 
+ REQUIRE(constrained.addItem({"missing","hotkey","hotkey:v1:missing","Missing"}));
+ app.processEvents();
+ overflow=constrained.widget()->findChild<QToolButton*>("aftermarket-strip-overflow");
+ QAction *missing=nullptr;
+ for(auto *candidate:overflow->menu()->actions())if(candidate->data().toString()=="missing")missing=candidate;
+ REQUIRE(missing&&!missing->isEnabled()&&missing->toolTip().contains("Missing OBS hotkey"));
+ REQUIRE(constrained.removeItem("missing"));
+ overflow=constrained.widget()->findChild<QToolButton*>("aftermarket-strip-overflow");
  narrow.resize(1120,360);app.processEvents();
  REQUIRE(!overflow->isVisible());
  auto *control=constrained.widget()->findChild<QToolButton*>("aftermarket-strip-control");
@@ -374,6 +386,63 @@ int main(int argc,char **argv){
   driver.start();editor.showEditor(&win,win.menuBar());driver.stop();
   REQUIRE(labels&&emptyMessage&&metric&&editor.items().size()==1);
   REQUIRE(editor.items().first().type=="status"&&editor.items().first().target=="record-time");
+ }
+ {
+  auto *session=new augment::ActionStrip(temp.filePath("modal-teardown.json"));
+  REQUIRE(session->addItem({"test","status","fps","Test"}));
+  REQUIRE(session->setEnabled(win.menuBar(),true));
+  auto *button=session->widget()->findChild<QToolButton*>("aftermarket-strip-test");
+  REQUIRE(button);
+  bool destroyed=false;
+  QTimer::singleShot(0,&win,[&]{
+    auto *menu=qobject_cast<QMenu*>(QApplication::activePopupWidget());
+    if(!menu)return;
+    for(auto *action:menu->actions())if(action->text()=="Remove"){
+      menu->setActiveAction(action);
+      QKeyEvent enter(QEvent::KeyPress,Qt::Key_Return,Qt::NoModifier);
+      QApplication::sendEvent(menu,&enter);
+      delete session;session=nullptr;destroyed=true;return;
+    }
+    menu->close();
+  });
+  QMetaObject::invokeMethod(button,"customContextMenuRequested",Qt::DirectConnection,Q_ARG(QPoint,QPoint(2,2)));
+  REQUIRE(destroyed&&!session);
+ }
+ {
+  augment::ActionStrip editor(temp.filePath("disabled-dock-picker.json"));
+  bool picked=false;
+  int phase=0;
+  QTimer driver;driver.setInterval(10);
+  QObject::connect(&driver,&QTimer::timeout,&app,[&]{
+    if(auto *menu=qobject_cast<QMenu*>(QApplication::activePopupWidget())){
+      for(auto *action:menu->actions())if(action->text()=="Dock toggle…"){
+        menu->setActiveAction(action);phase=2;
+        QKeyEvent enter(QEvent::KeyPress,Qt::Key_Return,Qt::NoModifier);
+        QApplication::sendEvent(menu,&enter);return;
+      }
+      menu->close();phase=3;return;
+    }
+    auto *dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+    if(!dialog)return;
+    if(phase==2){
+      auto *picker=qobject_cast<QInputDialog*>(dialog);
+      if(picker){
+        for(const auto &name:picker->comboBoxItems())if(name.contains("[mixerDock]")){
+          picker->setTextValue(name);picked=true;break;
+        }
+        phase=3;picker->accept();return;
+      }
+      phase=3;
+    }
+    if(phase==0){
+      for(auto *button:dialog->findChildren<QPushButton*>())if(button->text()=="Add…"){
+        phase=1;QTimer::singleShot(0,button,[button]{button->click();});return;
+      }
+    }
+    if(phase==3){driver.stop();dialog->accept();}
+  });
+  driver.start();editor.showEditor(&win,win.menuBar());driver.stop();
+  REQUIRE(picked&&!editor.enabled()&&editor.items().size()==1&&editor.items().first().target=="mixerDock");
  }
  std::cout<<"action strip persistence, routing, recovery and status verified\n";
  return 0;

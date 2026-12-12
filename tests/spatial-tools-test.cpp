@@ -112,5 +112,16 @@ int main(int argc,char **argv){
  REQUIRE(tools.marks().isEmpty()&&preview->releases==2);
  edit->click();mouse(preview,QEvent::MouseButtonPress,a);mouse(preview,QEvent::MouseButtonRelease,z);
  REQUIRE(preview->presses==3&&preview->releases==3);
+ allowed=true;
+ region->click();mouse(preview,QEvent::MouseButtonPress,a);
+ tools.reset();
+ const int movesBefore=preview->moves;
+ mouse(preview,QEvent::MouseMove,z);
+ REQUIRE(preview->moves==movesBefore+1&&tools.marks().isEmpty());
+ region->click();mouse(preview,QEvent::MouseButtonPress,a);
+ QEvent ungrab(QEvent::UngrabMouse);QApplication::sendEvent(preview,&ungrab);
+ edit->click();
+ mouse(preview,QEvent::MouseMove,z);
+ REQUIRE(preview->moves==movesBefore+2&&tools.marks().isEmpty());
  std::cout<<"Private spatial mode ownership, normalized geometry, undo and invalidation passed\n";
 }

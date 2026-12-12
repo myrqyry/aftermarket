@@ -98,9 +98,9 @@ private:
     void scheduleOverflow();
     void openButtonMenu(const QString &id,QWidget *owner,const QPoint &global);
     QString chooseHotkey(QWidget *parent) const;
-    QString chooseDock(QWidget *parent) const;
+    QString chooseDock(QWidget *parent,QMenuBar *menuBar) const;
     QString chooseLayout(QWidget *parent) const;
     QString chooseCue(QWidget *parent) const;
-    bool addFromEditor(const QString &type,QWidget *parent);
+    bool addFromEditor(const QString &type,QWidget *parent,QMenuBar *menuBar);
 };
 }

@@ -241,7 +241,7 @@ void SpatialTools::selectLayer(bool on){
     sync();
 }
 void SpatialTools::reset(){
-    ++colorEpoch;cancelStroke();objects.clear();liveObjects.clear();markCanvas={};
+    ++colorEpoch;ownedPress=false;nativePress=false;cancelStroke();objects.clear();liveObjects.clear();markCanvas={};
     liveVisible=false;liveSelected=false;liveVisited=false;publishLive(true);liveCanvas={};
     if(studio)studio->setChecked(true);
     select(SpatialMode::Edit);
@@ -308,7 +308,7 @@ bool SpatialTools::eventFilter(QObject *o,QEvent *e){
     if(o==bar&&e->type()==QEvent::Hide){reset();return false;}
     if(o!=preview)return false;
     const auto type=e->type();
-    if(type==QEvent::Hide||type==QEvent::FocusOut||type==QEvent::UngrabMouse){nativePress=false;cancelStroke();if(type==QEvent::Hide)reset();repaintLayer();return false;}
+    if(type==QEvent::Hide||type==QEvent::FocusOut||type==QEvent::UngrabMouse){nativePress=false;ownedPress=false;cancelStroke();if(type==QEvent::Hide)reset();repaintLayer();return false;}
     if(type==QEvent::KeyPress&&mode!=SpatialMode::Edit&&static_cast<QKeyEvent*>(e)->key()==Qt::Key_Escape){select(SpatialMode::Edit);return true;}
     if(type!=QEvent::MouseButtonPress&&type!=QEvent::MouseButtonDblClick&&type!=QEvent::MouseMove&&type!=QEvent::MouseButtonRelease)return false;
     auto *m=static_cast<QMouseEvent*>(e);

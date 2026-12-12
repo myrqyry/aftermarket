@@ -211,7 +211,8 @@ QList<StripItem> ActionStrip::items()const{return items_;}
 QWidget *ActionStrip::widget()const{return content_;}
 bool ActionStrip::setEnabled(QMenuBar *bar,bool enabled){
     if(enabled){
-        if(enabled_||!bar||bar->isNativeMenuBar())return false;
+        if(enabled_)return bar&&bar==bar_;
+        if(!bar||bar->isNativeMenuBar())return false;
         bar_=bar;
         bar_->installEventFilter(this);
         originalCorner_=bar->cornerWidget(Qt::TopRightCorner);
@@ -264,7 +265,13 @@ bool ActionStrip::setEnabled(QMenuBar *bar,bool enabled){
         save();
         return true;
     }
-    if(!enabled_||bar!=bar_)return false;
+    if(!enabled_){
+        if(shutdown_||!desiredEnabled_)return true;
+        desiredEnabled_=false;
+        if(save())return true;
+        desiredEnabled_=true;return false;
+    }
+    if(bar!=bar_)return false;
     timer_->stop();delete timer_.data();
     enabled_=false;
     if(bar_)bar_->removeEventFilter(this);
@@ -417,7 +424,7 @@ void ActionStrip::refresh(){
         if(item.type=="hotkey"){
             bool found=false;
             for(const auto &h:cachedHotkeys_)if(h.binding==item.target){found=true;break;}
-            b->setEnabled(found);
+            b->setEnabled(found&&bool(trigger_));
             b->setToolTip(found?item.target:"Missing OBS hotkey: "+item.target);
         }
     }
@@ -551,6 +558,12 @@ void ActionStrip::updateOverflow(){
             action->setText(itemText(id));
             const auto it=std::find_if(items_.begin(),items_.end(),
                 [&id](const StripItem &item){return item.id==id;});
+            if(it!=items_.end()&&it->type=="hotkey"){
+                const bool found=std::any_of(cachedHotkeys_.begin(),cachedHotkeys_.end(),
+                    [&](const HotkeyChoice &h){return h.binding==it->target;});
+                action->setEnabled(found&&bool(trigger_));
+                action->setToolTip(found?it->target:"Missing OBS hotkey: "+it->target);
+            }
             if(it!=items_.end()&&it->type=="search"){
                 action->setEnabled(bool(search_));
                 action->setToolTip(search_?"Find OBS sources, scenes and filters":
@@ -631,9 +644,11 @@ bool ActionStrip::eventFilter(QObject *watched,QEvent *event){
 void ActionStrip::openButtonMenu(const QString &id,QWidget *,const QPoint &global){
     // The shortcut is destroyed by rebuild(). Neither the stack-owned
     // menu nor modal rename/editor may be parented to that shortcut.
+    const QString target=id;
+    QPointer<ActionStrip> alive(this);
     QPointer<QWidget> stable=bar_?bar_->window():nullptr;
     if(!stable)return;
-    QMenu menu(stable);
+    QMenu menu;
     auto *left=menu.addAction("Move left");
     auto *right=menu.addAction("Move right");
     auto *rename=menu.addAction("Rename…");
@@ -641,8 +656,7 @@ void ActionStrip::openButtonMenu(const QString &id,QWidget *,const QPoint &globa
     auto *remove=menu.addAction("Remove");
     auto *editor=menu.addAction("Configure strip…");
     auto *picked=menu.exec(global);
-    if(!picked)return;
-    const QString target=id;
+    if(!picked||!alive)return;
     int index=-1;for(int i=0;i<items_.size();++i)if(items_[i].id==target){index=i;break;}
     if(index<0||!stable)return;
     if(picked==editor){
@@ -651,9 +665,10 @@ void ActionStrip::openButtonMenu(const QString &id,QWidget *,const QPoint &globa
     }
     if(picked==rename){
         bool ok=false;
+        const auto previousLabel=items_[index].label;
         const auto label=QInputDialog::getText(stable,"Rename action","Label:",
-            QLineEdit::Normal,items_[index].label,&ok);
-        if(ok)QTimer::singleShot(0,this,[this,target,label]{
+            QLineEdit::Normal,previousLabel,&ok);
+        if(ok&&alive&&stable)QTimer::singleShot(0,this,[this,target,label]{
             for(const auto &item:items_)if(item.id==target){
                 auto change=item;change.label=label;replaceItem(target,change);break;
             }
@@ -670,16 +685,18 @@ QString ActionStrip::chooseHotkey(QWidget *parent)const{
     if(hotkeys_)for(const auto &h:hotkeys_())choices.append({h.binding,h.label,h.group});
     return chooseAction(parent,"Add OBS hotkey",choices);
 }
-QString ActionStrip::chooseDock(QWidget *parent)const{
-    const auto *main=qobject_cast<QMainWindow*>(bar_?bar_->parentWidget():nullptr);
+QString ActionStrip::chooseDock(QWidget *parent,QMenuBar *menuBar)const{
+    auto *bar=bar_?bar_.data():menuBar;
+    const auto *main=qobject_cast<QMainWindow*>(bar?bar->parentWidget():nullptr);
     if(!main)return {};
     QStringList labels;QMap<QString,QString> identities;
     for(auto *dock:main->findChildren<QDockWidget*>()){
         if(dock->objectName().isEmpty())continue;
         const StripItem option{"","dock",dock->objectName(),{}};
-        const auto display=dockLabel(option,bar_)+" ["+dock->objectName()+"]";
+        const auto display=dockLabel(option,bar)+" ["+dock->objectName()+"]";
         labels.append(display);identities[display]=dock->objectName();
     }
+    if(labels.isEmpty())return {};
     bool accepted=false;
     const auto chosen=QInputDialog::getItem(parent,"Add dock toggle",
         "Native OBS dock",labels,0,false,&accepted);
@@ -697,40 +714,43 @@ QString ActionStrip::chooseCue(QWidget *parent) const{
     return chooseAction(parent,"Add Cue Deck sequence",choices,
         "No saved cues. Create a sequence in Workspace → Cue Deck first.");
 }
-bool ActionStrip::addFromEditor(const QString &type,QWidget *parent){
+bool ActionStrip::addFromEditor(const QString &type,QWidget *parent,QMenuBar *menuBar){
+    QPointer<ActionStrip> alive(this);
     StripItem item;item.id=QUuid::createUuid().toString(QUuid::WithoutBraces);
     item.type=type;
     if(type=="status"){
         item.target=chooseAction(parent,"Add status readout",statusChoices());
-        if(item.target.isEmpty())return false;
+        if(!alive||item.target.isEmpty())return false;
     }else if(type=="hotkey"){
         item.target=chooseHotkey(parent);
-        if(item.target.isEmpty())return false;
+        if(!alive||item.target.isEmpty())return false;
         if(hotkeys_)for(const auto &h:hotkeys_())
             if(h.binding==item.target){item.label=h.label;break;}
     }else if(type=="dock"){
-        item.target=chooseDock(parent);
-        if(item.target.isEmpty())return false;
+        item.target=chooseDock(parent,menuBar);
+        if(!alive||item.target.isEmpty())return false;
     }else if(type=="layout"){
         item.target=chooseLayout(parent);
-        if(item.target.isEmpty())return false;
+        if(!alive||item.target.isEmpty())return false;
     }else if(type=="search"){
         item.target="quick-find";
     }else if(type=="cue"){
         item.target=chooseCue(parent);
-        if(item.target.isEmpty())return false;
+        if(!alive||item.target.isEmpty())return false;
     }
-    return addItem(item);
+    return alive&&addItem(item);
 }
 void ActionStrip::closeEditor(){if(editor_)editor_->reject();}
 void ActionStrip::showEditor(QWidget *parent,QMenuBar *menuBar){
     if(editor_){editor_->raise();editor_->activateWindow();return;}
     QDialog dialog(parent);
+    QPointer<ActionStrip> surviving(this);
+    QPointer<QMenuBar> editorBar(menuBar);
     editor_=&dialog;dialog.setWindowTitle("Aftermarket · Action strip");
     dialog.resize(490,440);
     auto *root=new QVBoxLayout(&dialog);
     auto *enabled=new QCheckBox("Show action strip in OBS menu bar",&dialog);
-    enabled->setChecked(enabled_);
+    enabled->setChecked(desiredEnabled_);
     root->addWidget(enabled);
     auto *list=new QListWidget(&dialog);
     list->setObjectName("aftermarket-strip-editor-list");
@@ -756,19 +776,19 @@ void ActionStrip::showEditor(QWidget *parent,QMenuBar *menuBar){
     auto *close=new QDialogButtonBox(QDialogButtonBox::Close,&dialog);
     connect(close,&QDialogButtonBox::rejected,&dialog,&QDialog::accept);
     root->addWidget(close);
-    connect(enabled,&QCheckBox::toggled,&dialog,[this,enabled,menuBar](bool value){
-        if(!menuBar||!setEnabled(menuBar,value)){
+    connect(enabled,&QCheckBox::toggled,&dialog,[this,enabled,editorBar](bool value){
+        if(!setEnabled(editorBar,value)){
             const QSignalBlocker blocker(enabled);
-            enabled->setChecked(enabled_);
+            enabled->setChecked(desiredEnabled_);
         }
     });
-    connect(add,&QPushButton::clicked,&dialog,[this,add,&dialog,rebuildList](){
+    connect(add,&QPushButton::clicked,&dialog,[this,add,&dialog,rebuildList,surviving,editorBar](){
         QMenu types(add);
         QMap<QAction*,QString> choices;
         for(const auto &choice:stripTypes())
             choices[types.addAction(choice.label)]=choice.id;
         if(auto *chosen=types.exec(add->mapToGlobal(QPoint(0,add->height())))){
-            if(addFromEditor(choices.value(chosen),&dialog))rebuildList();
+            if(surviving&&addFromEditor(choices.value(chosen),&dialog,editorBar)&&surviving)rebuildList();
         }
     });
     connect(remove,&QPushButton::clicked,&dialog,[this,list,rebuildList](){
@@ -785,7 +805,6 @@ void ActionStrip::showEditor(QWidget *parent,QMenuBar *menuBar){
     };
     connect(left,&QPushButton::clicked,&dialog,[move]{move(-1);});
     connect(right,&QPushButton::clicked,&dialog,[move]{move(1);});
-    QPointer<ActionStrip> surviving(this);
     dialog.exec();
     if(surviving)surviving->editor_.clear();
 }

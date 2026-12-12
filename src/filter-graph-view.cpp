@@ -473,7 +473,7 @@ void FilterGraphView::rebuild(){
       auto*c=new QPushButton(preview.isEmpty()?"Edit text…":preview,w);c->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);field=c;
       connect(c,&QPushButton::clicked,this,[this,commit,k=p.key,label=p.label,current]{
        auto*dialog=new QInputDialog(this);dialog->setAttribute(Qt::WA_DeleteOnClose);
-       dialog->setWindowTitle("Filter text");dialog->setLabelText(label.toHtmlEscaped());
+       dialog->setWindowTitle("Filter text");dialog->setLabelText("<span>"+label.toHtmlEscaped()+"</span>");
        dialog->setInputMode(QInputDialog::TextInput);dialog->setOption(QInputDialog::UsePlainTextEditForTextInput);
        dialog->setTextValue(current);dialog->resize(460,260);
        connect(dialog,&QInputDialog::textValueSelected,this,[commit,k,current](const QString&v){if(v!=current)commit(k,v);});

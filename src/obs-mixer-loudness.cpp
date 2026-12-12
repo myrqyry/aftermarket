@@ -161,15 +161,16 @@ ObsMixerLoudness::ObsMixerLoudness(const QString &settingsFile,QWidget *parent):
     setMouseTracking(true);setFocusPolicy(Qt::StrongFocus);
     s_->timer=new QTimer(this);
     connect(s_->timer,&QTimer::timeout,this,[this]{refresh();});
-    s_->timer->start(250);
     if(!s_->enabled)hide();restart();
 }
 ObsMixerLoudness::~ObsMixerLoudness()=default;
 void ObsMixerLoudness::restart(){
+    s_->timer->stop();
     s_->tap.reset();
     s_->reading={};
     if(s_->enabled&&obs_get_audio())s_->tap=std::make_unique<Tap>(s_->track-1);
     refresh();
+    if(s_->enabled)s_->timer->start(250);
 }
 void ObsMixerLoudness::refresh(){
     s_->reading=s_->tap?s_->tap->read():LoudnessReading{};

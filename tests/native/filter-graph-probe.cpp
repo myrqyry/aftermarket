@@ -45,6 +45,7 @@ Q_DECLARE_METATYPE(OBSSource);
 #include <QTimer>
 #include <QEventLoop>
 #include <QLabel>
+#include <QTextDocument>
 #include <QLineEdit>
 #include <cmath>
 #include <functional>
@@ -71,7 +72,7 @@ static obs_properties_t*fixtureProps(void*){
  obs_properties_add_int(g,"amount","Amount",0,10,1);
  auto*mode=obs_properties_add_list(g,"mode","Mode",OBS_COMBO_TYPE_LIST,OBS_COMBO_FORMAT_STRING);
  obs_property_list_add_string(mode,"A","a");obs_property_list_add_string(mode,"B","b");obs_property_list_add_string(mode,"Disabled","c");obs_property_list_item_disable(mode,2,true);
- obs_properties_add_color_alpha(g,"tint","Tint");obs_properties_add_text(g,"caption","Caption",OBS_TEXT_MULTILINE);obs_properties_add_text(g,"password","Password",OBS_TEXT_PASSWORD);obs_properties_add_path(g,"file","File",OBS_PATH_FILE,"Text (*.txt)",qgetenv("PRESET_ROOT").constData());
+ obs_properties_add_color_alpha(g,"tint","Tint");obs_properties_add_text(g,"caption","A & B <1>",OBS_TEXT_MULTILINE);obs_properties_add_text(g,"password","Password",OBS_TEXT_PASSWORD);obs_properties_add_path(g,"file","File",OBS_PATH_FILE,"Text (*.txt)",qgetenv("PRESET_ROOT").constData());
  obs_properties_add_path(g,"directory","Directory",OBS_PATH_DIRECTORY,nullptr,qgetenv("PRESET_ROOT").constData());
  obs_properties_add_font(g,"font","Font");
  obs_properties_add_group(p,"group","Advanced",OBS_GROUP_NORMAL,g);
@@ -822,6 +823,10 @@ static void run(){
  if(caption)caption->click();wait(100);
  QInputDialog*textDialog=nullptr;for(auto*w:QApplication::topLevelWidgets())if(auto*c=qobject_cast<QInputDialog*>(w);c&&c->isVisible())textDialog=c;
  check("multiline_editor",textDialog&&textDialog->findChild<QPlainTextEdit*>()&&!findFor(dynamic,"property-password"));
+ QTextDocument labelText;
+ if(textDialog)labelText.setHtml(textDialog->labelText());
+ check("multiline_label",textDialog&&Qt::mightBeRichText(textDialog->labelText())&&labelText.toPlainText()=="A & B <1>");
+
  if(textDialog){textDialog->setTextValue("First line\nSecond line");textDialog->accept();}wait(300);
  data=obs_source_get_settings(dynamic);check("multiline_native",QString::fromUtf8(obs_data_get_string(data,"caption"))=="First line\nSecond line");obs_data_release(data);
  bool textUndo=textDialog&&history(m,true);data=obs_source_get_settings(dynamic);
