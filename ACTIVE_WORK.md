@@ -1,5 +1,12 @@
 # Active work
 
+## 2026-12-11 — Targeted audit qualification follow-up
+
+- Built current action-strip.cpp and the full action-strip-test.cpp with GCC AddressSanitizer and UndefinedBehaviorSanitizer, linking existing uninstrumented augmentation dependencies and system Qt. Offscreen fixture passed, including modal context-menu teardown and disabled dock picker. ASan leak detection intentionally disabled for this focused invalid-access test; no claim of whole-plugin sanitizer or all nested-loop permutations.
+- Compared disposable native OBS startup/shutdown with identical close probe and system modules, with/without the locally built Aftermarket module. Both exited 0 and reported 2 memory leaks; module lists differ only by aftermarket.so. This establishes the count can occur without Aftermarket, not the source or identity of each allocation or leak-freedom on exercised audio paths. No production modification justified.
+- Evidence /tmp/am-strip-sanitize.h9Zzus/result.log and /tmp/am-leak-control.E5DRmf/{control,aftermarket}.log. Action Strip source last changed dd10d0e. Other independent dock-attachment commits remain separate. No install or push.
+
+
 ## 2026-12-11 — Reconcile five-bug native UI audit
 
 - BUG-1: copy Action Strip context-menu target before entering nested event loop, guard adapter lifetime after menu and rename dialogs, use unparented stack menu, guard editor picker continuation. Qt fixture destroys adapter during actual context menu; ASan and all nested teardown permutations not qualified.
