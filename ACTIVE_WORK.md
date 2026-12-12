@@ -5184,3 +5184,18 @@ Actual isolated OBS palette probe passed source/filter/stock checks at
 startup and during palette updates in Gruvbox and RosePineDawn.Pine,
 both exited 0, no wrong solid pixels. Evidence /tmp/am-palette-native.iSveE9.
 No full suite or cross-platform qualification, install or push.
+
+## 2026-12-11 — Shared popup geometry
+
+Own src/shared-qt/popup-geometry.hpp (211c29a268805b61cc9fe1a37c46ff372fb44837,
+GPL-3.0-or-later). Command center, dialog fallback and native source picker
+reuse common fit/clamp/side-selection helpers. Keep screen resolution,
+transient ownership, explicit positions, native dialog modality and
+picker's client-area/overlap policy with existing callers. Empty work
+area is rejected in native picker. Geometry tests cover negative and
+stacked coordinates, exact fit, tiny/invalid work area and side ties.
+RED missing API; GREEN rebuilt module and 3/3 selected Qt CTests.
+Isolated OBS command-center 28/28, popup-dismiss 14/14, both exit 0.
+Unscene/Aftermarket picker integration 6/6, exit 0. Single virtual X11
+screen for actual OBS; multi-monitor geometry covered synthetically,
+not on a physical multi-monitor desktop. No install/push or full suite.
