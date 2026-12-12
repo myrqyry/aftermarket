@@ -16,7 +16,7 @@ inline bool writePluginThemeFixture(const QString &root){
         auto dark=svg;dark.replace("INK","#191724");
         if(!write("normal/"+id+".svg",light)||!write("selected/"+id+".svg",dark))return false;
     }
-    if(!write("bindings.json",R"({"version":1,"sources":{"source-clone":"source-clone"},"docks":{"AudioMonitorDock":"audio-monitor"},"filters":{"source_record_filter":"source-clone"},"dockClasses":{"SourceDock":"source-dock","QuickAccessDock":"quick-access-utility"}})"))return false;
+    if(!write("bindings.json",R"({"version":1,"sources":{"source-clone":"source-clone","source-clone_v2":"audio-monitor","source-clone_v3":"missing"},"docks":{"AudioMonitorDock":"audio-monitor"},"filters":{"source_record_filter":"source-clone"},"dockClasses":{"SourceDock":"source-dock","QuickAccessDock":"quick-access-utility"}})"))return false;
     QDir::setSearchPaths("theme",{root});
     return true;
 }
