@@ -18,6 +18,7 @@
 #include <QJsonObject>
 #include <QJsonArray>
 #include <QFile>
+#include <QPointer>
 OBS_DECLARE_MODULE()
 static void check(const char *key,bool ok){blog(ok?LOG_INFO:LOG_ERROR,"LAYOUTCHECK %s=%d",key,ok);}
 static void wait(int ms){QEventLoop loop;QTimer::singleShot(ms,&loop,&QEventLoop::quit);loop.exec();}
@@ -60,9 +61,10 @@ static void probe(){
  check("workspace",t&&page&&list&&save&&load&&undo);
  if(!t||!page||!list||!save||!load||!undo){finish();return;}
  for(int i=0;i<t->count();++i)if(t->tabText(i).contains("Dock layouts"))t->setCurrentIndex(i);
+ QString layoutName="Native locked layout";
  QTimer dialogDriver;dialogDriver.setInterval(70);
  QObject::connect(&dialogDriver,&QTimer::timeout,qApp,[&]{
-  if(auto*d=qobject_cast<QInputDialog*>(QApplication::activeModalWidget())){d->setTextValue("Native locked layout");d->accept();}
+  if(auto*d=qobject_cast<QInputDialog*>(QApplication::activeModalWidget())){d->setTextValue(layoutName);d->accept();}
   else if(auto*d=qobject_cast<QMessageBox*>(QApplication::activeModalWidget()))d->accept();
  });
  dialogDriver.start();save->click();dialogDriver.stop();wait(150);
@@ -78,6 +80,40 @@ static void probe(){
  check("restored",scenes->minimumWidth()==lockedWidth&&scenes->maximumWidth()==lockedWidth&&sources->widget()->isHidden()&&undo->isEnabled());
  dialogDriver.start();undo->click();dialogDriver.stop();wait(350);
  check("undone",!scenes->property("aftermarket-dimensions-locked").toBool()&&sources->widget()->isVisible()&&!undo->isEnabled());
+ obs_frontend_set_preview_program_mode(true);wait(350);
+ QPointer<QWidget> original=m->centralWidget();
+ QPointer<QWidget> preview=original?original->findChild<QWidget*>("preview"):nullptr;
+ QPointer<QWidget> canvas=original?original->findChild<QWidget*>("canvasEditor"):nullptr;
+ auto *previewToggle=w->findChild<QPushButton*>("augment-preview-toggle");
+ check("preview_setup",original&&preview&&canvas&&previewToggle&&obs_frontend_preview_program_mode_active());
+ if(!original||!preview||!previewToggle){finish();return;}
+ for(int i=0;i<t->count();++i)if(t->tabText(i)=="Panels")t->setCurrentIndex(i);
+ previewToggle->click();wait(350);
+ auto*dock=m->findChild<QDockWidget*>("aftermarket-preview-dock");
+ auto*program=dock?dock->findChild<QToolButton*>("aftermarket-studio-program"):nullptr;
+ if(program)program->click();wait(200);
+ blog(LOG_INFO,"LAYOUTDETAIL dock=%d central=%d mode=%d preview_identity=%d",bool(dock),dock&&dock->widget()==original,program&&program->isChecked(),preview&&original&&original->findChild<QWidget*>("preview")==preview);
+ check("preview_docked",dock&&dock->widget()==original&&program&&program->isChecked()&&original&&original->findChild<QWidget*>("canvasEditor")==canvas&&preview&&original->findChild<QWidget*>("preview")==preview);
+ if(!dock||!program){finish();return;}
+ m->addDockWidget(Qt::TopDockWidgetArea,dock);wait(200);
+ for(int i=0;i<t->count();++i)if(t->tabText(i).contains("Dock layouts"))t->setCurrentIndex(i);
+ layoutName="Native docked program";
+ dialogDriver.start();save->click();dialogDriver.stop();wait(150);
+ check("preview_saved",list->count()==2);
+ if(list->count()!=2){finish();return;}
+ auto switchRow=[&](int row){list->setCurrentRow(row);dialogDriver.start();load->click();dialogDriver.stop();wait(300);};
+ switchRow(0);
+ check("preview_fixed",!m->findChild<QDockWidget*>("aftermarket-preview-dock")&&m->centralWidget()==original&&original&&original->findChild<QWidget*>("canvasEditor")==canvas&&preview&&original->findChild<QWidget*>("preview")==preview&&obs_frontend_preview_program_mode_active());
+ dialogDriver.start();undo->click();dialogDriver.stop();wait(300);
+ dock=m->findChild<QDockWidget*>("aftermarket-preview-dock");
+ program=dock?dock->findChild<QToolButton*>("aftermarket-studio-program"):nullptr;
+ check("preview_undo",dock&&dock->widget()==original&&program&&program->isChecked()&&m->dockWidgetArea(dock)==Qt::TopDockWidgetArea);
+ switchRow(0);switchRow(1);
+ dock=m->findChild<QDockWidget*>("aftermarket-preview-dock");
+ program=dock?dock->findChild<QToolButton*>("aftermarket-studio-program"):nullptr;
+ check("preview_restore",dock&&dock->widget()==original&&program&&program->isChecked()&&m->dockWidgetArea(dock)==Qt::TopDockWidgetArea&&obs_frontend_preview_program_mode_active());
+ switchRow(0);obs_frontend_set_preview_program_mode(false);wait(200);
+
  finish();
 }
 static void event(obs_frontend_event e,void*){if(e==OBS_FRONTEND_EVENT_FINISHED_LOADING)QTimer::singleShot(4000,qApp,probe);}

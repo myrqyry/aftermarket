@@ -19,5 +19,5 @@ set -e
 echo "OBS_EXIT=$rc"
 grep -E 'LAYOUTCHECK' "$root/obs.log" || true
 [[ "$rc" == 0 ]]
-[[ $(grep -c 'LAYOUTCHECK .*=[1]$' "$root/obs.log") == 7 ]]
+[[ $(grep -c 'LAYOUTCHECK .*=[1]$' "$root/obs.log") == 13 ]]
 ! grep -q 'LAYOUTCHECK .*=[0]$' "$root/obs.log"

@@ -16,10 +16,16 @@ class QWidget;
 namespace augment {
 class Panels;
 class DockDimensions;
+struct DockLayoutPreview {
+    bool docked=false;
+    QString mode="auto";
+    bool operator==(const DockLayoutPreview &other)const{return docked==other.docked&&mode==other.mode;}
+};
 struct DockLayoutExtras {
     QMap<QString,QSize> locks;
     QStringList collapsed;
-    bool operator==(const DockLayoutExtras &other)const{return locks==other.locks&&collapsed==other.collapsed;}
+    std::optional<DockLayoutPreview> preview;
+    bool operator==(const DockLayoutExtras &other)const{return locks==other.locks&&collapsed==other.collapsed&&preview==other.preview;}
 };
 struct DockLayoutSnapshot {
     QString id;
@@ -52,6 +58,7 @@ private:
     QPointer<QMainWindow> main_;
     QList<DockLayoutSnapshot> presets_;
     std::optional<DockLayoutSnapshot> liveSnapshot()const;
+    bool canApply(const DockLayoutSnapshot &snapshot)const;
     bool apply(const DockLayoutSnapshot &snapshot);
     QPointer<Panels> panels_;
     QPointer<DockDimensions> dimensions_;

@@ -28,6 +28,7 @@
 #include <QScrollBar>
 #include <QStyle>
 #include <QTimer>
+#include <QScopedValueRollback>
 #include <QVariantAnimation>
 #include <QSet>
 #include <QEasingCurve>
@@ -65,6 +66,8 @@ struct Panels::State {
     QHash<QDockWidget*,ExpandBounds> pendingExpansion;
     std::function<bool()> motionEnabled,layoutMotionGuard;
     QPointer<QDialog> manager;
+    bool restoringDockState=false;
+    quint64 dockStateGeneration=0;
     struct Preview {
         QPointer<QMainWindow> main;
         QPointer<QDockWidget> dock;
@@ -144,6 +147,12 @@ bool Panels::setSourceToolbarAbove(QMainWindow *main,bool enabled) {
     layout->removeWidget(context);
     layout->insertWidget(layout->indexOf(canvas),context,entry.stretch,entry.alignment);
     return true;
+}
+bool Panels::restoreDockState(QMainWindow *main,const QByteArray &bytes){
+    if(!main)return false;
+    ++state->dockStateGeneration;
+    QScopedValueRollback<bool> guard(state->restoringDockState,true);
+    return main->restoreState(bytes);
 }
 bool Panels::previewDocked(QMainWindow *main)const {
     return main&&state->preview.main==main&&state->preview.dock&&state->preview.content;
@@ -255,10 +264,11 @@ bool Panels::setPreviewDocked(QMainWindow *main,bool enabled) {
         });
     }
     connect(dock,&QDockWidget::topLevelChanged,this,[this,dock](bool floating){
-        if(!floating)return;
+        if(!floating||state->restoringDockState)return;
         QPointer<QDockWidget> safe(dock);
-        QTimer::singleShot(0,this,[this,safe]{
-            if(!safe||state->preview.dock!=safe||!safe->isFloating())return;
+        const auto generation=state->dockStateGeneration;
+        QTimer::singleShot(0,this,[this,safe,generation]{
+            if(generation!=state->dockStateGeneration||!safe||state->preview.dock!=safe||!safe->isFloating())return;
             auto *screen=QGuiApplication::screenAt(safe->frameGeometry().center());
             if(!screen)screen=QGuiApplication::primaryScreen();
             if(!screen)return;

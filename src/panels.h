@@ -27,6 +27,7 @@ public:
     // Native OBS canvasEditor, including Preview/Program widgets, moved to
     // a reversible QDockWidget. No second libobs renderer is created.
     bool previewDocked(QMainWindow *) const;
+    bool restoreDockState(QMainWindow *,const QByteArray &);
     QDockWidget *previewDock(QMainWindow *) const;
     bool setPreviewDocked(QMainWindow *,bool enabled);
     void restorePreview(QMainWindow *);

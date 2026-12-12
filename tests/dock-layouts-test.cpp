@@ -2,6 +2,9 @@
 #include "dock-dimensions.h"
 #include "panels.h"
 #include <QSettings>
+#include <QVBoxLayout>
+#include <QHBoxLayout>
+#include <QToolButton>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonArray>
@@ -160,5 +163,39 @@ int main(int argc, char **argv) {
     REQUIRE(writeFile()&&!reopenedExtended.reload()&&reopenedExtended.snapshots().size()==2);
     // Legacy snapshots remain readable and carry no invented lock state.
     REQUIRE(!reopened.snapshots().first().extras.has_value());
+    // Save the original OBS-shaped central widget, then a docked preview.
+    auto *central=new QWidget;auto *rootLayout=new QVBoxLayout(central);
+    auto *canvas=new QWidget(central);canvas->setObjectName("canvasEditor");
+    auto *canvasLayout=new QHBoxLayout(canvas);
+    auto *pane=new QWidget(canvas);pane->setObjectName("previewContainer");
+    auto *preview=new QWidget(pane);preview->setObjectName("preview");
+    canvasLayout->addWidget(pane);rootLayout->addWidget(canvas);
+    auto *context=new QLabel("Source tools",central);context->setObjectName("contextContainer");
+    rootLayout->addWidget(context);main.setCentralWidget(central);app.processEvents();
+    augment::DockLayouts previewLayouts(dir.filePath("preview.json"),&main);
+    previewLayouts.setAdapters(&panels,&dimensions);
+    const auto fixed=previewLayouts.capture("Fixed preview");REQUIRE(!fixed.isEmpty());
+    REQUIRE(panels.setPreviewDocked(&main,true));app.processEvents();
+    REQUIRE(panels.setStudioViewMode(&main,augment::Panels::StudioViewMode::Program));
+    auto *previewDock=panels.previewDock(&main);
+    main.addDockWidget(Qt::TopDockWidgetArea,previewDock);app.processEvents();
+    const auto docked=previewLayouts.capture("Docked program");REQUIRE(!docked.isEmpty());
+    REQUIRE(previewLayouts.restore(fixed));app.processEvents();
+    REQUIRE(!panels.previewDocked(&main)&&main.centralWidget()==central);
+    REQUIRE(previewLayouts.undo());app.processEvents();
+    REQUIRE(panels.previewDocked(&main)&&panels.previewDock(&main)->widget()==central);
+    REQUIRE(main.dockWidgetArea(panels.previewDock(&main))==Qt::TopDockWidgetArea);
+    REQUIRE(panels.studioViewMode(&main)==augment::Panels::StudioViewMode::Program);
+    REQUIRE(previewLayouts.restore(fixed));
+    augment::DockLayouts previewReload(dir.filePath("preview.json"),&main);
+    previewReload.setAdapters(&panels,&dimensions);
+    REQUIRE(previewReload.restore(docked));app.processEvents();
+    REQUIRE(panels.previewDocked(&main)&&panels.previewDock(&main)->widget()==central);
+    REQUIRE(panels.studioViewMode(&main)==augment::Panels::StudioViewMode::Program);
+    REQUIRE(previewReload.undo()&&!panels.previewDocked(&main)&&main.centralWidget()==central);
+    // Missing unrelated docks are refused before creating the preview.
+    main.removeDockWidget(audio);
+    REQUIRE(!previewReload.restore(docked)&&!panels.previewDocked(&main)&&main.centralWidget()==central);
+    main.addDockWidget(Qt::LeftDockWidgetArea,audio);
     std::cout << "DOCK_LAYOUTS_PERSISTENCE_RESTORE_ROLLBACK_PASS=1\n";
 }

@@ -455,9 +455,11 @@ Use **Tools → Aftermarket → Workspace → Dock layouts** to save, rename, up
 New layouts also save named dock dimension locks and collapsed panels. A
 switch releases those constraints before restoring native Qt state, then
 restores and persists the saved lock inventory and reapplies collapse state.
-Undo switches back to the prior arrangement and constraints. Older layout
-rows still restore Qt state only. Preview docking and Studio view mode are
-not yet restored by this extended format.
+Undo switches back to the prior arrangement and constraints. New snapshots
+also restore fixed/docked preview and the Auto, Both, Program or Preview
+display preference without toggling native Studio Mode. The original OBS
+canvas is reused. Older version-1 rows restore Qt state only; earlier
+extended rows without preview metadata do not specify preview behavior.
 
 ![Earlier Workspace Dock layouts tab with saved arrangements](screenshots/readme/dock-layouts.webp)
 

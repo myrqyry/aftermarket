@@ -1,5 +1,12 @@
 # Active work
 
+## 2026-12-11 — E-52 preview docking and Studio display preference
+
+- Add optional preview metadata to v2 extended snapshots (docked boolean and validated auto/both/program/preview mode); earlier v2 extras without preview field retain canonical checksum and legacy preview behavior. Fixed snapshots require auto and no managed preview dock ID; docked snapshots require the managed ID. Preflight refuses missing unrelated docks and preview identity collisions. Apply expands panels/releases locks, configures managed preview, validates all required docks, restores Qt state and reapplies saved locks/collapse. Native Studio Mode and scene selection are not changed. Suppress ordinary first-float geometry helper during Qt state restore and invalidate queued placement via generation.
+- RED previous module failed fixed-preview restore in actual Qt window. GREEN focused 3/3 and full 61/61 CTests. Native Workspace probe first two runs failed preview identity because main-window recursive lookup selected a different same-named widget; scoped lookup to original native central subtree confirmed actual canvas/preview identity. Final isolated OBS 13/13, exit 0, including fixed/docked, Program preference, top dock area, undo and previous lock/collapse checks. Evidence /tmp/am-e52-preview-{red-build,red,build,focused,tests,native,native2,native3}.log; final root /tmp/am-dock-layout-fidelity.Pf6znl.
+- Core E-52 complete. Floating preview geometry suppression implemented but not independently runtime-qualified, preview-changing rollback failures and exact expanded sizes not separately tested; old workspace checkpoint dock-only restore unchanged. Linux X11 only. Docs/backlog updated; next E-23 event-driven mixer and patchbay refresh. Local checkpoint, no installation or push.
+
+
 ## 2026-12-11 — E-52 dock lock and collapse snapshot fidelity
 
 - Add optional DockLayoutExtras (requested dimension locks, collapsed named docks) to snapshots, version-2 file when any extended row exists, checksum over Qt state plus canonical extras. Version-1 legacy rows remain readable and Qt-only; old builds cannot read v2. Validate IDs, bounds, duplicate collapsed IDs and lock/collapse conflicts. Capture/replace and one-level undo include extras via actual Panels/DockDimensions adapters, detached on safe-mode teardown.
