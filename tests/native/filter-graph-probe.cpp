@@ -711,9 +711,29 @@ static void run(){
  obs_source_filter_add(s,dynamic);wait(950);
  auto *extra=qobject_cast<QCheckBox*>(findFor(dynamic,"property-extra"));
  check("dynamic_hidden",extra&&!findFor(dynamic,"property-amount"));
+ QPointer<QWidget> schemaNeighbor=findFor(a,"property-gamma"),schemaTitle=findFor(dynamic,"select");
+ auto proxyFor=[&](QWidget *child)->QGraphicsProxyWidget*{
+  if(!child||!v)return nullptr;
+  for(auto*item:v->scene()->items())if(auto*p=qgraphicsitem_cast<QGraphicsProxyWidget*>(item))
+   if(p->widget()&&(p->widget()==child||p->widget()->isAncestorOf(child)))return p;
+  return nullptr;
+ };
+ QPointer<QGraphicsProxyWidget> schemaProxy=proxyFor(schemaTitle);
+ auto socketCenter=[&](const QString &tag){
+  for(auto*item:v->scene()->items())if(item->data(0).toString()==tag)return item->sceneBoundingRect().center();
+  return QPointF(-1,-1);
+ };
+ const auto outputBefore=socketCenter("am-in:@output");
+ const auto heightBefore=schemaProxy?schemaProxy->sceneBoundingRect().height():0.;
+
  if(extra)extra->click();wait(350);
  auto*amount=qobject_cast<QSpinBox*>(findFor(dynamic,"property-amount"));
  check("dynamic_reveal",amount&&amount->isVisible());
+ check("dynamic_form_identity",schemaNeighbor&&schemaNeighbor==findFor(a,"property-gamma")&&schemaTitle&&schemaTitle==findFor(dynamic,"select")&&schemaProxy&&schemaProxy==proxyFor(schemaTitle));
+ const auto outputAfter=socketCenter("am-in:@output");
+ const auto nodeOutput=socketCenter("am-out:"+QString::fromUtf8(obs_source_get_uuid(dynamic)));
+ check("dynamic_form_reflow",schemaProxy&&schemaProxy->sceneBoundingRect().height()>heightBefore&&outputBefore.y()>=0&&outputAfter.y()>outputBefore.y()&&std::abs(nodeOutput.y()-schemaProxy->sceneBoundingRect().bottom())<1.);
+
  QPointer<QSpinBox> amountIdentity=amount;
  if(amount){amount->setValue(7);QMetaObject::invokeMethod(amount,"editingFinished");}wait(300);
  auto*data=obs_source_get_settings(dynamic);check("group_setting",obs_data_get_int(data,"amount")==7);obs_data_release(data);

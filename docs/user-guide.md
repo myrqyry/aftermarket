@@ -901,9 +901,11 @@ Ordinary inline value edits (checkboxes, numeric fields, fixed-choice lists
 and single-line text) update existing graph cards when the property schema
 and auxiliary wiring remain unchanged. Native undo/redo and external edits
 use the same value-update path; revision checks still refuse stale writes.
-Dynamic property visibility, changed schema or auxiliary wiring and changed
-modal-editor values retain the existing safe graph rebuild. Color, file, font
-and multiline dialogs retain the settings revision captured when opened.
+For non-auxiliary filters, a changed property schema or modal-editor value
+replaces only the affected settings form, retains the node header and proxy,
+and reflows the graph geometry. Auxiliary-port changes and filter-chain
+topology changes retain the full rebuild path. Color, file, font and
+multiline dialogs retain the settings revision captured when opened.
 
 Alternatively, open **Docks → Source Inspector** and click Graph next to
 Search filters. This uses the same canvas and saves positions in the same

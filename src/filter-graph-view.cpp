@@ -327,6 +327,7 @@ void FilterGraphView::syncSettings(const QString &force){
  if(rebuilding_||queued_||!isVisible())return;
  if(!wireTag_.isEmpty()||!dragId_.isEmpty()){if(!force.isEmpty())queueRebuild();return;}
  QHash<QString,FilterGraphSettings> changed;
+ QSet<QString> replaceForms;
  // Validate all affected snapshots before updating any visible controls.
  for(const auto &row:rows_){
   const auto &id=row.id;
@@ -338,19 +339,24 @@ void FilterGraphView::syncSettings(const QString &force){
   }
   auto model=readFilterGraphSettings(owner_,id);
   const auto &old=models_[id];
-  if(model.revision.isEmpty()||model.revision!=current||model.more!=old.more||
-     model.properties.size()!=old.properties.size()){queueRebuild();return;}
+  if(model.revision.isEmpty()||model.revision!=current){queueRebuild();return;}
   const int limit=expanded_.contains(id)?128:12;
-  for(int i=0;i<model.properties.size();++i){
+  bool replace=model.more!=old.more||model.properties.size()!=old.properties.size();
+  for(int i=0;!replace&&i<model.properties.size();++i){
    const auto &p=model.properties[i],&prior=old.properties[i];
-   if(!sameSchema(p,prior)){queueRebuild();return;}
+   if(!sameSchema(p,prior)){replace=true;break;}
    if(i>=limit)continue;
    if(!inlineValue(p)){
-    if(p.value!=prior.value){queueRebuild();return;}
+    if(p.value!=prior.value)replace=true;
     continue;
    }
    auto *field=cards_[id]->findChild<QWidget*>(controlName(id,"property-"+p.key));
-   if(!matchesInlineWidget(field,p)){queueRebuild();return;}
+   if(!matchesInlineWidget(field,p))replace=true;
+  }
+  if(replace){
+   auto *form=cards_[id]->findChild<QWidget*>(controlName(id,"form"));
+   if(!form||!form->parentWidget()||!form->parentWidget()->layout()){queueRebuild();return;}
+   replaceForms.insert(id);
   }
   changed.insert(id,std::move(model));
  }
@@ -358,143 +364,36 @@ void FilterGraphView::syncSettings(const QString &force){
  for(auto it=changed.cbegin();it!=changed.cend();++it){
   const auto id=it.key();
   const auto &model=it.value();
+  if(replaceForms.contains(id)){
+   auto *w=cards_[id];
+   auto *old=w->findChild<QWidget*>(controlName(id,"form"));
+   auto *parent=old->parentWidget();
+   auto *replacement=makePropertyForm(parent,id,model);
+   auto *item=parent->layout()->replaceWidget(old,replacement);
+   if(!item){delete replacement;queueRebuild();return;}
+   delete item;delete old;
+   replacement->show();
+   parent->layout()->invalidate();parent->layout()->activate();
+   w->layout()->invalidate();w->layout()->activate();w->adjustSize();
+   if(auto *proxy=w->graphicsProxyWidget())proxy->resize(w->size());
+  }else{
   const int limit=std::min(int(model.properties.size()),expanded_.contains(id)?128:12);
   for(int i=0;i<limit;++i){
    const auto &p=model.properties[i];
    if(inlineValue(p))syncInlineWidget(cards_[id]->findChild<QWidget*>(controlName(id,"property-"+p.key)),p);
   }
+  }
   revisions_.insert(id,model.revision);models_.insert(id,model);
  }
+ if(!replaceForms.isEmpty())rebuild(true);
 }
-void FilterGraphView::rebuild(){
- const QScopedValueRollback<bool> building(rebuilding_,true);
- const auto oldScroll=verticalScrollBar()->value(),oldX=horizontalScrollBar()->value();
- cancelDrag();cards_.clear();revisions_.clear();models_.clear();bounds_.clear();anchors_.clear();ports_.clear();portItems_.clear();scene()->clear();
- auxiliary_.clear();nodeColors_=readNodeColors();
- QMap<QString,FilterGraphAuxSource> external;
- QHash<QString,FilterGraphSnapshot> snapshots;
- auto showsSettings=[this](const QString&id){return !collapsed_.contains(id)&&(rows_.size()<=12||expanded_.contains(id));};
- for(const auto&r:rows_)if(filterGraphAuxSupported(r.type)){
-  auto snapshot=readFilterGraphSnapshot(owner_,r.id,showsSettings(r.id),true);
-  const auto &available=snapshot.auxiliary;
-  if(!available.isEmpty()){
-   auxiliary_.insert(r.id,available);
-   for(const auto&slot:available)for(const auto&src:slot.sources){
-    const QString tag=src.id+(src.media==OBS_SOURCE_AUDIO?":audio":"");
-    if(external.size()<64||external.contains(tag))external.insert(tag,src);
-   }
-  }
-  snapshots.insert(r.id,std::move(snapshot));
- }
- // The prepass just refreshed auxiliary metadata; do not immediately
- // repeat its plugin callbacks on the next timer-driven refresh.
- auxRefresh_.restart();
- const qreal chainTop=horizontal_&&!external.isEmpty()?margin+100:margin;
- qreal y=margin,x=margin,maxHeight=0,maxRight=0;
- auto colors=palette();
- const QColor outline=mix(colors.color(QPalette::Base),colors.color(QPalette::Text),.3);
- QHash<uint32_t,QPointF> previous;
- auto add=[&](QWidget*w,bool input,bool output,bool enabled,const QString&id=QString{},uint32_t media=0){
-  applyCardPalette(w,palette());w->ensurePolished();w->adjustSize();
-  auto*proxy=scene()->addWidget(w);
-  const QPointF autoPos(horizontal_?x:margin,horizontal_?chainTop:y);
-  proxy->setPos(freeLayout_&&!id.isEmpty()?positions_.value(id,autoPos):autoPos);
-  const auto r=proxy->sceneBoundingRect();
-  if(!id.isEmpty()){
-   bounds_.insert(id,r);
-   // Dedicated handle outside the property controls. Wires and node order
-   // are only changed on a valid drop, not while hovering.
-   QRectF handle(r.center().x()-23-(horizontal_?0:65),r.top()-8,46,12);
-   QPainterPath gripPath;gripPath.addRoundedRect(handle,5,5);
-   auto*grip=scene()->addPath(gripPath,QPen(outline),QBrush(mix(colors.color(QPalette::Base),colors.color(QPalette::Button),.55)));
-   grip->setData(0,"am-drag:"+id);grip->setZValue(4);grip->setCursor(Qt::OpenHandCursor);
-   grip->setToolTip(freeLayout_?"Drag to position this node (processing order unchanged)":"Drag to reorder this native filter");
-   for(int j=-1;j<=1;j++){auto*line=scene()->addLine(handle.center().x()+j*7,handle.center().y()-2,handle.center().x()+j*7,handle.center().y()+2,QPen(colors.color(QPalette::Text),1.4,Qt::SolidLine,Qt::RoundCap));line->setZValue(5);line->setData(0,"am-drag:"+id);}
-  }
-  if(id.isEmpty())anchors_.append(r);
-  const bool video=(media&OBS_SOURCE_VIDEO)!=0,audio=(media&OBS_SOURCE_AUDIO)!=0;
-  QList<uint32_t> lanes;if(video)lanes.append(OBS_SOURCE_VIDEO);if(audio)lanes.append(OBS_SOURCE_AUDIO);
-  if(lanes.isEmpty()&&(input||output))lanes.append(0);
-  for(uint32_t lane:lanes){
-   const bool extra=video&&audio&&lane==OBS_SOURCE_AUDIO;
-   const qreal shift=extra?30:0;
-   qreal socketY=r.top()+22+shift;
-   if(horizontal_)if(auto*row=w->findChild<QWidget*>("aftermarket-graph-io-"+QString::number(lane)))socketY=r.top()+row->mapTo(w,QPoint(0,row->height()/2)).y();
-   const QPointF top=horizontal_?QPointF(r.left(),socketY):QPointF(r.center().x()+shift,r.top()),
-                 bottom=horizontal_?QPointF(r.right(),socketY):QPointF(r.center().x()+shift,r.bottom());
-   const QColor color=socketColor(colors,lane);
-   const QString kind=lane==OBS_SOURCE_AUDIO?"Audio":lane==OBS_SOURCE_VIDEO?"Video":"Native chain";
-   if(input&&previous.contains(lane)){
-    const auto from=previous.value(lane);const QPointF direction=horizontal_?QPointF(1,0):QPointF(0,1);
-    auto*item=scene()->addPath(linkCurve(from,top,direction,-direction),linkPen(color,!enabled));item->setZValue(-1);
-   }
-   auto port=[&](QPointF p,bool incoming){
-    const QString tag=(incoming?"am-in:":"am-out:")+(id.isEmpty()?(incoming?"@output":"@source"):id)+(extra?":audio":"");
-    ports_.insert(tag,p);
-    auto*item=scene()->addEllipse(p.x()-6,p.y()-6,12,12,QPen(outline,1.3),QBrush(color));
-    portItems_.insert(tag,item);item->setData(0,tag);item->setData(1,lane);
-    item->setData(2,id.isEmpty()?(incoming?"@output":"@source"):id);
-    item->setData(3,color);item->setZValue(3);item->setCursor(Qt::CrossCursor);
-    item->setToolTip(kind+(incoming?" input: drag to a compatible output":" output: drag to a compatible input"));
-   };
-   if(input)port(top,true);if(output){port(bottom,false);previous.insert(lane,bottom);}
-  }
-  // Automatic slots do not drift as custom nodes are placed.
-  y=autoPos.y()+r.height()+gap;x=autoPos.x()+r.width()+gap;
-  maxHeight=std::max(maxHeight,r.bottom());maxRight=std::max(maxRight,r.right());
- };
- auto endpoint=[&](QString title,QString detail,bool input,bool output){
-  auto*w=card(sourceMedia_);auto*l=new QVBoxLayout(w);l->setContentsMargins(1,1,1,1);l->setSpacing(2);
-  auto*header=nodeHeader(w,l);auto*head=new QHBoxLayout(header);head->setContentsMargins(10,4,10,4);
-  auto*heading=plain(title,header);auto font=heading->font();font.setBold(true);heading->setFont(font);head->addWidget(heading);
-  auto*body=new QWidget(w);auto*inner=new QVBoxLayout(body);inner->setContentsMargins(9,4,9,8);inner->setSpacing(3);
-  if(!detail.isEmpty())inner->addWidget(plain(detail,body));
-  addIoRows(body,inner,sourceMedia_,input,output,horizontal_);l->addWidget(body);
-  add(w,input,output,true,{},sourceMedia_);
- };
- if(owner_.isEmpty()){
-  endpoint("Select one source",{},false,false);
- }else{
-  endpoint(name_,"Source input",false,true);
-  for(const auto&r:rows_){
-   const auto owner=owner_,id=r.id;
-   auto*w=card(r.media,r.enabled);cards_.insert(id,w);w->select(selected_==id);w->setAccent(nodeColors_.value(id));
-   auto*root=new QVBoxLayout(w);root->setContentsMargins(1,1,1,1);root->setSpacing(0);
-   auto*bar=nodeHeader(w,root);auto*header=new QHBoxLayout(bar);header->setContentsMargins(7,3,7,3);header->setSpacing(3);
-   auto*body=new QWidget(w);auto*l=new QVBoxLayout(body);l->setContentsMargins(9,6,9,8);l->setSpacing(4);root->addWidget(body,1);
-   auto*title=new QPushButton(r.name,w);title->setObjectName(controlName(id,"select"));title->setCheckable(true);title->setChecked(selected_==id);
-   titleStyle(title,colors);title->setToolTip(r.name+" · Drag title to move or reorder");title->setCursor(Qt::OpenHandCursor);title->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);header->addWidget(title,1);
-   connect(title,&QPushButton::clicked,this,[this,owner,id]{if(owner_==owner&&select){select(owner,id);setSelected(id);}});
-   auto*on=new QCheckBox(w);on->setObjectName(controlName(id,"enabled"));on->setChecked(r.enabled);on->setAccessibleName("Enable "+r.name);on->setToolTip(r.enabled?"Bypass filter":"Enable filter");header->addWidget(on);
-   connect(on,&QCheckBox::toggled,this,[this,owner,id](bool checked){if(owner_==owner&&bypass)bypass(owner,id,checked);});
-   auto*fold=new QToolButton(w);fold->setAutoRaise(true);fold->setCheckable(true);
-   fold->setStyleSheet("QToolButton, QToolButton:checked { background: transparent; border: none; padding: 1px; min-width: 16px; min-height: 16px; } QToolButton:hover { background: palette(midlight); border-radius: 4px; }");
-   const bool show=showsSettings(id);
-   fold->setChecked(show);fold->setArrowType(show?Qt::DownArrow:Qt::RightArrow);fold->setAccessibleName("Show filter settings");header->insertWidget(0,fold);
-   connect(fold,&QToolButton::toggled,this,[this,id](bool checked){if(checked){collapsed_.remove(id);expanded_.insert(id);}else{collapsed_.insert(id);expanded_.remove(id);}queueRebuild();});
-   addIoRows(body,l,r.media,true,true,horizontal_);
-   const auto display=QString::fromUtf8(obs_source_get_display_name(r.type.toUtf8().constData()));
-   auto*type=plain((display.isEmpty()?r.type:display)+((r.media&OBS_SOURCE_VIDEO)?" · Video":"")+((r.media&OBS_SOURCE_AUDIO)?" · Audio":"")+(r.asynchronous?" · Async":"")+(r.enabled?QString{}:" · Bypassed"),w);type->setForegroundRole(QPalette::WindowText);type->setToolTip(r.type);auto tf=type->font();if(tf.pointSizeF()>8)tf.setPointSizeF(tf.pointSizeF()-1);type->setFont(tf);l->addWidget(type);
-   const auto available=auxiliary_.value(id);
-   if(!available.isEmpty()){
-    const auto rev=snapshots.value(id).settings.revision;revisions_.insert(id,rev);
-    for(const auto&slot:available){
-     QString binding=slot.mode==0?"None":slot.mode==1?"Image":slot.mode==3?"Spectrum":slot.mode==4?"Noise":"Unavailable source";
-     if(slot.mode==2)for(const auto&src:slot.sources)if(src.id==slot.bound)binding=src.name;
-     auto*line=new QWidget(w);line->setObjectName(controlName(id,"aux-"+QString::number(slot.index)));
-     auto*row=new QHBoxLayout(line);row->setContentsMargins(4,0,0,0);row->setSpacing(3);
-     auto*desc=plain(slot.label+" · "+binding,line);row->addWidget(desc,1);
-     if(slot.mode==2){
-      auto*clear=new QPushButton("×",line);clear->setObjectName(controlName(id,"aux-clear-"+QString::number(slot.index)));clear->setToolTip(slot.removesRoute?"Remove this sidechain route (undo restores it)":slot.media==OBS_SOURCE_AUDIO?"Disconnect sidechain source":"Disconnect texture source");clear->setFixedWidth(24);row->addWidget(clear);
-      connect(clear,&QPushButton::clicked,this,[this,owner,id,i=slot.index,rev]{if(owner_==owner&&bindAux)bindAux(owner,id,i,{},rev);queueRebuild();});
-     }
-     l->addWidget(line);
-    }
-   }
-   if(show){
-    auto model=snapshots.contains(id)?snapshots.take(id).settings:readFilterGraphSettings(owner,id);revisions_.insert(id,model.revision);
+QWidget *FilterGraphView::makePropertyForm(QWidget *parent,const QString &id,const FilterGraphSettings &model){
+ const auto owner=owner_;
+ const auto colors=palette();
+ auto *w=new QWidget(parent);
+ w->setObjectName(controlName(id,"form"));
+ auto *l=new QVBoxLayout(w);l->setContentsMargins(0,0,0,0);l->setSpacing(4);
     QString group;int displayed=0;const int maxRows=expanded_.contains(id)?128:12;
-    models_.insert(id,model);
     auto apply=[this,owner,id](QString key,QVariant value,const QByteArray &expected){
      if(rebuilding_||owner_!=owner||!edit)return;
      edit(owner,id,key,value,expected);
@@ -620,12 +519,166 @@ void FilterGraphView::rebuild(){
      connect(more,&QPushButton::clicked,this,[this,id]{expanded_.insert(id);queueRebuild();});
     }
     if(model.more||model.properties.isEmpty())l->addWidget(plain("Additional settings in native Filters…",w));
+ return w;
+}
+void FilterGraphView::rebuild(bool retainCards){
+ const QScopedValueRollback<bool> building(rebuilding_,true);
+ const auto oldScroll=verticalScrollBar()->value(),oldX=horizontalScrollBar()->value();
+ cancelDrag();
+ if(retainCards){
+  QSet<QGraphicsItem*> retained;
+  for(const auto &row:rows_){
+   auto *w=cards_.value(row.id);
+   if(!w||!w->graphicsProxyWidget()){retainCards=false;break;}
+   retained.insert(w->graphicsProxyWidget());
+  }
+  if(retained.size()!=cards_.size())retainCards=false;
+  if(retainCards){
+   QList<QGraphicsItem*> obsolete;
+   for(auto *item:scene()->items())if(!item->parentItem()&&!retained.contains(item))obsolete.append(item);
+   for(auto *item:obsolete)delete item;
+  }
+ }
+ if(!retainCards){
+  cards_.clear();revisions_.clear();models_.clear();scene()->clear();
+  auxiliary_.clear();nodeColors_=readNodeColors();
+ }
+ bounds_.clear();anchors_.clear();ports_.clear();portItems_.clear();
+ QMap<QString,FilterGraphAuxSource> external;
+ QHash<QString,FilterGraphSnapshot> snapshots;
+ auto showsSettings=[this](const QString&id){return !collapsed_.contains(id)&&(rows_.size()<=12||expanded_.contains(id));};
+ for(const auto&r:rows_)if(filterGraphAuxSupported(r.type)){
+  FilterGraphSnapshot snapshot;
+  if(retainCards)snapshot.auxiliary=auxiliary_.value(r.id);
+  else snapshot=readFilterGraphSnapshot(owner_,r.id,showsSettings(r.id),true);
+  const auto &available=snapshot.auxiliary;
+  if(!available.isEmpty()){
+   if(!retainCards)auxiliary_.insert(r.id,available);
+   for(const auto&slot:available)for(const auto&src:slot.sources){
+    const QString tag=src.id+(src.media==OBS_SOURCE_AUDIO?":audio":"");
+    if(external.size()<64||external.contains(tag))external.insert(tag,src);
+   }
+  }
+  if(!retainCards)snapshots.insert(r.id,std::move(snapshot));
+ }
+ // The prepass just refreshed auxiliary metadata; do not immediately
+ // repeat its plugin callbacks on the next timer-driven refresh.
+ if(!retainCards)auxRefresh_.restart();
+ const qreal chainTop=horizontal_&&!external.isEmpty()?margin+100:margin;
+ qreal y=margin,x=margin,maxHeight=0,maxRight=0;
+ auto colors=palette();
+ const QColor outline=mix(colors.color(QPalette::Base),colors.color(QPalette::Text),.3);
+ QHash<uint32_t,QPointF> previous;
+ auto add=[&](QWidget*w,bool input,bool output,bool enabled,const QString&id=QString{},uint32_t media=0){
+  auto*proxy=w->graphicsProxyWidget();
+  if(!proxy){applyCardPalette(w,palette());w->ensurePolished();w->adjustSize();proxy=scene()->addWidget(w);}
+  const QPointF autoPos(horizontal_?x:margin,horizontal_?chainTop:y);
+  proxy->setPos(freeLayout_&&!id.isEmpty()?positions_.value(id,autoPos):autoPos);
+  const auto r=proxy->sceneBoundingRect();
+  if(!id.isEmpty()){
+   bounds_.insert(id,r);
+   // Dedicated handle outside the property controls. Wires and node order
+   // are only changed on a valid drop, not while hovering.
+   QRectF handle(r.center().x()-23-(horizontal_?0:65),r.top()-8,46,12);
+   QPainterPath gripPath;gripPath.addRoundedRect(handle,5,5);
+   auto*grip=scene()->addPath(gripPath,QPen(outline),QBrush(mix(colors.color(QPalette::Base),colors.color(QPalette::Button),.55)));
+   grip->setData(0,"am-drag:"+id);grip->setZValue(4);grip->setCursor(Qt::OpenHandCursor);
+   grip->setToolTip(freeLayout_?"Drag to position this node (processing order unchanged)":"Drag to reorder this native filter");
+   for(int j=-1;j<=1;j++){auto*line=scene()->addLine(handle.center().x()+j*7,handle.center().y()-2,handle.center().x()+j*7,handle.center().y()+2,QPen(colors.color(QPalette::Text),1.4,Qt::SolidLine,Qt::RoundCap));line->setZValue(5);line->setData(0,"am-drag:"+id);}
+  }
+  if(id.isEmpty())anchors_.append(r);
+  const bool video=(media&OBS_SOURCE_VIDEO)!=0,audio=(media&OBS_SOURCE_AUDIO)!=0;
+  QList<uint32_t> lanes;if(video)lanes.append(OBS_SOURCE_VIDEO);if(audio)lanes.append(OBS_SOURCE_AUDIO);
+  if(lanes.isEmpty()&&(input||output))lanes.append(0);
+  for(uint32_t lane:lanes){
+   const bool extra=video&&audio&&lane==OBS_SOURCE_AUDIO;
+   const qreal shift=extra?30:0;
+   qreal socketY=r.top()+22+shift;
+   if(horizontal_)if(auto*row=w->findChild<QWidget*>("aftermarket-graph-io-"+QString::number(lane)))socketY=r.top()+row->mapTo(w,QPoint(0,row->height()/2)).y();
+   const QPointF top=horizontal_?QPointF(r.left(),socketY):QPointF(r.center().x()+shift,r.top()),
+                 bottom=horizontal_?QPointF(r.right(),socketY):QPointF(r.center().x()+shift,r.bottom());
+   const QColor color=socketColor(colors,lane);
+   const QString kind=lane==OBS_SOURCE_AUDIO?"Audio":lane==OBS_SOURCE_VIDEO?"Video":"Native chain";
+   if(input&&previous.contains(lane)){
+    const auto from=previous.value(lane);const QPointF direction=horizontal_?QPointF(1,0):QPointF(0,1);
+    auto*item=scene()->addPath(linkCurve(from,top,direction,-direction),linkPen(color,!enabled));item->setZValue(-1);
+   }
+   auto port=[&](QPointF p,bool incoming){
+    const QString tag=(incoming?"am-in:":"am-out:")+(id.isEmpty()?(incoming?"@output":"@source"):id)+(extra?":audio":"");
+    ports_.insert(tag,p);
+    auto*item=scene()->addEllipse(p.x()-6,p.y()-6,12,12,QPen(outline,1.3),QBrush(color));
+    portItems_.insert(tag,item);item->setData(0,tag);item->setData(1,lane);
+    item->setData(2,id.isEmpty()?(incoming?"@output":"@source"):id);
+    item->setData(3,color);item->setZValue(3);item->setCursor(Qt::CrossCursor);
+    item->setToolTip(kind+(incoming?" input: drag to a compatible output":" output: drag to a compatible input"));
+   };
+   if(input)port(top,true);if(output){port(bottom,false);previous.insert(lane,bottom);}
+  }
+  // Automatic slots do not drift as custom nodes are placed.
+  y=autoPos.y()+r.height()+gap;x=autoPos.x()+r.width()+gap;
+  maxHeight=std::max(maxHeight,r.bottom());maxRight=std::max(maxRight,r.right());
+ };
+ auto endpoint=[&](QString title,QString detail,bool input,bool output){
+  auto*w=card(sourceMedia_);auto*l=new QVBoxLayout(w);l->setContentsMargins(1,1,1,1);l->setSpacing(2);
+  auto*header=nodeHeader(w,l);auto*head=new QHBoxLayout(header);head->setContentsMargins(10,4,10,4);
+  auto*heading=plain(title,header);auto font=heading->font();font.setBold(true);heading->setFont(font);head->addWidget(heading);
+  auto*body=new QWidget(w);auto*inner=new QVBoxLayout(body);inner->setContentsMargins(9,4,9,8);inner->setSpacing(3);
+  if(!detail.isEmpty())inner->addWidget(plain(detail,body));
+  addIoRows(body,inner,sourceMedia_,input,output,horizontal_);l->addWidget(body);
+  add(w,input,output,true,{},sourceMedia_);
+ };
+ if(owner_.isEmpty()){
+  endpoint("Select one source",{},false,false);
+ }else{
+  endpoint(name_,"Source input",false,true);
+  for(const auto&r:rows_){
+   const auto owner=owner_,id=r.id;
+   auto*w=retainCards?static_cast<NodeCard*>(cards_.value(id)):card(r.media,r.enabled);
+   if(!retainCards){
+   cards_.insert(id,w);w->select(selected_==id);w->setAccent(nodeColors_.value(id));
+   auto*root=new QVBoxLayout(w);root->setContentsMargins(1,1,1,1);root->setSpacing(0);
+   auto*bar=nodeHeader(w,root);auto*header=new QHBoxLayout(bar);header->setContentsMargins(7,3,7,3);header->setSpacing(3);
+   auto*body=new QWidget(w);auto*l=new QVBoxLayout(body);l->setContentsMargins(9,6,9,8);l->setSpacing(4);root->addWidget(body,1);
+   auto*title=new QPushButton(r.name,w);title->setObjectName(controlName(id,"select"));title->setCheckable(true);title->setChecked(selected_==id);
+   titleStyle(title,colors);title->setToolTip(r.name+" · Drag title to move or reorder");title->setCursor(Qt::OpenHandCursor);title->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);header->addWidget(title,1);
+   connect(title,&QPushButton::clicked,this,[this,owner,id]{if(owner_==owner&&select){select(owner,id);setSelected(id);}});
+   auto*on=new QCheckBox(w);on->setObjectName(controlName(id,"enabled"));on->setChecked(r.enabled);on->setAccessibleName("Enable "+r.name);on->setToolTip(r.enabled?"Bypass filter":"Enable filter");header->addWidget(on);
+   connect(on,&QCheckBox::toggled,this,[this,owner,id](bool checked){if(owner_==owner&&bypass)bypass(owner,id,checked);});
+   auto*fold=new QToolButton(w);fold->setAutoRaise(true);fold->setCheckable(true);
+   fold->setStyleSheet("QToolButton, QToolButton:checked { background: transparent; border: none; padding: 1px; min-width: 16px; min-height: 16px; } QToolButton:hover { background: palette(midlight); border-radius: 4px; }");
+   const bool show=showsSettings(id);
+   fold->setChecked(show);fold->setArrowType(show?Qt::DownArrow:Qt::RightArrow);fold->setAccessibleName("Show filter settings");header->insertWidget(0,fold);
+   connect(fold,&QToolButton::toggled,this,[this,id](bool checked){if(checked){collapsed_.remove(id);expanded_.insert(id);}else{collapsed_.insert(id);expanded_.remove(id);}queueRebuild();});
+   addIoRows(body,l,r.media,true,true,horizontal_);
+   const auto display=QString::fromUtf8(obs_source_get_display_name(r.type.toUtf8().constData()));
+   auto*type=plain((display.isEmpty()?r.type:display)+((r.media&OBS_SOURCE_VIDEO)?" · Video":"")+((r.media&OBS_SOURCE_AUDIO)?" · Audio":"")+(r.asynchronous?" · Async":"")+(r.enabled?QString{}:" · Bypassed"),w);type->setForegroundRole(QPalette::WindowText);type->setToolTip(r.type);auto tf=type->font();if(tf.pointSizeF()>8)tf.setPointSizeF(tf.pointSizeF()-1);type->setFont(tf);l->addWidget(type);
+   const auto available=auxiliary_.value(id);
+   if(!available.isEmpty()){
+    const auto rev=snapshots.value(id).settings.revision;revisions_.insert(id,rev);
+    for(const auto&slot:available){
+     QString binding=slot.mode==0?"None":slot.mode==1?"Image":slot.mode==3?"Spectrum":slot.mode==4?"Noise":"Unavailable source";
+     if(slot.mode==2)for(const auto&src:slot.sources)if(src.id==slot.bound)binding=src.name;
+     auto*line=new QWidget(w);line->setObjectName(controlName(id,"aux-"+QString::number(slot.index)));
+     auto*row=new QHBoxLayout(line);row->setContentsMargins(4,0,0,0);row->setSpacing(3);
+     auto*desc=plain(slot.label+" · "+binding,line);row->addWidget(desc,1);
+     if(slot.mode==2){
+      auto*clear=new QPushButton("×",line);clear->setObjectName(controlName(id,"aux-clear-"+QString::number(slot.index)));clear->setToolTip(slot.removesRoute?"Remove this sidechain route (undo restores it)":slot.media==OBS_SOURCE_AUDIO?"Disconnect sidechain source":"Disconnect texture source");clear->setFixedWidth(24);row->addWidget(clear);
+      connect(clear,&QPushButton::clicked,this,[this,owner,id,i=slot.index,rev]{if(owner_==owner&&bindAux)bindAux(owner,id,i,{},rev);queueRebuild();});
+     }
+     l->addWidget(line);
+    }
+   }
+   if(show){
+    auto model=snapshots.contains(id)?snapshots.take(id).settings:readFilterGraphSettings(owner,id);revisions_.insert(id,model.revision);
+    models_.insert(id,model);
+    l->addWidget(makePropertyForm(body,id,model));
    }
    auto*native=new QPushButton("Native Filters…",w);native->setAutoDefault(false);native->setStyleSheet(QString("QPushButton { color: %1; background: transparent; border: 1px solid %2; border-radius: 6px; padding: 4px; } QPushButton:hover { border-color: %3; color: %3; }").arg(colors.color(QPalette::WindowText).name(),outline.name(),colors.color(QPalette::Highlight).name()));native->setToolTip("Open the authoritative OBS filter editor");l->addWidget(native);
    connect(native,&QPushButton::clicked,this,[this,owner,id]{if(owner_==owner&&openNative){if(select)select(owner,id);openNative(owner);}});
+   }
    add(w,true,true,r.enabled,id,r.media);
    const auto rect=bounds_.value(id);
-   for(const auto&slot:available){
+   for(const auto&slot:auxiliary_.value(id)){
     auto*line=w->findChild<QWidget*>(controlName(id,"aux-"+QString::number(slot.index)));
     if(!line)continue;
     const QPointF point(horizontal_?rect.left():rect.right(),rect.top()+line->mapTo(w,QPoint(0,line->height()/2)).y());

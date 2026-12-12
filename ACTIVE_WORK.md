@@ -1,5 +1,12 @@
 # Active work
 
+## 2026-12-11 — E-21 dynamic property form synchronization
+
+- Extracted the shared property form builder, retained each existing filter card/header/proxy on non-auxiliary schema changes or changed modal values, and replaced only the affected form. Reflow uses the existing geometry pass, retaining filter proxies while recreating endpoint/shelf widgets and port/edge/grip graphics. Same-schema ordinary value updates still retain all geometry. Snapshot/revision checks and original modal-open revision protection retained.
+- RED old module failed dynamic_form_identity and dynamic_form_reflow. GREEN full 61/61 CTests and 97/97 native graph checks: actual dynamic property reveal retains the changed node proxy/header and neighboring control, card grows and output socket shifts to new bounds. Existing numeric, list, bool/text identity, stale modal, color/path/font/multiline, undo, layout and wiring checks passed. Evidence /tmp/am-e21-form-{red,build,tests,green}.log; final native root /tmp/am-filter-graph.ZlPyEZ.
+- Remaining E-21: structural chain add/remove/reorder diff, auxiliary revision sync, direct modal button updates and geometry item identity preservation. No claim of zero rebuilds or benchmarked frame-time gains. Linux X11 qualification only. Docs/backlog updated; no install or push.
+
+
 ## 2026-12-11 — E-21 value-only Filter Graph synchronization
 
 - Ranked E-21 first performance slice: retained existing scene, proxies, cards, controls, handles and wires for same-schema checkbox, integer, float, fixed-choice list and single-line text value changes. Compare current native revision and full property metadata/choices before modifying controls; update under QSignalBlocker, store displayed baseline rather than unrounded raw numeric value, preserve revision-guarded write/undo and avoid rewriting unchanged text. Modal color/path/font/multiline commits capture the revision when opened, not when accepted.
