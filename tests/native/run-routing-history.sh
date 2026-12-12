@@ -10,7 +10,7 @@ cp "$module" "$cfg/plugins/aftermarket/bin/64bit/aftermarket.so"
 count=20
 device_env=()
 if [[ "${2:-}" == "--front-refresh" ]]; then
-  count=8
+  count=10
   device_env=(AM_FRONT_REFRESH=1)
 elif [[ -n "${2:-}" ]]; then
   cp -a "$(realpath "$2")" "$cfg/plugins/audio-monitor"

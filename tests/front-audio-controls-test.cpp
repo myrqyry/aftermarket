@@ -407,11 +407,33 @@ int main(int argc,char **argv){
  ui.refresh();app.processEvents();
  REQUIRE(savedProjects==1); // external OBS edits must not re-save themselves
  REQUIRE(QFile::exists(file));
+ // A surviving native widget must never be reassigned to a different
+ // source that takes its old name, even during a queued rename.
+ const auto originalRecord=current[0];
+ QPointer<QWidget> bound=one->findChild<QWidget*>("aftermarket-source-adjustments");
+ REQUIRE(bound&&one->property("aftermarket-source-uuid").toString()==originalRecord.id);
+ current[0].name="Temporary renamed source";
+ current.append({"uuid-replacement",originalRecord.name,.1,0,true});
+ const auto writesBefore=pans;
+ one->findChild<QSlider*>("aftermarket-pan-slider")->setValue(91);
+ REQUIRE(pans==writesBefore&&current.last().balance==.1);
+ ui.refresh();
+ REQUIRE(!bound&&!one->findChild<QWidget*>("aftermarket-source-adjustments"));
+ REQUIRE(one->property("aftermarket-source-uuid").toString().isEmpty());
+ ui.refresh();REQUIRE(!one->findChild<QWidget*>("aftermarket-source-adjustments"));
+ current.removeLast();current[0]=originalRecord;ui.refresh();
+ REQUIRE(ui.rowCount()==2&&one->property("aftermarket-source-uuid").toString()==originalRecord.id);
+ // Ambiguous live names suppress controls; a resolved name restores the
+ // original binding rather than choosing by candidate order.
+ current.append({"uuid-ambiguous",originalRecord.name,.2,0,true});
+ ui.refresh();REQUIRE(ui.rowCount()==1&&!one->findChild<QWidget*>("aftermarket-source-adjustments"));
+ current.removeLast();ui.refresh();REQUIRE(ui.rowCount()==2);
  // Native source rename retains the UUID but the GUI text changes.
+ QPointer<QWidget> renamedControls=one->findChild<QWidget*>("aftermarket-source-adjustments");
  oneName->setText("Renamed TTS");
  current[0].name="Renamed TTS";
  ui.refresh();
- REQUIRE(ui.rowCount()==2&&one->findChild<QSpinBox*>("aftermarket-offset-ms"));
+ REQUIRE(ui.rowCount()==2&&one->findChild<QSpinBox*>("aftermarket-offset-ms")&&renamedControls&&renamedControls==one->findChild<QWidget*>("aftermarket-source-adjustments"));
  // If a native control is removed, its addon is removed and the other stays.
  oneName->setText("stale name");
  ui.refresh();

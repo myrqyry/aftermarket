@@ -190,6 +190,18 @@ static void frontProbe(QDockWidget*d,QToolButton*flip,obs_source_t*scene,obs_sou
  check("front_hidden",!front->isVisible()&&scans()==start);
  flip->click();wait(450);
  check("front_reopened",front->isVisible()&&scans()>start&&values(72,456));
+ auto rootBinding=[&](obs_source_t *source){
+  auto *r=controls(source);auto *channel=r?r->parentWidget():nullptr;
+  return channel&&channel->property("aftermarket-identity-managed").toBool()&&
+   channel->property("aftermarket-source-uuid").toString()==QString::fromUtf8(obs_source_get_uuid(source))&&
+   channel->property("aftermarket-source-name").toString()==QString::fromUtf8(obs_source_get_name(source));
+ };
+ check("front_uuid_binding",rootBinding(s));
+ QPointer<QWidget> beforeRename=controls(s);
+ obs_source_set_name(s,"Renamed routing fixture");
+ wait(650);
+ check("front_rename_binding",rootBinding(s)&&beforeRename&&beforeRename==controls(s)&&values(72,456));
+
 }
 static void probe(){
  auto*m=static_cast<QMainWindow*>(obs_frontend_get_main_window());

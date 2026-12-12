@@ -1358,6 +1358,19 @@ Install [Exeldro's Audio Monitor](https://obsproject.com/forum/resources/audio-m
 
 Pan and sync are read from and written to the same source properties shown in **Advanced Audio Properties**. Adjustments request a debounced OBS project save; the separate atomic `plugin_config/aftermarket/front-audio-controls.json` holds the slider/knob presentation preference, automatic grid toggle and saved channel UUID ordering. External source changes are read back while the dock is visible, and all additional widgets detach cleanly.
 
+Mixer identity uses an initial exact, unambiguous source-name match, then
+anchors that native channel widget to its UUID. Renaming the same source
+retains the binding; a missing, ambiguous or mismatched name suppresses
+the affected controls instead of silently binding the widget to another
+source. Pan and sync edits revalidate the live match before writing.
+Managed mixer audio-meter probes use the anchored UUID and refuse
+unresolved bindings, rather than falling back to a name. Unmanaged
+legacy widgets can still use a unique exact name for read-only metering.
+Stock OBS does not expose a public native channel-to-source UUID getter
+through Qt; initial matching (including a newly constructed channel) is
+therefore not authoritative UUID discovery. No layout-order inference or
+private memory access is used.
+
 **Monitoring note:** the physical Monitor Device is selected under **OBS Settings → Audio → Advanced**. Routing a source to an already-captured monitor device can cause echo/feedback. On OBS32, Monitor Only suppresses normal program output even if track assignments remain enabled. OBS33 removed this native mode; monitoring is on or off, independently of output track assignments. Native OBS monitoring still uses that one device. Independent device sends, when available, use the optional Audio Monitor backend; Aftermarket performs no arbitrary DSP/bus routing. With many sources, the diagram can still scroll.
 
 ### Patchbay routing diagnostics

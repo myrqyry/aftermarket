@@ -403,6 +403,28 @@ struct FrontAudioControls::State {
     QPointer<QToolButton> genericOverflow;
     QPointer<QToolButton> layoutProxy,advancedProxy,overflowProxy;
     QList<Row> rows;
+    struct Binding {QPointer<QWidget> widget;QString id;};
+    QList<Binding> bindings;
+    // The first unambiguous name match anchors this widget for its lifetime.
+    // A subsequent mismatch must not silently retarget the same native row.
+    QString anchor(QWidget *widget,const QString &candidate){
+        for(auto &binding:bindings)if(binding.widget==widget){
+            if(binding.id.isEmpty())binding.id=candidate;
+            return binding.id==candidate?candidate:QString{};
+        }
+        bindings.append({widget,candidate});return candidate;
+    }
+    bool canWrite(QWidget *widget,const QString &id){
+        if(!native||!widget||!native->isAncestorOf(widget)||!query)return false;
+        if(widget->property("aftermarket-source-uuid").toString()!=id)return false;
+        const auto name=sourceName(widget);
+        if(name.isEmpty())return false;
+        int count=0;QString match;
+        for(const auto &source:query())if(source.name==name&&!source.id.isEmpty()){++count;match=source.id;}
+        if(count!=1||match!=id){nativeDirty=true;return false;}
+        return true;
+    }
+
     QStringList channelOrder;
     QMap<QString,QStringList> sceneOrders;
     QString orderScene;
@@ -1462,6 +1484,12 @@ void FrontAudioControls::detach(){
     }
     for(const auto &row:state->rows){state->finish(row.id,true);state->finish(row.id,false);}
     state->rows.clear();
+    for(auto &binding:state->bindings)if(binding.widget){
+        binding.widget->setProperty("aftermarket-source-uuid",QVariant());
+        binding.widget->setProperty("aftermarket-source-name",QVariant());
+        binding.widget->setProperty("aftermarket-identity-managed",QVariant());
+    }
+    state->bindings.clear();
     state->native.clear();
 }
 bool FrontAudioControls::knobs() const{return state->useKnobs;}
@@ -1767,12 +1795,25 @@ void FrontAudioControls::refresh(){
             for(auto *ancestor=widget;ancestor&&ancestor!=state->native;ancestor=ancestor->parentWidget())
                 state->watchTopology(ancestor);
     }
+    state->bindings.erase(std::remove_if(state->bindings.begin(),state->bindings.end(),
+        [this](const auto &binding){
+            if(!binding.widget)return true;
+            if(state->native->isAncestorOf(binding.widget))return false;
+            binding.widget->setProperty("aftermarket-source-uuid",QVariant());
+            binding.widget->setProperty("aftermarket-source-name",QVariant());
+            binding.widget->setProperty("aftermarket-identity-managed",QVariant());
+            return true;
+        }),state->bindings.end());
     QSet<QWidget*> seen;
     for(auto *widget:candidates){
         const QString name=sourceName(widget);
-        if(!byName.contains(name))continue;
-        const auto src=byName.value(name);
-        if(!widget->layout())continue;
+        widget->setProperty("aftermarket-identity-managed",true);
+        const auto candidate=byName.value(name);
+        const auto id=state->anchor(widget,candidate.id);
+        widget->setProperty("aftermarket-source-uuid",id);
+        widget->setProperty("aftermarket-source-name",id.isEmpty()?QString{}:name);
+        if(id.isEmpty()||!widget->layout())continue;
+        const auto src=candidate;
         State::Row *existing=nullptr;
         for(auto &r:state->rows)if(r.volume==widget){
             existing=&r;
@@ -1891,23 +1932,23 @@ void FrontAudioControls::refresh(){
             if(!inserted){delete controls;continue;}
             controls->show();
             const QString id=src.id;
-            connect(pan,&QSlider::valueChanged,this,[this,id,pan](int v){
-                if(!state->pan)return;
+            connect(pan,&QSlider::valueChanged,this,[this,id,pan,target=QPointer<QWidget>(widget)](int v){
+                if(!state->pan||!state->canWrite(target,id)){state->nativeDirty=true;return;}
                 if(state->writePan(id,v/100.0,pan->isSliderDown()))state->saveDebounce.start();
                 refresh();
             });
-            connect(panDial,&QDial::valueChanged,this,[this,id,panDial](int v){
-                if(!state->pan)return;
+            connect(panDial,&QDial::valueChanged,this,[this,id,panDial,target=QPointer<QWidget>(widget)](int v){
+                if(!state->pan||!state->canWrite(target,id)){state->nativeDirty=true;return;}
                 if(state->writePan(id,v/100.0,panDial->isSliderDown()))state->saveDebounce.start();
                 refresh();
             });
-            connect(offset,&QSpinBox::valueChanged,this,[this,id](int ms){
-                if(!state->offset)return;
+            connect(offset,&QSpinBox::valueChanged,this,[this,id,target=QPointer<QWidget>(widget)](int ms){
+                if(!state->offset||!state->canWrite(target,id)){state->nativeDirty=true;return;}
                 if(state->writeOffset(id,ms,false))state->saveDebounce.start();
                 refresh();
             });
-            connect(offsetDial,&QDial::valueChanged,this,[this,id,offsetDial](int ms){
-                if(!state->offset)return;
+            connect(offsetDial,&QDial::valueChanged,this,[this,id,offsetDial,target=QPointer<QWidget>(widget)](int ms){
+                if(!state->offset||!state->canWrite(target,id)){state->nativeDirty=true;return;}
                 if(state->writeOffset(id,ms,offsetDial->isSliderDown()))state->saveDebounce.start();
                 refresh();
             });

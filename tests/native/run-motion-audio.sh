@@ -14,5 +14,5 @@ set -e
 echo "OBS_EXIT=$rc"
 grep MOTIONAUDIO "$root/obs.log" || true
 [[ "$rc" == 0 ]]
-[[ $(grep -c 'MOTIONAUDIO .*=[1]$' "$root/obs.log") == 6 ]]
+[[ $(grep -c 'MOTIONAUDIO .*=[1]$' "$root/obs.log") == 11 ]]
 ! grep -q 'MOTIONAUDIO .*=[0]$' "$root/obs.log"

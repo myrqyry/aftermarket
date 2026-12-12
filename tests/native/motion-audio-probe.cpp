@@ -33,7 +33,24 @@ static void probe(){
     auto reading=widget?adapter->sample(widget):std::optional<augment::MeterReading>{};
     check("mute_reconciled",reading&&reading->muted);
     adapter->clear();check("clear_defers_new_probe",widget&&!adapter->sample(widget).has_value());adapter->clear();
-    obs_source_remove(source);obs_source_release(source);main->close();
+    QWidget *channel=widget;
+    while(channel&&!channel->inherits("VolControl")&&!channel->inherits("VolumeControl"))channel=channel->parentWidget();
+    check("identity_fixture",channel!=nullptr);
+    if(!channel){obs_source_remove(source);obs_source_release(source);main->close();return;}
+    channel->setProperty("aftermarket-identity-managed",true);
+    channel->setProperty("aftermarket-source-uuid",QString::fromUtf8(obs_source_get_uuid(source)));
+    channel->setProperty("aftermarket-source-name",QString::fromUtf8(obs_source_get_name(source)));
+    check("uuid_deferred",!adapter->sample(widget).has_value());
+    QPointer<QWidget> safeChannel=channel;
+    QTimer::singleShot(240,qApp,[main,source,widget,safeChannel,adapter]{
+     auto reading=widget?adapter->sample(widget):std::optional<augment::MeterReading>{};
+     check("uuid_reading",reading&&reading->muted);
+     if(safeChannel)safeChannel->setProperty("aftermarket-source-name","stale title");
+     check("stale_label_blocked",widget&&!adapter->sample(widget).has_value());
+     if(safeChannel)safeChannel->setProperty("aftermarket-source-uuid",QString{});
+     check("unresolved_no_fallback",widget&&!adapter->sample(widget).has_value());
+     adapter->clear();obs_source_remove(source);obs_source_release(source);main->close();
+    });
    });
   });
  });
