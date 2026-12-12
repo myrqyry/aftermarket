@@ -1,5 +1,13 @@
 # Active work
 
+## 2026-12-11 — E-21 geometry reuse and measured qualification
+
+- Incremental reflow retains graphics items by semantic keys: native and auxiliary socket tags, directed cable endpoint/media identities and node drag grips/lines. Recompute paths, rects, styles and metadata, remove unmatched old items; full reload remains scene clear. RED previous module failed reflow_socket_reused, reflow_edge_reused and reflow_grip_reused; GREEN all three marker-based identity checks and geometry positions passed.
+- Final full build, 61/61 CTests, 110/110 general native graph checks, 14/14 HyperShader, 12/12 HyperDSP dynamics, 13/13 graph builder sidechain. All three companion paths still render/process real media and preserve card identity. Logs /tmp/am-e21-geometry-{red,build,tests,green,aux,sidechain,builder-sidechain}.log.
+- Added isolated native --benchmark runner: 10 real color filters, 5 warm-up + 20 measured gamma edits, edit dispatch plus two GUI event-drain passes, native setting verification, guarded neighboring control identity. Preserved pre-E-21 binary 213.523 ms median / 218.051 ms p95 / 0 of 20 retained; current 98.912 ms / 104.973 ms / 20 of 20 retained. Both sessions passed setup and edit checks. 53.7% lower median; single local run per binary, software GL, not frame latency or CPU benchmark. Logs /tmp/am-e21-bench-{baseline,current}.log; method, binary hashes and limits in docs/filter-graph-performance.md.
+- E-21 core ranked scope complete; endpoint and external-source shelf widgets still may be recreated, full reload/layout/theme changes and inconsistent snapshots retain safe fallbacks. Windows/macOS not qualified. Backlog updated; next ranked E-01 native Cue Deck actions. Local checkpoint only, no install or push.
+
+
 ## 2026-12-11 — E-21 auxiliary form and card reuse
 
 - Auxiliary binding/eligibility/revision updates now synchronize a validated settings+auxiliary snapshot, retaining the affected card and its neighbors. Shared connection-row group builder; replace that group only when slot metadata changes and replace property forms only when their schema changes. Same-schema properties reuse the existing control synchronization path. Track auxiliary revisions even with no slots or collapsed forms. Clear/bind actions use the existing stale-revision guard and queue settings synchronization. Inconsistent snapshots fall back to affected-card reconstruction; auxiliary topology changes still use conservative card reconstruction. Geometry items are recreated when reflow is needed.

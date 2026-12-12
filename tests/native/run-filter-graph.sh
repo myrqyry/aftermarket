@@ -28,6 +28,14 @@ launch_obs() {
   [[ -f "$cfg/plugins/filter-graph-probe/bin/64bit/filter-graph-probe.so" ]] || return 98
   timeout "$limit" nice -n 10 xvfb-run -a -s '-screen 0 1600x1000x24' env HOME="$root/home" XDG_CONFIG_HOME="$root/home/.config" XDG_CACHE_HOME="$root/home/.cache" XDG_DATA_HOME="$root/home/.local/share" LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=2 PRESET_ROOT="$root" "$@" /usr/bin/obs --multi --disable-shutdown-check --no-updater >"$logfile" 2>&1
 }
+if [[ "${2:-}" == "--benchmark" ]]; then
+  launch_obs 45s "$root/obs.log" PRESET_BENCHMARK=1
+  grep -E 'GRAPHCHECK benchmark_|GRAPHBENCH' "$root/obs.log"
+  [[ $(grep -c 'GRAPHCHECK benchmark_.*=1$' "$root/obs.log") == 2 ]]
+  ! grep -q 'GRAPHCHECK .*=[0]$' "$root/obs.log"
+  grep -q 'GRAPHBENCH samples=20 ' "$root/obs.log"
+  exit 0
+fi
 if [[ "${2:-}" == "--native-window" ]]; then
   launch_obs 65s "$root/obs.log" PRESET_NATIVE_WINDOW=1
   grep -E "GRAPHCHECK" "$root/obs.log"
@@ -76,5 +84,5 @@ set -e
 echo "OBS_EXIT=$rc"
 grep -E "GRAPHCHECK" "$root/obs.log" || true
 [[ "$rc" == 0 ]]
-[[ $(grep -c 'GRAPHCHECK .*=[1]$' "$root/obs.log") == 107 ]]
+[[ $(grep -c 'GRAPHCHECK .*=[1]$' "$root/obs.log") == 110 ]]
 ! grep -q 'GRAPHCHECK .*=[0]$' "$root/obs.log"

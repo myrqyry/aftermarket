@@ -630,6 +630,7 @@ void FilterGraphView::rebuild(bool retainCards,const QSet<QString>&discard){
  const QScopedValueRollback<bool> building(rebuilding_,true);
  const auto oldScroll=verticalScrollBar()->value(),oldX=horizontalScrollBar()->value();
  cancelDrag();
+ QHash<QString,QGraphicsItem*> reusableGeometry;
  if(retainCards){
   QSet<QGraphicsItem*> retained;
   QSet<QString> desired;
@@ -646,7 +647,11 @@ void FilterGraphView::rebuild(bool retainCards,const QSet<QString>&discard){
   }
   if(retainCards){
    QList<QGraphicsItem*> obsolete;
-   for(auto *item:scene()->items())if(!item->parentItem()&&!retained.contains(item))obsolete.append(item);
+   for(auto *item:scene()->items())if(!item->parentItem()&&!retained.contains(item)){
+    const auto key=item->data(5).toString();
+    if(!key.isEmpty()&&!reusableGeometry.contains(key))reusableGeometry.insert(key,item);
+    else obsolete.append(item);
+   }
    for(auto *item:obsolete)delete item;
   }
  }
@@ -681,7 +686,32 @@ void FilterGraphView::rebuild(bool retainCards,const QSet<QString>&discard){
  qreal y=margin,x=margin,maxHeight=0,maxRight=0;
  auto colors=palette();
  const QColor outline=mix(colors.color(QPalette::Base),colors.color(QPalette::Text),.3);
+ // Geometry keys are semantic identities, not positions. Retained items
+ // are still scene-owned; unmatched old items are removed after reflow.
+ auto pathItem=[&](const QString &key,const QPainterPath &path,const QPen &pen,const QBrush &brush=QBrush()){
+  auto *old=reusableGeometry.take(key);
+  auto *item=old?qgraphicsitem_cast<QGraphicsPathItem*>(old):nullptr;
+  if(!item){delete old;item=scene()->addPath(path,pen,brush);item->setData(5,key);}
+  else{item->setPath(path);item->setPen(pen);item->setBrush(brush);}
+  return item;
+ };
+ auto ellipseItem=[&](const QString &key,const QRectF &rect,const QPen &pen,const QBrush &brush){
+  auto *old=reusableGeometry.take(key);
+  auto *item=old?qgraphicsitem_cast<QGraphicsEllipseItem*>(old):nullptr;
+  if(!item){delete old;item=scene()->addEllipse(rect,pen,brush);item->setData(5,key);}
+  else{item->setRect(rect);item->setPen(pen);item->setBrush(brush);}
+  item->setOpacity(1.);
+  return item;
+ };
+ auto lineItem=[&](const QString &key,const QLineF &line,const QPen &pen){
+  auto *old=reusableGeometry.take(key);
+  auto *item=old?qgraphicsitem_cast<QGraphicsLineItem*>(old):nullptr;
+  if(!item){delete old;item=scene()->addLine(line,pen);item->setData(5,key);}
+  else{item->setLine(line);item->setPen(pen);}
+  return item;
+ };
  QHash<uint32_t,QPointF> previous;
+ QHash<uint32_t,QString> previousTag;
  auto add=[&](QWidget*w,bool input,bool output,bool enabled,const QString&id=QString{},uint32_t media=0){
   auto*proxy=w->graphicsProxyWidget();
   if(!proxy){applyCardPalette(w,palette());w->ensurePolished();w->adjustSize();proxy=scene()->addWidget(w);}
@@ -694,10 +724,10 @@ void FilterGraphView::rebuild(bool retainCards,const QSet<QString>&discard){
    // are only changed on a valid drop, not while hovering.
    QRectF handle(r.center().x()-23-(horizontal_?0:65),r.top()-8,46,12);
    QPainterPath gripPath;gripPath.addRoundedRect(handle,5,5);
-   auto*grip=scene()->addPath(gripPath,QPen(outline),QBrush(mix(colors.color(QPalette::Base),colors.color(QPalette::Button),.55)));
+   auto*grip=pathItem("grip:"+id,gripPath,QPen(outline),QBrush(mix(colors.color(QPalette::Base),colors.color(QPalette::Button),.55)));
    grip->setData(0,"am-drag:"+id);grip->setZValue(4);grip->setCursor(Qt::OpenHandCursor);
    grip->setToolTip(freeLayout_?"Drag to position this node (processing order unchanged)":"Drag to reorder this native filter");
-   for(int j=-1;j<=1;j++){auto*line=scene()->addLine(handle.center().x()+j*7,handle.center().y()-2,handle.center().x()+j*7,handle.center().y()+2,QPen(colors.color(QPalette::Text),1.4,Qt::SolidLine,Qt::RoundCap));line->setZValue(5);line->setData(0,"am-drag:"+id);}
+   for(int j=-1;j<=1;j++){auto*line=lineItem("grip-line:"+id+":"+QString::number(j),QLineF(handle.center().x()+j*7,handle.center().y()-2,handle.center().x()+j*7,handle.center().y()+2),QPen(colors.color(QPalette::Text),1.4,Qt::SolidLine,Qt::RoundCap));line->setZValue(5);line->setData(0,"am-drag:"+id);}
   }
   if(id.isEmpty())anchors_.append(r);
   const bool video=(media&OBS_SOURCE_VIDEO)!=0,audio=(media&OBS_SOURCE_AUDIO)!=0;
@@ -712,20 +742,22 @@ void FilterGraphView::rebuild(bool retainCards,const QSet<QString>&discard){
                  bottom=horizontal_?QPointF(r.right(),socketY):QPointF(r.center().x()+shift,r.bottom());
    const QColor color=socketColor(colors,lane);
    const QString kind=lane==OBS_SOURCE_AUDIO?"Audio":lane==OBS_SOURCE_VIDEO?"Video":"Native chain";
+   auto portTag=[&](bool incoming){return (incoming?"am-in:":"am-out:")+(id.isEmpty()?(incoming?"@output":"@source"):id)+(extra?":audio":"");};
    if(input&&previous.contains(lane)){
     const auto from=previous.value(lane);const QPointF direction=horizontal_?QPointF(1,0):QPointF(0,1);
-    auto*item=scene()->addPath(linkCurve(from,top,direction,-direction),linkPen(color,!enabled));item->setZValue(-1);
+    const auto key="chain:"+previousTag.value(lane)+"->"+portTag(true)+":"+QString::number(lane);
+    auto*item=pathItem(key,linkCurve(from,top,direction,-direction),linkPen(color,!enabled));item->setZValue(-1);
    }
    auto port=[&](QPointF p,bool incoming){
-    const QString tag=(incoming?"am-in:":"am-out:")+(id.isEmpty()?(incoming?"@output":"@source"):id)+(extra?":audio":"");
+    const QString tag=portTag(incoming);
     ports_.insert(tag,p);
-    auto*item=scene()->addEllipse(p.x()-6,p.y()-6,12,12,QPen(outline,1.3),QBrush(color));
+    auto*item=ellipseItem("port:"+tag,QRectF(p.x()-6,p.y()-6,12,12),QPen(outline,1.3),QBrush(color));
     portItems_.insert(tag,item);item->setData(0,tag);item->setData(1,lane);
     item->setData(2,id.isEmpty()?(incoming?"@output":"@source"):id);
     item->setData(3,color);item->setZValue(3);item->setCursor(Qt::CrossCursor);
     item->setToolTip(kind+(incoming?" input: drag to a compatible output":" output: drag to a compatible input"));
    };
-   if(input)port(top,true);if(output){port(bottom,false);previous.insert(lane,bottom);}
+   if(input)port(top,true);if(output){port(bottom,false);previous.insert(lane,bottom);previousTag.insert(lane,portTag(false));}
   }
   // Automatic slots do not drift as custom nodes are placed.
   y=autoPos.y()+r.height()+gap;x=autoPos.x()+r.width()+gap;
@@ -794,7 +826,7 @@ void FilterGraphView::rebuild(bool retainCards,const QSet<QString>&discard){
     const QString tag="am-aux-in:"+id+":"+QString::number(slot.index);
     ports_.insert(tag,point);
     QColor color=socketColor(colors,slot.media);
-    auto*item=scene()->addEllipse(point.x()-6,point.y()-6,12,12,QPen(outline,1.3),QBrush(color));
+    auto*item=ellipseItem("port:"+tag,QRectF(point.x()-6,point.y()-6,12,12),QPen(outline,1.3),QBrush(color));
     portItems_.insert(tag,item);item->setData(0,tag);item->setData(1,slot.media);item->setData(2,id);item->setData(3,color);item->setData(4,slot.index);
     item->setZValue(3);item->setCursor(Qt::CrossCursor);item->setToolTip(slot.label+(slot.media==OBS_SOURCE_AUDIO?" · External audio peak input":" · External texture input"));
    }
@@ -816,7 +848,7 @@ void FilterGraphView::rebuild(bool retainCards,const QSet<QString>&discard){
    const QPointF point(horizontal_?rect.center().x():rect.left(),horizontal_?rect.bottom():rect.center().y());
    const QString tag="am-aux-out:"+it.key();ports_.insert(tag,point);
    QColor color=socketColor(colors,src.media);
-   auto*item=scene()->addEllipse(point.x()-6,point.y()-6,12,12,QPen(outline,1.3),QBrush(color));
+   auto*item=ellipseItem("port:"+tag,QRectF(point.x()-6,point.y()-6,12,12),QPen(outline,1.3),QBrush(color));
    portItems_.insert(tag,item);item->setData(0,tag);item->setData(1,src.media);item->setData(2,src.id);item->setData(3,color);
    item->setZValue(3);item->setCursor(Qt::CrossCursor);item->setToolTip(src.media==OBS_SOURCE_AUDIO?"External sidechain peak output":"External texture source output");
   }
@@ -824,9 +856,10 @@ void FilterGraphView::rebuild(bool retainCards,const QSet<QString>&discard){
    const auto from="am-aux-out:"+slot.bound+(slot.media==OBS_SOURCE_AUDIO?":audio":""),to="am-aux-in:"+it.key()+":"+QString::number(slot.index);
    if(slot.mode!=2||!ports_.contains(from)||!ports_.contains(to))continue;
    auto a=ports_.value(from),b=ports_.value(to);
-   auto*edge=scene()->addPath(linkCurve(a,b,horizontal_?QPointF(0,1):QPointF(-1,0),horizontal_?QPointF(-1,0):QPointF(1,0)),linkPen(socketColor(colors,slot.media),true));edge->setZValue(-1);
+   auto*edge=pathItem("aux:"+from+"->"+to,linkCurve(a,b,horizontal_?QPointF(0,1):QPointF(-1,0),horizontal_?QPointF(-1,0):QPointF(1,0)),linkPen(socketColor(colors,slot.media),true));edge->setZValue(-1);
   }
  }
+ for(auto *obsolete:reusableGeometry)delete obsolete;
  scene()->setSceneRect(0,0,std::max(maxRight+margin,cardWidth+2*margin),std::max(maxHeight+margin,qreal(100)));
  if(autoFit_)fitWidth();
  verticalScrollBar()->setValue(oldScroll);horizontalScrollBar()->setValue(oldX);updateMinimap();

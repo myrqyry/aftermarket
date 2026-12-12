@@ -911,8 +911,12 @@ recreated. Auxiliary cards are refreshed conservatively when the chain
 changes. A changed auxiliary binding, source eligibility, shader or route
 updates the affected card from a revision-validated snapshot. The affected
 card header and proxy survive; connection rows and changed property forms
-are replaced only when their respective data change. Ports and wires are
-recalculated. An inconsistent snapshot falls back to card reconstruction. Color, file, font and
+are replaced only when their respective data change. Incremental reflow
+repositions existing sockets, cables and drag grips by semantic identity,
+removing obsolete items. Endpoint and external-source shelf widgets may
+still be recreated. An inconsistent snapshot falls back to card
+reconstruction; explicit reloads and layout-mode or theme changes can
+still rebuild the canvas. Color, file, font and
 multiline dialogs retain the settings revision captured when opened.
 
 Alternatively, open **Docks → Source Inspector** and click Graph next to

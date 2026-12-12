@@ -44,6 +44,8 @@ Q_DECLARE_METATYPE(OBSSource);
 #include <QContextMenuEvent>
 #include <QTimer>
 #include <QEventLoop>
+#include <QElapsedTimer>
+#include <algorithm>
 #include <QLabel>
 #include <QTextDocument>
 #include <QLineEdit>
@@ -688,7 +690,66 @@ static void nativeWindowProbe(){
  check("window_empty_other",empty);
  finish();
 }
+// Native edit benchmark, run in an isolated OBS process for each binary.
+// Measures edit dispatch plus two GUI event-drain passes, not paint latency.
+static void benchmarkProbe(){
+ auto*m=static_cast<QMainWindow*>(obs_frontend_get_main_window());
+ auto*d=m?m->findChild<QDockWidget*>("aftermarket-source-inspector-dock"):nullptr;
+ auto*scene=obs_frontend_get_current_scene();
+ auto*source=obs_source_create("color_source_v3","Benchmark source",nullptr,nullptr);
+ auto*item=scene&&source?obs_scene_add(obs_scene_from_source(scene),source):nullptr;
+ QList<obs_source_t*> filters;
+ auto finish=[&]{
+  if(source)obs_source_remove(source);
+  for(auto*f:filters)obs_source_release(f);
+  if(source)obs_source_release(source);
+  if(scene)obs_source_release(scene);
+  if(m)m->close();
+ };
+ if(!d||!item){check("benchmark_setup",false);finish();return;}
+ for(int i=0;i<10;++i){
+  auto*f=obs_source_create_private("color_filter_v2",QString("Benchmark %1").arg(i).toUtf8().constData(),nullptr);
+  if(!f){check("benchmark_setup",false);finish();return;}
+  filters.append(f);obs_source_filter_add(source,f);
+ }
+ obs_sceneitem_select(item,true);
+ d->show();d->raise();wait(1100);
+ auto*t=d->findChild<QPushButton*>("aftermarket-inspect-filter-graph-toggle");
+ if(t&&!t->isChecked())t->click();wait(350);
+ auto*v=d->findChild<QGraphicsView*>("aftermarket-filter-graph");
+ auto control=[&](obs_source_t*f)->QDoubleSpinBox*{
+  const auto name="aftermarket-graph-"+QString::fromUtf8(obs_source_get_uuid(f))+"-property-gamma";
+  if(v)for(auto*item:v->scene()->items())if(auto*p=qgraphicsitem_cast<QGraphicsProxyWidget*>(item))
+   if(auto*c=p->widget()->findChild<QDoubleSpinBox*>(name))return c;
+  return nullptr;
+ };
+ if(!v||!v->isVisible()||!control(filters.first())||!control(filters.last())){
+  check("benchmark_setup",false);finish();return;
+ }
+ check("benchmark_setup",true);
+ QList<double> times;int retained=0;bool ok=true;
+ for(int i=0;i<25;++i){
+  auto*c=control(filters.first());
+  QPointer<QDoubleSpinBox> neighbor=control(filters.last());
+  if(!c||!neighbor){ok=false;break;}
+  const double value=i%2?.25:.5;
+  QElapsedTimer timer;timer.start();
+  c->setValue(value);QMetaObject::invokeMethod(c,"editingFinished");
+  QApplication::processEvents(QEventLoop::AllEvents);
+  QApplication::processEvents(QEventLoop::AllEvents);
+  const double elapsed=timer.nsecsElapsed()/1e6;
+  auto*updated=control(filters.first());
+  if(!updated||std::abs(updated->value()-value)>.001||std::abs(gamma(filters.first())-value)>.001){ok=false;break;}
+  if(i>=5){times.append(elapsed);if(neighbor&&neighbor==control(filters.last()))++retained;}
+  wait(20);
+ }
+ std::sort(times.begin(),times.end());
+ check("benchmark_edits",ok&&times.size()==20);
+ if(times.size()==20)blog(LOG_INFO,"GRAPHBENCH samples=%d median_ms=%.3f p95_ms=%.3f neighbor_retained=%d",int(times.size()),(times[9]+times[10])/2,times[18],retained);
+ finish();
+}
 static void run(){
+ if(qgetenv("PRESET_BENCHMARK")=="1"){benchmarkProbe();return;}
  if(qgetenv("PRESET_NATIVE_WINDOW")=="1"){nativeWindowProbe();return;}
 
  if(qgetenv("PRESET_SIDECHAIN")=="builder"){builderSidechainProbe();return;}
@@ -791,6 +852,27 @@ static void run(){
   return QPointF(-1,-1);
  };
  const auto outputBefore=socketCenter("am-in:@output");
+ // A marker is stronger than pointer equality: a deleted graphics item can
+ // be allocated again at the same address.
+ auto socketItem=[&](const QString &tag)->QGraphicsItem*{
+  if(v)for(auto*item:v->scene()->items())if(item->data(0).toString()==tag)return item;
+  return nullptr;
+ };
+ auto edgeIntoOutput=[&]()->QGraphicsPathItem*{
+  const auto target=socketCenter("am-in:@output");
+  if(v)for(auto*item:v->scene()->items())if(auto*path=qgraphicsitem_cast<QGraphicsPathItem*>(item)){
+   if(path->zValue()!=-1||path->path().isEmpty())continue;
+   if(QLineF(path->mapToScene(path->path().currentPosition()),target).length()<1.)return path;
+  }
+  return nullptr;
+ };
+ auto *beforeSocket=socketItem("am-in:@output");
+ auto *beforeEdge=edgeIntoOutput();
+ auto *beforeGrip=socketItem("am-drag:"+QString::fromUtf8(obs_source_get_uuid(dynamic)));
+ if(beforeSocket)beforeSocket->setData(99,"socket-survived");
+ if(beforeEdge)beforeEdge->setData(99,"edge-survived");
+ if(beforeGrip)beforeGrip->setData(99,"grip-survived");
+
  const auto heightBefore=schemaProxy?schemaProxy->sceneBoundingRect().height():0.;
 
  if(extra)extra->click();wait(350);
@@ -800,6 +882,13 @@ static void run(){
  const auto outputAfter=socketCenter("am-in:@output");
  const auto nodeOutput=socketCenter("am-out:"+QString::fromUtf8(obs_source_get_uuid(dynamic)));
  check("dynamic_form_reflow",schemaProxy&&schemaProxy->sceneBoundingRect().height()>heightBefore&&outputBefore.y()>=0&&outputAfter.y()>outputBefore.y()&&std::abs(nodeOutput.y()-schemaProxy->sceneBoundingRect().bottom())<1.);
+ auto *afterSocket=socketItem("am-in:@output");
+ auto *afterEdge=edgeIntoOutput();
+ auto *afterGrip=socketItem("am-drag:"+QString::fromUtf8(obs_source_get_uuid(dynamic)));
+ check("reflow_socket_reused",afterSocket&&afterSocket->data(99).toString()=="socket-survived");
+ check("reflow_edge_reused",afterEdge&&afterEdge->data(99).toString()=="edge-survived");
+ check("reflow_grip_reused",afterGrip&&afterGrip->data(99).toString()=="grip-survived");
+
 
  QPointer<QSpinBox> amountIdentity=amount;
  if(amount){amount->setValue(7);QMetaObject::invokeMethod(amount,"editingFinished");}wait(300);
