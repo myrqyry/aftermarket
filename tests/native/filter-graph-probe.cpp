@@ -912,19 +912,25 @@ static void run(){
  check("wire_output_endpoint",outputWired&&obs_source_filter_get_index(s,last)==0);
  check("wire_output_undo",outputWired&&history(m,true)&&obs_source_filter_get_index(s,last)==beforeWire);wait(950);
  auto*swatch=qobject_cast<QPushButton*>(findFor(dynamic,"property-tint"));
+ QPointer<QPushButton> tintIdentity=swatch;
+ QPointer<QWidget> modalNeighbor=findFor(dynamic,"property-amount");
+
  if(swatch)swatch->click();wait(100);
  QColorDialog*picker=nullptr;for(auto*w:QApplication::topLevelWidgets())if(auto*c=qobject_cast<QColorDialog*>(w);c&&c->isVisible())picker=c;
  check("color_picker",picker&&picker->testOption(QColorDialog::ShowAlphaChannel));
  if(picker){picker->setCurrentColor(QColor(17,34,51,68));picker->accept();}wait(300);
  data=obs_source_get_settings(dynamic);check("color_native_abgr",obs_data_get_int(data,"tint")==0x44332211);obs_data_release(data);
+ check("color_button_identity",tintIdentity&&tintIdentity==findFor(dynamic,"property-tint")&&tintIdentity->text()=="#44112233"&&!tintIdentity->icon().isNull()&&modalNeighbor&&modalNeighbor==findFor(dynamic,"property-amount"));
  bool undone=picker&&history(m,true);data=obs_source_get_settings(dynamic);check("color_undo",undone&&obs_data_get_int(data,"tint")==0x80402010);obs_data_release(data);
  wait(950);
  swatch=qobject_cast<QPushButton*>(findFor(dynamic,"property-tint"));if(swatch)swatch->click();wait(100);
  QColorDialog*cancel=nullptr;for(auto*w:QApplication::topLevelWidgets())if(auto*c=qobject_cast<QColorDialog*>(w);c&&c->isVisible())cancel=c;
+ check("color_reopen_after_undo",cancel&&cancel->currentColor()==QColor(16,32,64,128)&&tintIdentity&&tintIdentity==swatch&&tintIdentity->text()=="#80102040");
  if(cancel){cancel->setCurrentColor(QColor(255,0,0,0));cancel->reject();}wait(250);
  data=obs_source_get_settings(dynamic);check("color_cancel",cancel&&obs_data_get_int(data,"tint")==0x80402010);obs_data_release(data);
 
  auto*caption=qobject_cast<QPushButton*>(findFor(dynamic,"property-caption"));
+ QPointer<QPushButton> captionIdentity=caption;
  if(caption)caption->click();wait(100);
  QInputDialog*textDialog=nullptr;for(auto*w:QApplication::topLevelWidgets())if(auto*c=qobject_cast<QInputDialog*>(w);c&&c->isVisible())textDialog=c;
  check("multiline_editor",textDialog&&textDialog->findChild<QPlainTextEdit*>()&&!findFor(dynamic,"property-password"));
@@ -934,6 +940,12 @@ static void run(){
 
  if(textDialog){textDialog->setTextValue("First line\nSecond line");textDialog->accept();}wait(300);
  data=obs_source_get_settings(dynamic);check("multiline_native",QString::fromUtf8(obs_data_get_string(data,"caption"))=="First line\nSecond line");obs_data_release(data);
+ check("multiline_button_identity",captionIdentity&&captionIdentity==findFor(dynamic,"property-caption")&&captionIdentity->text()=="First line Second line");
+ if(captionIdentity&&captionIdentity==findFor(dynamic,"property-caption"))captionIdentity->click();wait(100);
+ QInputDialog *reopenedText=nullptr;
+ for(auto*w:QApplication::topLevelWidgets())if(auto*c=qobject_cast<QInputDialog*>(w);c&&c->isVisible())reopenedText=c;
+ check("multiline_reopen_latest",reopenedText&&reopenedText->textValue()=="First line\nSecond line");
+ if(reopenedText)reopenedText->reject();wait(100);
  bool textUndo=textDialog&&history(m,true);data=obs_source_get_settings(dynamic);
  check("multiline_undo",textUndo&&QString::fromUtf8(obs_data_get_string(data,"caption"))=="Initial");obs_data_release(data);wait(950);
  const QString root=QString::fromUtf8(qgetenv("PRESET_ROOT"));
@@ -945,6 +957,7 @@ static void run(){
   return static_cast<QFileDialog*>(nullptr);
  };
  auto readString=[&](const char*key){auto*d=obs_source_get_settings(dynamic);QString v=QString::fromUtf8(obs_data_get_string(d,key));obs_data_release(d);return v;};
+ QPointer<QPushButton> fileIdentity=qobject_cast<QPushButton*>(findFor(dynamic,"property-file"));
  auto*fileDialog=openPath("property-file");
  check("file_picker",fileDialog&&fileDialog->fileMode()==QFileDialog::ExistingFile&&fileDialog->nameFilters().contains("Text (*.txt)"));
  if(fileDialog){
@@ -955,7 +968,10 @@ static void run(){
   if(guard&&guard->isVisible())guard->reject();
  }wait(350);
  check("file_setting",readString("file")==filePath);
+ check("file_button_identity",fileIdentity&&fileIdentity==findFor(dynamic,"property-file")&&fileIdentity->text()=="fixture.txt");
+
  check("file_undo",fileDialog&&history(m,true)&&readString("file").isEmpty());wait(950);
+ QPointer<QPushButton> dirIdentity=qobject_cast<QPushButton*>(findFor(dynamic,"property-directory"));
  auto*dirDialog=openPath("property-directory");
  check("directory_picker",dirDialog&&dirDialog->fileMode()==QFileDialog::Directory);
  if(dirDialog){
@@ -965,8 +981,10 @@ static void run(){
   if(guard&&guard->isVisible())guard->reject();
  }wait(350);
  check("directory_setting",readString("directory")==dirPath);wait(950);
+ check("directory_button_identity",dirIdentity&&dirIdentity==findFor(dynamic,"property-directory")&&dirIdentity->text()=="fixture-directory");
  dirDialog=openPath("property-directory");if(dirDialog)dirDialog->reject();wait(200);
  check("directory_cancel",dirDialog&&readString("directory")==dirPath);
+ QPointer<QPushButton> fontIdentity=qobject_cast<QPushButton*>(findFor(dynamic,"property-font"));
  if(auto*b=qobject_cast<QPushButton*>(findFor(dynamic,"property-font")))b->click();wait(150);
  QFontDialog*fontDialog=nullptr;for(auto*w:QApplication::topLevelWidgets())if(auto*c=qobject_cast<QFontDialog*>(w);c&&c->isVisible())fontDialog=c;
  check("font_picker",fontDialog!=nullptr);
@@ -974,6 +992,7 @@ static void run(){
  data=obs_source_get_settings(dynamic);auto*font=obs_data_get_obj(data,"font");
  check("font_native",font&&obs_data_get_int(font,"size")==18&&(obs_data_get_int(font,"flags")&OBS_FONT_BOLD)&&QString::fromUtf8(obs_data_get_string(font,"face")).contains("DejaVu"));
  obs_data_release(font);obs_data_release(data);
+ check("font_button_identity",fontIdentity&&fontIdentity==findFor(dynamic,"property-font")&&fontIdentity->text().contains("DejaVu")&&fontIdentity->text().endsWith(" 18")&&modalNeighbor&&modalNeighbor==findFor(dynamic,"property-amount"));
  bool fontUndo=fontDialog&&history(m,true);data=obs_source_get_settings(dynamic);
  check("font_undo",fontUndo&&!obs_data_has_user_value(data,"font"));obs_data_release(data);wait(950);
  // Free placement changes geometry, never OBS processing order.

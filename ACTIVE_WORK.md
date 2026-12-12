@@ -1,5 +1,12 @@
 # Active work
 
+## 2026-12-11 — E-21 in-place modal value synchronization
+
+- Same-schema non-auxiliary color/alpha, path, font and multiline buttons now share a value presentation helper between initial construction and in-place synchronization. Reopen dialogs from the current synchronized control value, retain opening revision and opening value for guarded acceptance; unchanged controls, cards and geometry retained. Schema change still replaces the affected form.
+- RED prior module failed seven new native identity/reopen checks. First GREEN passed six, exposed existing Qt alpha initialization loss: standalone offscreen QColorDialog reproduced #80102040 becoming #ff102040 when initial color set before ShowAlphaChannel. Set current color after options; standalone probe confirmed correct RGBA after setCurrentColor. Final full build, 61/61 CTests and 107/107 native OBS graph checks, including alpha reopen after undo, multiline reopen latest, color/file/directory/font button identity, neighboring control identity and stale modal refusal. Logs /tmp/am-e21-modal-{red,green,build,tests,final-build,final-tests,final-native}.log; final native root /tmp/am-filter-graph.wrDEYY.
+- Remaining E-21: finer auxiliary card/form synchronization, geometry reuse and benchmarked performance. Companion plugin-specific probes not rerun for this slice; prior milestone retained. Linux X11 only. Docs/backlog updated. Local checkpoint only, no install or push.
+
+
 ## 2026-12-11 — E-21 targeted auxiliary card invalidation
 
 - Coalesce selective card invalidations; explicit full reload takes precedence. Auxiliary revision changes, binding/disconnection and source eligibility changes replace only affected filter cards via common snapshot/reflow path, preserving unrelated card/widget identities. Native binding validation and undo semantics unchanged.

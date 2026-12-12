@@ -52,11 +52,47 @@ QLabel* plain(const QString&value,QWidget*parent){
  auto*w=new QLabel(value,parent);w->setTextFormat(Qt::PlainText);w->setWordWrap(true);return w;
 }
 QString controlName(const QString&id,const QString&key){return "aftermarket-graph-"+id+"-"+key;}
-// Only value-only updates can retain widgets without changing card geometry.
-// Modal value controls and auxiliary ports retain their conservative rebuild path.
+bool modalValue(const FilterGraphProperty &p){
+ return p.kind==OBS_PROPERTY_COLOR||p.kind==OBS_PROPERTY_COLOR_ALPHA||
+        p.kind==OBS_PROPERTY_PATH||p.kind==OBS_PROPERTY_FONT||
+        (p.kind==OBS_PROPERTY_TEXT&&p.multiline);
+}
+// All rendered value controls have a same-schema synchronization path.
 bool inlineValue(const FilterGraphProperty &p){
  return p.kind==OBS_PROPERTY_BOOL||p.kind==OBS_PROPERTY_INT||p.kind==OBS_PROPERTY_FLOAT||
-        p.kind==OBS_PROPERTY_LIST||(p.kind==OBS_PROPERTY_TEXT&&!p.multiline);
+        p.kind==OBS_PROPERTY_LIST||p.kind==OBS_PROPERTY_TEXT||modalValue(p);
+}
+QColor graphColor(const QVariant &value,bool alpha){
+ const quint32 abgr=quint32(value.toLongLong());
+ return QColor(abgr&255,(abgr>>8)&255,(abgr>>16)&255,alpha?(abgr>>24)&255:255);
+}
+QFont graphFont(const QVariant &value){
+ const auto m=value.toMap();QFont font;
+ if(!m.value("face").toString().isEmpty())font.setFamily(m.value("face").toString());
+ font.setStyleName(m.value("style").toString());if(m.value("size").toInt()>0)font.setPointSize(m.value("size").toInt());
+ const int flags=m.value("flags").toInt();
+ font.setBold(flags&OBS_FONT_BOLD);font.setItalic(flags&OBS_FONT_ITALIC);font.setUnderline(flags&OBS_FONT_UNDERLINE);font.setStrikeOut(flags&OBS_FONT_STRIKEOUT);
+ return font;
+}
+void syncModalButton(QPushButton *button,const FilterGraphProperty &p){
+ if(p.kind==OBS_PROPERTY_COLOR||p.kind==OBS_PROPERTY_COLOR_ALPHA){
+  const bool alpha=p.kind==OBS_PROPERTY_COLOR_ALPHA;
+  const auto color=graphColor(p.value,alpha);
+  button->setText(color.name(alpha?QColor::HexArgb:QColor::HexRgb).toUpper());
+  QPixmap chip(18,18);chip.fill(Qt::transparent);
+  {QPainter paint(&chip);for(int y=0;y<18;y+=6)for(int x=0;x<18;x+=6)paint.fillRect(x,y,6,6,((x+y)/6)%2?Qt::gray:Qt::white);paint.fillRect(chip.rect(),color);}
+  button->setIcon(QIcon(chip));
+ }else if(p.kind==OBS_PROPERTY_PATH){
+  const auto current=p.value.toString();
+  button->setText(current.isEmpty()?"Browse…":QFileInfo(current).fileName());
+ }else if(p.kind==OBS_PROPERTY_FONT){
+  const auto font=graphFont(p.value);
+  button->setText(p.value.toMap().isEmpty()?"Choose font…":QString("%1 %2").arg(font.family()).arg(font.pointSize()));
+ }else if(p.kind==OBS_PROPERTY_TEXT&&p.multiline){
+  const auto current=p.value.toString().simplified();
+  auto preview=current.left(28);if(current.size()>28)preview+="…";
+  button->setText(preview.isEmpty()?"Edit text…":preview);
+ }
 }
 bool sameSchema(const FilterGraphProperty &a,const FilterGraphProperty &b){
  if(a.key!=b.key||a.label!=b.label||a.group!=b.group||a.tooltip!=b.tooltip||
@@ -70,6 +106,7 @@ bool sameSchema(const FilterGraphProperty &a,const FilterGraphProperty &b){
  return true;
 }
 bool matchesInlineWidget(QWidget *field,const FilterGraphProperty &p){
+ if(modalValue(p))return qobject_cast<QPushButton*>(field)!=nullptr;
  switch(p.kind){
  case OBS_PROPERTY_BOOL:return qobject_cast<QCheckBox*>(field)!=nullptr;
  case OBS_PROPERTY_INT:return qobject_cast<QSpinBox*>(field)!=nullptr;
@@ -90,7 +127,10 @@ void rememberValue(QWidget *field,const QVariant &value){
 }
 void syncInlineWidget(QWidget *field,const FilterGraphProperty &p){
  const QSignalBlocker block(field);
- if(auto*c=qobject_cast<QCheckBox*>(field)){if(c->isChecked()!=p.value.toBool())c->setChecked(p.value.toBool());}
+ if(modalValue(p)){
+  if(field->property("aftermarket-graph-value")!=p.value)syncModalButton(static_cast<QPushButton*>(field),p);
+ }
+ else if(auto*c=qobject_cast<QCheckBox*>(field)){if(c->isChecked()!=p.value.toBool())c->setChecked(p.value.toBool());}
  else if(auto*c=qobject_cast<QSpinBox*>(field)){if(c->value()!=p.value.toInt())c->setValue(p.value.toInt());}
  else if(auto*c=qobject_cast<QDoubleSpinBox*>(field)){if(c->value()!=p.value.toDouble())c->setValue(p.value.toDouble());}
  else if(auto*c=qobject_cast<QComboBox*>(field)){const auto index=c->findData(p.value);if(c->currentIndex()!=index)c->setCurrentIndex(index);}
@@ -452,18 +492,16 @@ QWidget *FilterGraphView::makePropertyForm(QWidget *parent,const QString &id,con
       c->setDecimals(std::max(3,decimals));c->setRange(p.min,p.max);c->setSingleStep(p.step);c->setSuffix(p.suffix);c->setValue(p.value.toDouble());c->setKeyboardTracking(false);field=c;
       connect(c,&QDoubleSpinBox::editingFinished,this,[commit,c,k=p.key]{if(c->value()!=c->property("aftermarket-graph-value").toDouble())commit(k,c->value());});
      }else if(p.kind==OBS_PROPERTY_COLOR||p.kind==OBS_PROPERTY_COLOR_ALPHA){
-      quint32 abgr=quint32(p.value.toLongLong());
-      bool alpha=p.kind==OBS_PROPERTY_COLOR_ALPHA;
-      QColor current(abgr&255,(abgr>>8)&255,(abgr>>16)&255,alpha?(abgr>>24)&255:255);
-      auto*c=new QPushButton(current.name(alpha?QColor::HexArgb:QColor::HexRgb).toUpper(),w);
-      QPixmap chip(18,18);chip.fill(Qt::transparent);
-      {QPainter paint(&chip);for(int y=0;y<18;y+=6)for(int x=0;x<18;x+=6)paint.fillRect(x,y,6,6,((x+y)/6)%2?Qt::gray:Qt::white);paint.fillRect(chip.rect(),current);}
-      c->setIcon(QIcon(chip));field=c;
-      connect(c,&QPushButton::clicked,this,[this,dialogCommit,k=p.key,current,alpha]{
+      const bool alpha=p.kind==OBS_PROPERTY_COLOR_ALPHA;
+      auto*c=new QPushButton(w);field=c;syncModalButton(c,p);
+      connect(c,&QPushButton::clicked,this,[this,dialogCommit,c,k=p.key,alpha]{
+       const auto current=graphColor(c->property("aftermarket-graph-value"),alpha);
        const auto commit=dialogCommit();
-       auto*dialog=new QColorDialog(current,this);
+       auto*dialog=new QColorDialog(this);
        dialog->setAttribute(Qt::WA_DeleteOnClose);dialog->setOption(QColorDialog::DontUseNativeDialog);
        dialog->setOption(QColorDialog::ShowAlphaChannel,alpha);
+       // Qt discards initial alpha if the color is set before enabling it.
+       dialog->setCurrentColor(current);
        dialog->setWindowTitle("Filter color");
        connect(dialog,&QColorDialog::colorSelected,this,[commit,k,alpha](const QColor&color){
         quint32 packed=quint32(color.red())|(quint32(color.green())<<8)|(quint32(color.blue())<<16)|(quint32(alpha?color.alpha():255)<<24);
@@ -472,9 +510,9 @@ QWidget *FilterGraphView::makePropertyForm(QWidget *parent,const QString &id,con
        dialog->open();
       });
      }else if(p.kind==OBS_PROPERTY_PATH){
-      const auto current=p.value.toString();
-      auto*c=new QPushButton(current.isEmpty()?"Browse…":QFileInfo(current).fileName(),w);c->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);field=c;
-      connect(c,&QPushButton::clicked,this,[this,dialogCommit,k=p.key,label=p.label,current,type=p.pathType,filter=p.pathFilter,start=p.pathDefault]{
+      auto*c=new QPushButton(w);c->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);field=c;syncModalButton(c,p);
+      connect(c,&QPushButton::clicked,this,[this,dialogCommit,c,k=p.key,label=p.label,type=p.pathType,filter=p.pathFilter,start=p.pathDefault]{
+       const auto current=c->property("aftermarket-graph-value").toString();
        const auto commit=dialogCommit();
        auto*dialog=new QFileDialog(this,label);dialog->setAttribute(Qt::WA_DeleteOnClose);dialog->setOption(QFileDialog::DontUseNativeDialog);
        if(type==OBS_PATH_DIRECTORY){dialog->setFileMode(QFileDialog::Directory);dialog->setOption(QFileDialog::ShowDirsOnly);}
@@ -487,13 +525,9 @@ QWidget *FilterGraphView::makePropertyForm(QWidget *parent,const QString &id,con
        dialog->open();
       });
      }else if(p.kind==OBS_PROPERTY_FONT){
-      auto m=p.value.toMap();QFont font;
-      if(!m.value("face").toString().isEmpty())font.setFamily(m.value("face").toString());
-      font.setStyleName(m.value("style").toString());if(m.value("size").toInt()>0)font.setPointSize(m.value("size").toInt());
-      const int flags=m.value("flags").toInt();
-      font.setBold(flags&OBS_FONT_BOLD);font.setItalic(flags&OBS_FONT_ITALIC);font.setUnderline(flags&OBS_FONT_UNDERLINE);font.setStrikeOut(flags&OBS_FONT_STRIKEOUT);
-      auto*c=new QPushButton(m.isEmpty()?"Choose font…":QString("%1 %2").arg(font.family()).arg(font.pointSize()),w);c->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);field=c;
-      connect(c,&QPushButton::clicked,this,[this,dialogCommit,k=p.key,font]{
+      auto*c=new QPushButton(w);c->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);field=c;syncModalButton(c,p);
+      connect(c,&QPushButton::clicked,this,[this,dialogCommit,c,k=p.key]{
+       const auto font=graphFont(c->property("aftermarket-graph-value"));
        const auto commit=dialogCommit();
        auto*dialog=new QFontDialog(font,this);dialog->setAttribute(Qt::WA_DeleteOnClose);dialog->setOption(QFontDialog::DontUseNativeDialog);
        connect(dialog,&QFontDialog::fontSelected,this,[commit,k](const QFont&f){
@@ -502,10 +536,9 @@ QWidget *FilterGraphView::makePropertyForm(QWidget *parent,const QString &id,con
        });dialog->open();
       });
      }else if(p.kind==OBS_PROPERTY_TEXT&&p.multiline){
-      const auto current=p.value.toString();
-      auto preview=current.simplified().left(28);if(current.simplified().size()>28)preview+="…";
-      auto*c=new QPushButton(preview.isEmpty()?"Edit text…":preview,w);c->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);field=c;
-      connect(c,&QPushButton::clicked,this,[this,dialogCommit,k=p.key,label=p.label,current]{
+      auto*c=new QPushButton(w);c->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);field=c;syncModalButton(c,p);
+      connect(c,&QPushButton::clicked,this,[this,dialogCommit,c,k=p.key,label=p.label]{
+       const auto current=c->property("aftermarket-graph-value").toString();
        const auto commit=dialogCommit();
        auto*dialog=new QInputDialog(this);dialog->setAttribute(Qt::WA_DeleteOnClose);
        dialog->setWindowTitle("Filter text");dialog->setLabelText("<span>"+label.toHtmlEscaped()+"</span>");

@@ -897,13 +897,14 @@ the exact source opened by OBS, not the current scene selection. Unknown
 native layouts or ambiguous source identity leave the original dialog
 untouched. The Graph button is independent of the optional dock.
 
-Ordinary inline value edits (checkboxes, numeric fields, fixed-choice lists
-and single-line text) update existing graph cards when the property schema
-and auxiliary wiring remain unchanged. Native undo/redo and external edits
-use the same value-update path; revision checks still refuse stale writes.
-For non-auxiliary filters, a changed property schema or modal-editor value
-replaces only the affected settings form, retains the node header and proxy,
-and reflows the graph geometry. Adding, removing or reordering filters on
+Same-schema value edits (checkboxes, numeric fields, fixed-choice lists,
+single-line and multiline text, colors, file/directory paths and fonts)
+update existing non-auxiliary graph controls, including modal button previews.
+Native undo/redo and external edits use the same value-update path; revision
+checks still refuse stale writes. Dialogs reopen with the latest synchronized
+value, including the color's alpha channel. For non-auxiliary filters, a
+changed property schema replaces only the affected settings form, retains
+the node header and proxy, and reflows the graph geometry. Adding, removing or reordering filters on
 the same source also retains unchanged non-auxiliary cards by native filter
 UUID; cards whose metadata or automatic expansion policy changes are
 recreated. Auxiliary cards are refreshed conservatively when the chain
