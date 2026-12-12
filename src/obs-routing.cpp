@@ -105,6 +105,81 @@ bool manuallyMuted(obs_data_t *settings){
 double sendGain(obs_data_t *settings){
     return manuallyMuted(settings)?obs_data_get_double(settings,savedGainKey):obs_data_get_double(settings,"volume");
 }
+// Parameter history captures complete user settings, including the presence
+// or absence of the saved-gain and mute metadata. Never restore a partial
+// approximation of a muted send.
+constexpr qsizetype sendSnapshotLimit=1024*1024;
+bool independentSend(obs_data_t *settings,const QString &device){
+    return settings&&obs_data_get_bool(settings,ownedKey)&&
+        !obs_data_get_bool(settings,"linked")&&obs_data_get_int(settings,"mute")!=2&&
+        QString::fromUtf8(obs_data_get_string(settings,"device"))==device;
+}
+QJsonObject sendSnapshot(obs_data_t *settings){
+    if(!settings)return {};
+    const QByteArray bytes=obs_data_get_json(settings);
+    if(bytes.size()>sendSnapshotLimit)return {};
+    return QJsonDocument::fromJson(bytes).object();
+}
+struct SendMatch {
+    QString device;
+    obs_source_t *filter=nullptr;
+    int count=0;
+    ~SendMatch(){if(filter)obs_source_release(filter);}
+};
+void findIndependentSend(obs_source_t *source,SendMatch &match){
+    obs_source_enum_filters(source,[](obs_source_t*,obs_source_t *filter,void *opaque){
+        auto &m=*static_cast<SendMatch*>(opaque);
+        if(!isMonitorFilter(filter))return;
+        auto *settings=obs_source_get_settings(filter);
+        if(settings&&QString::fromUtf8(obs_data_get_string(settings,"device"))==m.device){
+            ++m.count;
+            if(independentSend(settings,m.device)&&!m.filter)m.filter=obs_source_get_ref(filter);
+        }
+        if(settings)obs_data_release(settings);
+    },&match);
+}
+void replaySendParameter(const char *data){
+    const auto payload=QJsonDocument::fromJson(QByteArray(data?data:"")).object();
+    const auto scope=payload.value("collection").toString(),device=payload.value("device").toString();
+    const auto expected=payload.value("expected").toObject(),desired=payload.value("desired").toObject();
+    bool ok=false;
+    if(!scope.isEmpty()&&scope==collection()&&!device.isEmpty()&&!expected.isEmpty()&&!desired.isEmpty()){
+        auto *source=sourceById(payload.value("uuid").toString());
+        if(validSource(source)){
+            SendMatch match{device};findIndependentSend(source,match);
+            if(match.count==1&&match.filter&&QString::fromUtf8(obs_source_get_uuid(match.filter))==payload.value("filter").toString()&&
+               obs_source_enabled(match.filter)==payload.value("enabled").toBool()){
+                auto *live=obs_source_get_settings(match.filter);
+                const auto bytes=QJsonDocument(desired).toJson(QJsonDocument::Compact);
+                auto *next=bytes.size()<=sendSnapshotLimit?obs_data_create_from_json(bytes.constData()):nullptr;
+                if(independentSend(live,device)&&sendSnapshot(live)==expected&&independentSend(next,device)){
+                    obs_source_reset_settings(match.filter,next);
+                    auto *actual=obs_source_get_settings(match.filter);
+                    ok=sendSnapshot(actual)==desired;
+                    if(actual)obs_data_release(actual);
+                }
+                if(next)obs_data_release(next);
+                if(live)obs_data_release(live);
+            }
+        }
+        if(source)obs_source_release(source);
+    }
+    if(ok)obs_frontend_save();
+    else blog(LOG_WARNING,"[aftermarket] device send history skipped or failed: collection, filter or settings changed");
+}
+void recordSendParameter(obs_source_t *source,obs_source_t *filter,const QString &device,const QString &scope,
+                         const QJsonObject &before,const QJsonObject &after,DeviceParameter parameter){
+    if(!historyEnabled||before.isEmpty()||after.isEmpty()||before==after)return;
+    auto payload=[&](const QJsonObject &expected,const QJsonObject &desired){
+        return QJsonDocument(QJsonObject{{"collection",scope},{"uuid",QString::fromUtf8(obs_source_get_uuid(source))},
+          {"filter",QString::fromUtf8(obs_source_get_uuid(filter))},{"device",device},{"enabled",obs_source_enabled(filter)},
+          {"expected",expected},{"desired",desired}}).toJson(QJsonDocument::Compact);
+    };
+    const auto undo=payload(after,before),redo=payload(before,after);
+    const char *kind=parameter==DeviceParameter::Gain?"gain":parameter==DeviceParameter::Pan?"pan":parameter==DeviceParameter::Delay?"delay":"mute";
+    const auto label=(QString("AudioBus send %1: ").arg(QString::fromUtf8(kind))+QString::fromUtf8(obs_source_get_name(source))).toUtf8();
+    obs_frontend_add_undo_redo_action(label.constData(),replaySendParameter,replaySendParameter,undo.constData(),redo.constData(),false);
+}
 QVector<DeviceSend> sends(obs_source_t *source){
     QVector<DeviceSend> result;
     obs_source_enum_filters(source,[](obs_source_t *,obs_source_t *filter,void *opaque){
@@ -210,27 +285,21 @@ bool ObsRouting::setDeviceParameter(const QString &uuid,const QString &device,De
     }
     if(!key&&parameter!=DeviceParameter::Muted)return false;
     auto *source=sourceById(uuid);
-    if(!isAudioSource(source)||obs_source_removed(source)){
+    if(!validSource(source)){
         if(source)obs_source_release(source);return false;
     }
-    struct Match {QString device;obs_source_t *filter=nullptr;int count=0;};
-    Match match{device};
-    obs_source_enum_filters(source,[](obs_source_t*,obs_source_t *filter,void *opaque){
-        auto &m=*static_cast<Match*>(opaque);
-        if(!isMonitorFilter(filter))return;
-        auto *settings=obs_source_get_settings(filter);
-        if(settings&&QString::fromUtf8(obs_data_get_string(settings,"device"))==m.device){
-            ++m.count;
-            // Linked gain or source-mute mode may change parent source state
-            // during an upstream update. Do not edit such filters here.
-            if(obs_data_get_bool(settings,ownedKey)&&!obs_data_get_bool(settings,"linked")&&
-               obs_data_get_int(settings,"mute")!=2&&!m.filter)m.filter=obs_source_get_ref(filter);
-        }
-        if(settings)obs_data_release(settings);
-    },&match);
+    const auto scope=collection();
+    if(historyEnabled&&scope.isEmpty()){obs_source_release(source);return false;}
+    SendMatch match{device};findIndependentSend(source,match);
     bool ok=false;
     if(match.count==1&&match.filter){
         auto *before=obs_source_get_settings(match.filter);
+        if(!before){obs_source_release(source);return false;}
+        const auto snapshot=historyEnabled?sendSnapshot(before):QJsonObject{};
+        if(historyEnabled&&snapshot.isEmpty()){obs_data_release(before);obs_source_release(source);return false;}
+        const double old=parameter==DeviceParameter::Muted?double(manuallyMuted(before)):
+            parameter==DeviceParameter::Gain?sendGain(before):obs_data_get_double(before,key);
+        if(std::abs(old-value)<.000001){obs_data_release(before);obs_source_release(source);return true;}
         auto *settings=obs_data_create();
         if(parameter==DeviceParameter::Muted){
             const bool muted=value!=0;
@@ -250,10 +319,14 @@ bool ObsRouting::setDeviceParameter(const QString &uuid,const QString &device,De
             if(parameter==DeviceParameter::Muted)ok=manuallyMuted(current)==(value!=0);
             else if(parameter==DeviceParameter::Gain)ok=std::abs(sendGain(current)-value)<.001;
             else ok=std::abs(obs_data_get_double(current,key)-value)<.001;
+            if(ok&&historyEnabled){
+                const auto after=sendSnapshot(current);
+                if(after.isEmpty())blog(LOG_WARNING,"[aftermarket] device send changed but history snapshot unavailable");
+                else recordSendParameter(source,match.filter,device,scope,snapshot,after,parameter);
+            }
             obs_data_release(current);
         }
     }
-    if(match.filter)obs_source_release(match.filter);
     obs_source_release(source);
     return ok;
 }

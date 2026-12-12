@@ -9,6 +9,10 @@
 #include <QTimer>
 #include <QEventLoop>
 #include <QMenu>
+#include <QContextMenuEvent>
+#include <QSpinBox>
+#include <cmath>
+#include <cstring>
 OBS_DECLARE_MODULE()
 static void check(const char *n,bool ok){blog(ok?LOG_INFO:LOG_ERROR,"ROUTECHECK %s=%d",n,ok);}
 static void wait(int ms){QEventLoop loop;QTimer::singleShot(ms,&loop,&QEventLoop::quit);loop.exec();}
@@ -20,6 +24,73 @@ static void mouse(QWidget*w,QEvent::Type type,QPoint p,Qt::MouseButton b,Qt::Mou
 }
 static void click(QWidget*w,QPoint p){mouse(w,QEvent::MouseButtonPress,p,Qt::LeftButton,Qt::LeftButton);mouse(w,QEvent::MouseButtonRelease,p,Qt::LeftButton,Qt::NoButton);}
 static bool history(QMainWindow*m,bool undo){auto*a=m->findChild<QAction*>(undo?"actionMainUndo":"actionMainRedo");if(!a||!a->isEnabled())return false;a->trigger();return true;}
+static void deviceProbe(QMainWindow*m,QDockWidget*d,QWidget*w,obs_source_t*s){
+ QStringList devices;
+ obs_enum_audio_monitoring_devices([](void*p,const char*,const char*id){
+  if(id&&*id&&std::strcmp(id,"default"))static_cast<QStringList*>(p)->append(QString::fromUtf8(id));return true;
+ },&devices);
+ const char*type=nullptr;bool backend=false;
+ for(size_t i=0;obs_enum_filter_types(i,&type);++i)if(type&&std::strcmp(type,"audio_monitor")==0)backend=true;
+ check("device_backend",backend&&!devices.isEmpty());if(!backend||devices.isEmpty())return;
+ // Fixture produces no audio frames; seed the real backend at the first enumerated device.
+ const auto device=devices.first();
+ auto*settings=obs_data_create();
+ obs_data_set_string(settings,"device",device.toUtf8().constData());
+ obs_data_set_double(settings,"volume",50);
+ obs_data_set_bool(settings,"aftermarket_device_send",true);
+ obs_data_set_bool(settings,"linked",false);obs_data_set_int(settings,"mute",1);
+ auto*filter=obs_source_create_private("audio_monitor","Managed fixture send",settings);obs_data_release(settings);
+ if(filter)obs_source_filter_add(s,filter);
+ check("device_fixture",filter&&obs_filter_get_parent(filter)==s);
+ if(!filter)return;
+ wait(1100);click(w,QPoint(30,43));
+ auto menu=[&]()->QMenu*{
+  // Discover the first device row by its actual context menu, not a fixed row step.
+  for(int y=244;y<qMin(w->height(),310);y+=4){
+   const QPoint pt(w->width()-35,y);
+   QContextMenuEvent event(QContextMenuEvent::Mouse,pt,w->mapToGlobal(pt));
+   QApplication::sendEvent(w,&event);
+   if(auto*menu=d->findChild<QMenu*>("aftermarket-device-send-menu");menu&&menu->isVisible()){
+    if(menu->findChild<QSpinBox*>("aftermarket-send-gain"))return menu;
+    menu->close();QApplication::processEvents();
+   }
+  }
+  return nullptr;
+ };
+ auto value=[&](const char*k){auto*x=obs_source_get_settings(filter);const double result=obs_data_get_double(x,k);obs_data_release(x);return result;};
+ auto edit=[&](const char*id,int next){
+  auto*p=menu();auto*spin=p?p->findChild<QSpinBox*>(id):nullptr;
+  if(spin)spin->setValue(next);if(p)p->close();wait(100);return spin!=nullptr;
+ };
+ auto mute=[&]{
+  auto*p=menu();auto*a=p?p->findChild<QAction*>("aftermarket-send-muted"):nullptr;
+  if(a)a->trigger();if(p)p->close();wait(100);return a!=nullptr;
+ };
+ const auto nativeGain=obs_source_get_volume(s);const bool nativeMuted=obs_source_muted(s);
+ auto eq=[](double a,double b){return std::abs(a-b)<.001;};
+ check("device_gain",edit("aftermarket-send-gain",35)&&eq(value("volume"),35));
+ check("device_gain_undo",history(m,true)&&eq(value("volume"),50));
+ check("device_gain_redo",history(m,false)&&eq(value("volume"),35));
+ check("device_pan",edit("aftermarket-send-pan",-40)&&eq(value("balance"),-.4));
+ check("device_pan_undo",history(m,true)&&eq(value("balance"),0));
+ check("device_pan_redo",history(m,false)&&eq(value("balance"),-.4));
+ check("device_delay",edit("aftermarket-send-delay",125)&&eq(value("delay"),125));
+ check("device_delay_undo",history(m,true)&&eq(value("delay"),0));
+ check("device_delay_redo",history(m,false)&&eq(value("delay"),125));
+ check("device_mute",mute()&&eq(value("volume"),0)&&eq(value("aftermarket_send_gain"),35));
+ check("device_mute_undo",history(m,true)&&eq(value("volume"),35));
+ check("device_mute_redo",history(m,false)&&eq(value("volume"),0));
+ check("device_muted_gain",edit("aftermarket-send-gain",42)&&eq(value("volume"),0)&&eq(value("aftermarket_send_gain"),42));
+ check("device_muted_gain_undo",history(m,true)&&eq(value("volume"),0)&&eq(value("aftermarket_send_gain"),35));
+ check("device_muted_gain_redo",history(m,false)&&eq(value("volume"),0)&&eq(value("aftermarket_send_gain"),42));
+ check("device_unmute",mute()&&eq(value("volume"),42));
+ check("device_unmute_undo",history(m,true)&&eq(value("volume"),0)&&eq(value("aftermarket_send_gain"),42));
+ check("device_unmute_redo",history(m,false)&&eq(value("volume"),42));
+ auto*external=obs_data_create();obs_data_set_double(external,"balance",.25);obs_source_update(filter,external);obs_data_release(external);
+ check("device_stale",history(m,true)&&eq(value("volume"),42)&&eq(value("balance"),.25));
+ check("device_parent_unchanged",eq(obs_source_get_volume(s),nativeGain)&&obs_source_muted(s)==nativeMuted);
+ obs_source_filter_remove(s,filter);obs_source_release(filter);
+}
 static void probe(){
  auto*m=static_cast<QMainWindow*>(obs_frontend_get_main_window());
  auto*scene=obs_frontend_get_current_scene();
@@ -35,6 +106,7 @@ static void probe(){
  f->click();wait(650);
  auto*w=d->findChild<QWidget*>("aftermarket-route-canvas");
  check("setup",w&&w->isVisible());if(!w||!w->isVisible()){finish();return;}
+ if(qEnvironmentVariableIsSet("AM_DEVICE_TEST")){deviceProbe(m,d,w,s);finish();return;}
  const QPoint source(30,43),track(w->width()-27,43),monitor(w->width()-27,16);
  click(w,source);click(w,track);wait(150);
  check("toggle",obs_source_get_audio_mixers(s)==0x14);

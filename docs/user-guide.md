@@ -1301,7 +1301,12 @@ connections or unchanged modes do not create history entries. Replay resolves
 the original source UUID and collection filename token, and refuses to overwrite
 a routing mask or monitoring mode that differs from its expected value. A
 skipped replay logs a warning; prior unrelated edits are not rolled back.
-Independent device-send changes are not yet covered by this history.
+Managed independent device-send gain, pan, delay and mute/unmute edits
+also use OBS history. Full user-setting snapshots retain saved gain while
+muted. Replay requires the original collection, source, unique owned filter,
+enabled state and expected settings; linked or duplicate sends and externally
+changed settings are refused. Device-send creation and removal are not yet
+covered by this history.
 
 ### Independent device sends (optional Audio Monitor integration)
 

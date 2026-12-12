@@ -1,5 +1,12 @@
 # Active work
 
+## 2026-12-11 — E-53 independent device-send parameter history
+
+- Added guarded native undo/redo for unique independent managed Audio Monitor filters: gain, pan, delay, mute/unmute and gain while muted. Full bounded user-setting JSON snapshots preserve mute metadata and saved gain; replay requires collection file token, public source UUID, filter UUID, enabled state, ownership, unlinked/non-parent-mute mode, unique device binding and exact expected settings. Readback verified; unchanged parameter writes do not create history. Stale replay logs a warning. Existing parent-source gain/mute remains untouched. Membership history remains separate.
+- RED previous module: six direct parameter operations passed; all thirteen undo/redo and stale-history assertions failed. GREEN full build, 61/61 CTests and 23/23 native device routing checks using the actual installed Audio Monitor module copied into a disposable OBS profile, discovered local playback devices and a silent fixture source (no audio frames). Actual AudioBus context-menu spinboxes and mute action exercised; saved gain while muted and parent state verified, external settings change refused. No physical audibility/latency claim. Logs /tmp/am-e53-device-{red,build,tests,green}.log; green root /tmp/am-routing-history.M6ks8E. Duplicate, cross-collection and removed-filter replay guards implemented but not separately exercised in this native fixture. Existing 15 native track/monitor checks passed prior checkpoint, not rerun here.
+- Remaining E-53: filter membership create/remove undo/redo, preserving complete snapshot/order and rejecting collisions; then full native routing regression. Linux OBS32 X11 only. Docs/backlog updated. Local checkpoint only; no installation or push.
+
+
 ## 2026-12-11 — E-53 AudioBus track and monitoring history
 
 - Added native OBS undo/redo for track mask and monitoring mode edits; exact before/after values, source UUID, collection filename token, valid public/nonremoved audio source and expected-state guards. No-op connections/modes do not add history. Verified native readback before recording; replay saves native scene state and logs skipped stale entries. Frontend history enabled after loading and disabled at exit; standalone libobs test retains headless behavior. OBS33 monitoring compatibility follows existing compile/runtime guards; Linux OBS32 runtime only qualified.
