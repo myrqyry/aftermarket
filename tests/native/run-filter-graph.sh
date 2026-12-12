@@ -36,8 +36,8 @@ if [[ "${2:-}" == "--native-window" ]]; then
   exit 0
 fi
 if [[ "${2:-}" == "--sidechain" || "${2:-}" == "--builder-sidechain" ]]; then
-  phase=1; prefix=side; count=11
-  if [[ "$2" == "--builder-sidechain" ]]; then phase=builder; prefix=builder_side; count=12; fi
+  phase=1; prefix=side; count=12
+  if [[ "$2" == "--builder-sidechain" ]]; then phase=builder; prefix=builder_side; count=13; fi
   dsp="$(realpath "${3:?HyperDSP installed plugin directory required}")"
   mkdir -p "$cfg/plugins/hyperdsp/bin/64bit"
   cp "$dsp/bin/64bit/hyperdsp.so" "$cfg/plugins/hyperdsp/bin/64bit/"
@@ -55,7 +55,7 @@ if [[ "${2:-}" == "--aux" ]]; then
   cp -a "$hs/data" "$cfg/plugins/hypershader/data"
   launch_obs 45s "$root/obs.log" PRESET_AUX=1
   grep -E "GRAPHCHECK" "$root/obs.log"
-  [[ $(grep -c 'GRAPHCHECK aux_.*=1$' "$root/obs.log") == 13 ]]
+  [[ $(grep -c 'GRAPHCHECK aux_.*=1$' "$root/obs.log") == 14 ]]
   ! grep -q 'GRAPHCHECK .*=[0]$' "$root/obs.log"
   exit 0
 fi

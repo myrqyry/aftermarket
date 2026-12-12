@@ -378,7 +378,7 @@ void FilterGraphView::refreshSettings(){
   for(const auto&r:rows_)if(filterGraphAuxSupported(r.type)){
    if(readFilterGraphAux(owner_,r.id)!=auxiliary_.value(r.id))invalid.insert(r.id);
   }
-  if(!invalid.isEmpty()){queueRebuild(invalid);return;}
+  if(!invalid.isEmpty()){syncSettings({},invalid);return;}
  }
  if(!filterGraphRevisionsMatch(owner_,revisions_))syncSettings();
 }
@@ -388,25 +388,37 @@ void FilterGraphView::queueSettingsSync(const QString &id){
   if(owner_==owner&&isVisible()&&!queued_)syncSettings(id);
  });
 }
-void FilterGraphView::syncSettings(const QString &force){
+void FilterGraphView::syncSettings(const QString &force,const QSet<QString>&auxChanged){
  if(rebuilding_||queued_||!isVisible())return;
  if(!wireTag_.isEmpty()||!dragId_.isEmpty()){if(!force.isEmpty())queueRebuild();return;}
  QHash<QString,FilterGraphSettings> changed;
  QSet<QString> replaceForms,replaceCards;
+ QHash<QString,QList<FilterGraphAuxSlot>> changedAux;
  // Validate all affected snapshots before updating any visible controls.
  for(const auto &row:rows_){
   const auto &id=row.id;
   if(!revisions_.contains(id))continue;
   const auto current=filterGraphRevision(owner_,id);
-  if(current==revisions_.value(id)&&id!=force)continue;
+  if(current==revisions_.value(id)&&id!=force&&!auxChanged.contains(id))continue;
   if(current.isEmpty()||!cards_.contains(id)){queueRebuild();return;}
-  // Auxiliary schema and source eligibility are read together by the
-  // shared snapshot builder. Replace this card only, never its neighbors.
-  if(filterGraphAuxSupported(row.type)){replaceCards.insert(id);continue;}
-  if(!models_.contains(id)){queueRebuild();return;}
-  auto model=readFilterGraphSettings(owner_,id);
+  const bool auxiliary=filterGraphAuxSupported(row.type),hasForm=models_.contains(id);
+  FilterGraphSettings model;
+  if(auxiliary){
+   auto snapshot=readFilterGraphSnapshot(owner_,id,hasForm,true);
+   if(snapshot.settings.revision.isEmpty()||snapshot.settings.revision!=current){replaceCards.insert(id);continue;}
+   if(snapshot.auxiliary!=auxiliary_.value(id)){
+    auto *group=cards_[id]->findChild<QWidget*>(controlName(id,"aux-rows"));
+    if(!group||!group->parentWidget()||!group->parentWidget()->layout()){replaceCards.insert(id);continue;}
+    changedAux.insert(id,std::move(snapshot.auxiliary));
+   }
+   model=std::move(snapshot.settings);
+   if(!hasForm){changed.insert(id,std::move(model));continue;}
+  }else{
+   if(!hasForm){queueRebuild();return;}
+   model=readFilterGraphSettings(owner_,id);
+   if(model.revision.isEmpty()||model.revision!=current){queueRebuild();return;}
+  }
   const auto &old=models_[id];
-  if(model.revision.isEmpty()||model.revision!=current){queueRebuild();return;}
   const int limit=expanded_.contains(id)?128:12;
   bool replace=model.more!=old.more||model.properties.size()!=old.properties.size();
   for(int i=0;!replace&&i<model.properties.size();++i){
@@ -431,6 +443,21 @@ void FilterGraphView::syncSettings(const QString &force){
  for(auto it=changed.cbegin();it!=changed.cend();++it){
   const auto id=it.key();
   const auto &model=it.value();
+  if(changedAux.contains(id)){
+   auto *w=cards_[id];
+   auto *old=w->findChild<QWidget*>(controlName(id,"aux-rows"));
+   auto *parent=old->parentWidget();
+   auto *replacement=makeAuxRows(parent,id,changedAux.value(id));
+   auto *item=parent->layout()->replaceWidget(old,replacement);
+   if(!item){delete replacement;queueRebuild({id});return;}
+   delete item;delete old;
+   replacement->setVisible(!changedAux.value(id).isEmpty());
+   auxiliary_.insert(id,changedAux.value(id));
+   parent->layout()->invalidate();parent->layout()->activate();
+   w->layout()->invalidate();w->layout()->activate();w->adjustSize();
+   if(auto *proxy=w->graphicsProxyWidget())proxy->resize(w->size());
+  }
+  if(!models_.contains(id)){revisions_.insert(id,model.revision);continue;}
   if(replaceForms.contains(id)){
    auto *w=cards_[id];
    auto *old=w->findChild<QWidget*>(controlName(id,"form"));
@@ -452,7 +479,7 @@ void FilterGraphView::syncSettings(const QString &force){
   }
   revisions_.insert(id,model.revision);models_.insert(id,model);
  }
- if(!replaceForms.isEmpty()||!replaceCards.isEmpty())rebuild(true,replaceCards);
+ if(!replaceForms.isEmpty()||!replaceCards.isEmpty()||!changedAux.isEmpty())rebuild(true,replaceCards);
 }
 QWidget *FilterGraphView::makePropertyForm(QWidget *parent,const QString &id,const FilterGraphSettings &model){
  const auto owner=owner_;
@@ -580,6 +607,24 @@ QWidget *FilterGraphView::makePropertyForm(QWidget *parent,const QString &id,con
     }
     if(model.more||model.properties.isEmpty())l->addWidget(plain("Additional settings in native Filters…",w));
  return w;
+}
+QWidget *FilterGraphView::makeAuxRows(QWidget *parent,const QString &id,const QList<FilterGraphAuxSlot>&available){
+ const auto owner=owner_;
+ auto *group=new QWidget(parent);group->setObjectName(controlName(id,"aux-rows"));
+ auto *l=new QVBoxLayout(group);l->setContentsMargins(0,0,0,0);l->setSpacing(4);
+    for(const auto&slot:available){
+     QString binding=slot.mode==0?"None":slot.mode==1?"Image":slot.mode==3?"Spectrum":slot.mode==4?"Noise":"Unavailable source";
+     if(slot.mode==2)for(const auto&src:slot.sources)if(src.id==slot.bound)binding=src.name;
+     auto*line=new QWidget(group);line->setObjectName(controlName(id,"aux-"+QString::number(slot.index)));
+     auto*row=new QHBoxLayout(line);row->setContentsMargins(4,0,0,0);row->setSpacing(3);
+     auto*desc=plain(slot.label+" · "+binding,line);row->addWidget(desc,1);
+     if(slot.mode==2){
+      auto*clear=new QPushButton("×",line);clear->setObjectName(controlName(id,"aux-clear-"+QString::number(slot.index)));clear->setToolTip(slot.removesRoute?"Remove this sidechain route (undo restores it)":slot.media==OBS_SOURCE_AUDIO?"Disconnect sidechain source":"Disconnect texture source");clear->setFixedWidth(24);row->addWidget(clear);
+      connect(clear,&QPushButton::clicked,this,[this,owner,id,i=slot.index]{if(owner_==owner&&bindAux){bindAux(owner,id,i,{},revisions_.value(id));queueSettingsSync(id);}});
+     }
+     l->addWidget(line);
+    }
+ return group;
 }
 void FilterGraphView::rebuild(bool retainCards,const QSet<QString>&discard){
  const QScopedValueRollback<bool> building(rebuilding_,true);
@@ -721,21 +766,11 @@ void FilterGraphView::rebuild(bool retainCards,const QSet<QString>&discard){
    addIoRows(body,l,r.media,true,true,horizontal_);
    const auto display=QString::fromUtf8(obs_source_get_display_name(r.type.toUtf8().constData()));
    auto*type=plain((display.isEmpty()?r.type:display)+((r.media&OBS_SOURCE_VIDEO)?" · Video":"")+((r.media&OBS_SOURCE_AUDIO)?" · Audio":"")+(r.asynchronous?" · Async":"")+(r.enabled?QString{}:" · Bypassed"),w);type->setForegroundRole(QPalette::WindowText);type->setToolTip(r.type);auto tf=type->font();if(tf.pointSizeF()>8)tf.setPointSizeF(tf.pointSizeF()-1);type->setFont(tf);l->addWidget(type);
-   const auto available=auxiliary_.value(id);
-   if(!available.isEmpty()){
-    const auto rev=snapshots.value(id).settings.revision;revisions_.insert(id,rev);
-    for(const auto&slot:available){
-     QString binding=slot.mode==0?"None":slot.mode==1?"Image":slot.mode==3?"Spectrum":slot.mode==4?"Noise":"Unavailable source";
-     if(slot.mode==2)for(const auto&src:slot.sources)if(src.id==slot.bound)binding=src.name;
-     auto*line=new QWidget(w);line->setObjectName(controlName(id,"aux-"+QString::number(slot.index)));
-     auto*row=new QHBoxLayout(line);row->setContentsMargins(4,0,0,0);row->setSpacing(3);
-     auto*desc=plain(slot.label+" · "+binding,line);row->addWidget(desc,1);
-     if(slot.mode==2){
-      auto*clear=new QPushButton("×",line);clear->setObjectName(controlName(id,"aux-clear-"+QString::number(slot.index)));clear->setToolTip(slot.removesRoute?"Remove this sidechain route (undo restores it)":slot.media==OBS_SOURCE_AUDIO?"Disconnect sidechain source":"Disconnect texture source");clear->setFixedWidth(24);row->addWidget(clear);
-      connect(clear,&QPushButton::clicked,this,[this,owner,id,i=slot.index,rev]{if(owner_==owner&&bindAux){bindAux(owner,id,i,{},rev);queueRebuild({id});}});
-     }
-     l->addWidget(line);
-    }
+   if(filterGraphAuxSupported(r.type)){
+    const auto &available=auxiliary_.value(id);
+    revisions_.insert(id,snapshots.value(id).settings.revision);
+    auto *group=makeAuxRows(body,id,available);
+    l->addWidget(group);group->setVisible(!available.isEmpty());
    }
    if(show){
     auto model=snapshots.contains(id)?snapshots.take(id).settings:readFilterGraphSettings(owner,id);revisions_.insert(id,model.revision);
@@ -1172,7 +1207,7 @@ void FilterGraphView::mouseReleaseEvent(QMouseEvent*e){
   const auto auxRevision=revisions_.value(auxFilter);
   const auto owner=dragOwner_;const auto expected=dragOrder_;
   cancelDrag();if(valid&&reorder)reorder(owner,id,expected,target);
-  else if(auxValid&&bindAux){bindAux(owner,auxFilter,auxSlot,auxSource,auxRevision);queueRebuild({auxFilter});}
+  else if(auxValid&&bindAux){bindAux(owner,auxFilter,auxSlot,auxSource,auxRevision);queueSettingsSync(auxFilter);}
   e->accept();return;
  }
  if(dragId_.isEmpty()){QGraphicsView::mouseReleaseEvent(e);return;}

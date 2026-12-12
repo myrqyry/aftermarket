@@ -1,5 +1,12 @@
 # Active work
 
+## 2026-12-11 — E-21 auxiliary form and card reuse
+
+- Auxiliary binding/eligibility/revision updates now synchronize a validated settings+auxiliary snapshot, retaining the affected card and its neighbors. Shared connection-row group builder; replace that group only when slot metadata changes and replace property forms only when their schema changes. Same-schema properties reuse the existing control synchronization path. Track auxiliary revisions even with no slots or collapsed forms. Clear/bind actions use the existing stale-revision guard and queue settings synchronization. Inconsistent snapshots fall back to affected-card reconstruction; auxiliary topology changes still use conservative card reconstruction. Geometry items are recreated when reflow is needed.
+- RED previous module failed the new affected-card identity check with HyperShader. GREEN full build and 61/61 CTests, 107/107 general native graph checks, 14/14 HyperShader texture, 12/12 HyperDSP dynamics, 13/13 HyperDSP graph-builder. Real companion rendering and audio, bind/disconnect, history, stale routes and changed source eligibility/schema passed with both affected and neighbor card identities retained. General probe exited 0; two shutdown allocations also occurred in the prior no-Aftermarket control. Companion tests track card header identity, not each individual property widget through every dynamic schema. Evidence /tmp/am-e21-aux-form-{red,build,tests,aux-green,sidechain-green,builder-sidechain-green,general}.log.
+- Remaining E-21: cable/socket/geometry reuse and measured performance. Linux X11 only. Docs/backlog updated. Local checkpoint only, no installation or push.
+
+
 ## 2026-12-11 — E-21 in-place modal value synchronization
 
 - Same-schema non-auxiliary color/alpha, path, font and multiline buttons now share a value presentation helper between initial construction and in-place synchronization. Reopen dialogs from the current synchronized control value, retain opening revision and opening value for guarded acceptance; unchanged controls, cards and geometry retained. Schema change still replaces the affected form.

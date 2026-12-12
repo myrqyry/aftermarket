@@ -899,18 +899,20 @@ untouched. The Graph button is independent of the optional dock.
 
 Same-schema value edits (checkboxes, numeric fields, fixed-choice lists,
 single-line and multiline text, colors, file/directory paths and fonts)
-update existing non-auxiliary graph controls, including modal button previews.
-Native undo/redo and external edits use the same value-update path; revision
+update existing graph controls, including modal button previews. Native
+undo/redo and external edits use the same value-update path; revision
 checks still refuse stale writes. Dialogs reopen with the latest synchronized
-value, including the color's alpha channel. For non-auxiliary filters, a
-changed property schema replaces only the affected settings form, retains
-the node header and proxy, and reflows the graph geometry. Adding, removing or reordering filters on
+value, including the color's alpha channel. A changed property schema
+replaces only the affected settings form, retains the node header and
+proxy, and reflows the graph geometry. Adding, removing or reordering filters on
 the same source also retains unchanged non-auxiliary cards by native filter
 UUID; cards whose metadata or automatic expansion policy changes are
 recreated. Auxiliary cards are refreshed conservatively when the chain
 changes. A changed auxiliary binding, source eligibility, shader or route
-invalidates only the affected filter card; unchanged neighboring cards are
-retained while ports and wires are recalculated. Color, file, font and
+updates the affected card from a revision-validated snapshot. The affected
+card header and proxy survive; connection rows and changed property forms
+are replaced only when their respective data change. Ports and wires are
+recalculated. An inconsistent snapshot falls back to card reconstruction. Color, file, font and
 multiline dialogs retain the settings revision captured when opened.
 
 Alternatively, open **Docks → Source Inspector** and click Graph next to

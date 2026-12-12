@@ -112,7 +112,8 @@ private:
  void queueRebuild(const QSet<QString>&discard={});
  QSet<QString> queuedDiscard_;
  bool queuedFull_=false;
- void syncSettings(const QString &force={});
+ QWidget *makeAuxRows(QWidget *parent,const QString &id,const QList<FilterGraphAuxSlot>&slots);
+ void syncSettings(const QString &force={},const QSet<QString>&auxChanged={});
  void queueSettingsSync(const QString &id);
 };
 }
