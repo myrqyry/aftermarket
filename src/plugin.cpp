@@ -746,6 +746,7 @@ static bool showSourceInspector(const augment::QuickFindEntry *entry=nullptr){
     dock->show();dock->raise();sourceInspector->refresh();return true;
 }
 static void stopCustomUi(){
+    if(dockLayouts)dockLayouts->setAdapters(nullptr,nullptr);
     if(historicalDiagnosticsEndpoint)historicalDiagnosticsEndpoint->setEnabled(false);
     delete historicalReview.data();
     if(cueImportEndpoint)cueImportEndpoint->setEnabled(false);
@@ -914,6 +915,7 @@ static bool startCustomUi(){
             main,panels.get(),QDir(QFileInfo(stripConfigPath).absolutePath())
                                .filePath("dock-title-settings.ini"));
     if(dockTitleIcons){
+        if(dockLayouts)dockLayouts->setAdapters(panels.get(),dockTitleIcons->dimensions());
         dockTitleIcons->setSourceDockSettingsAction([]{return sourceDockManagerAction();});
         dockTitleIcons->setSourceDockPreviewSave([]{if(frontendReady&&uiActive)obs_frontend_save();});
     }

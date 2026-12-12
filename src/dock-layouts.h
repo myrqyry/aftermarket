@@ -6,22 +6,34 @@
 #include <QStringList>
 #include <QList>
 #include <functional>
+#include <optional>
+#include <QMap>
+#include <QSize>
 
 class QMainWindow;
 class QWidget;
 
 namespace augment {
+class Panels;
+class DockDimensions;
+struct DockLayoutExtras {
+    QMap<QString,QSize> locks;
+    QStringList collapsed;
+    bool operator==(const DockLayoutExtras &other)const{return locks==other.locks&&collapsed==other.collapsed;}
+};
 struct DockLayoutSnapshot {
     QString id;
     QString name;
     QStringList requiredDocks;
     QByteArray state;
+    std::optional<DockLayoutExtras> extras;
 };
 
 class DockLayouts final {
 public:
     explicit DockLayouts(QString configPath, QMainWindow *main);
     QList<DockLayoutSnapshot> snapshots() const { return presets_; }
+    void setAdapters(Panels *panels,DockDimensions *dimensions);
     bool reload();
     QString capture(const QString &name);
     bool replace(const QString &id);
@@ -29,7 +41,7 @@ public:
     bool remove(const QString &id);
     bool restore(const QString &id);
     bool undo();
-    bool canUndo() const { return !undoState_.isEmpty(); }
+    bool canUndo() const { return undoState_.has_value(); }
     QWidget *createPage(QWidget *owner,std::function<void(QWidget*)> checkpoints={},
                      std::function<void()> openCollectionManager={},std::function<void()> changed={});
 private:
@@ -39,6 +51,10 @@ private:
     QString path_;
     QPointer<QMainWindow> main_;
     QList<DockLayoutSnapshot> presets_;
-    QByteArray undoState_;
+    std::optional<DockLayoutSnapshot> liveSnapshot()const;
+    bool apply(const DockLayoutSnapshot &snapshot);
+    QPointer<Panels> panels_;
+    QPointer<DockDimensions> dimensions_;
+    std::optional<DockLayoutSnapshot> undoState_;
 };
 } // namespace augment

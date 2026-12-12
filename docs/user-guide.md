@@ -452,6 +452,13 @@ contents are preserved, not their exact pixel geometry.
 
 Use **Tools → Aftermarket → Workspace → Dock layouts** to save, rename, update, switch and undo native dock arrangements. Add a saved layout to the Action Strip for one-click switching.
 
+New layouts also save named dock dimension locks and collapsed panels. A
+switch releases those constraints before restoring native Qt state, then
+restores and persists the saved lock inventory and reapplies collapse state.
+Undo switches back to the prior arrangement and constraints. Older layout
+rows still restore Qt state only. Preview docking and Studio view mode are
+not yet restored by this extended format.
+
 ![Earlier Workspace Dock layouts tab with saved arrangements](screenshots/readme/dock-layouts.webp)
 
 ### Source Dock integration

@@ -1,5 +1,13 @@
 # Active work
 
+## 2026-12-11 — E-52 dock lock and collapse snapshot fidelity
+
+- Add optional DockLayoutExtras (requested dimension locks, collapsed named docks) to snapshots, version-2 file when any extended row exists, checksum over Qt state plus canonical extras. Version-1 legacy rows remain readable and Qt-only; old builds cannot read v2. Validate IDs, bounds, duplicate collapsed IDs and lock/collapse conflicts. Capture/replace and one-level undo include extras via actual Panels/DockDimensions adapters, detached on safe-mode teardown.
+- Restore preflights required dock availability, expands collapsed panels, releases active locks without persisting temporary unlock, restores Qt state, persists final live lock inventory in one QSettings sync, and reapplies collapse without animation. Restoring clears locks on live docks absent from saved lock inventory. Native min/max/content floors remain authoritative. Failed switch/undo attempts rollback including extras; warning no longer guarantees success when rollback itself fails.
+- RED missing extended model/adapter API; GREEN focused real Qt lock/collapse/restore/undo tests, legacy read, missing dock refusal, correctly checksummed invalid Qt state rollback (live and persisted lock), metadata checksum refusal, full 61/61 CTests. Native isolated OBS actual Workspace dialog 7/7: seeded width lock on scenes, collapsed sources, Save current, read extended JSON, native unlock and expand, Switch to layout, Undo switch, all verified; OBS_EXIT=0. Logs /tmp/am-e52-{red,build,focused,final-build,final-tests,native}.log; native root /tmp/am-dock-layout-fidelity.vLS1ya.
+- Partial E-52 checkpoint: preview docking/studio view mode not captured/restored yet, rollback failure after partial collapse/persistence not independently injected, exact pre-collapse expanded size not separately verified; legacy layouts still use Qt-only path. Checkpoint dock-only export/restore unchanged. Linux X11 qualification only. Docs/backlog updated. No installation or push.
+
+
 ## 2026-12-11 — E-02 HealthStats alert triage
 
 - Context-sensitive Quick triage menu actions retain existing telemetry and open Production Output Monitor (network/congestion/reconnect/encoding), Plugin Diagnostics (render/resource/media), Historical Diagnostics (recording disk), or explicitly unmute a specific opt-in global Mic/Aux input. Typed callbacks keep HealthStats independent of libobs; latest sample/reasons drive actions rather than parsing tooltip strings. Microphone target captures slot 3–6, UUID, name and collection filename token; refreshed sample and native guard recheck identity, active output, enabled/routed/muted state before explicit unmute. Save on successful change, status feedback and immediate poll. Never automatic.

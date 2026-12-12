@@ -1,4 +1,8 @@
 #include "dock-layouts.h"
+#include "panels.h"
+#include "dock-dimensions.h"
+#include <QLayout>
+#include <QDebug>
 #include <QMainWindow>
 #include <QDockWidget>
 #include <QSaveFile>
@@ -36,6 +40,43 @@ constexpr int maxFile=24*1024*1024;
 QByteArray hash(const QByteArray &state) {
     return QCryptographicHash::hash(state,QCryptographicHash::Sha256).toHex();
 }
+QJsonObject extrasJson(const DockLayoutExtras &extras){
+    QJsonObject locks;
+    for(auto it=extras.locks.cbegin();it!=extras.locks.cend();++it)
+        locks.insert(it.key(),QJsonArray{it->width(),it->height()});
+    QJsonArray collapsed;for(const auto &id:extras.collapsed)collapsed.append(id);
+    return {{"locks",locks},{"collapsed",collapsed}};
+}
+bool readExtras(const QJsonValue &value,const QStringList &docks,DockLayoutExtras &out){
+    if(!value.isObject())return false;
+    const auto obj=value.toObject();
+    if(obj.size()!=2||!obj.value("locks").isObject()||!obj.value("collapsed").isArray())return false;
+    const auto locks=obj.value("locks").toObject();
+    const auto collapsed=obj.value("collapsed").toArray();
+    if(locks.size()>256||collapsed.size()>256)return false;
+    for(auto it=locks.begin();it!=locks.end();++it){
+        if(!docks.contains(it.key())||!it.value().isArray())return false;
+        const auto size=it.value().toArray();
+        if(size.size()!=2)return false;
+        int axes[2];
+        for(int i=0;i<2;++i){
+            const auto n=size[i].toDouble(-1);
+            if(!size[i].isDouble()||n<0||n>QWIDGETSIZE_MAX||n!=int(n))return false;
+            axes[i]=int(n);
+        }
+        if(axes[0]==0&&axes[1]==0)return false;
+        out.locks.insert(it.key(),QSize(axes[0],axes[1]));
+    }
+    for(const auto &v:collapsed){
+        if(!v.isString()||!docks.contains(v.toString())||out.collapsed.contains(v.toString())||out.locks.contains(v.toString()))return false;
+        out.collapsed.append(v.toString());
+    }
+    out.collapsed.sort();return true;
+}
+QByteArray snapshotHash(const DockLayoutSnapshot &s){
+    if(!s.extras)return hash(s.state);
+    return hash(s.state+QByteArray(1,'\0')+QJsonDocument(extrasJson(*s.extras)).toJson(QJsonDocument::Compact));
+}
 bool uniqueNames(const QList<DockLayoutSnapshot> &items) {
     QSet<QString> names,ids;
     for(const auto &s:items){
@@ -50,6 +91,10 @@ bool uniqueNames(const QList<DockLayoutSnapshot> &items) {
 DockLayouts::DockLayouts(QString configPath,QMainWindow *main)
     :path_(std::move(configPath)),main_(main){reload();}
 
+void DockLayouts::setAdapters(Panels *panels,DockDimensions *dimensions){
+    if(panels_==panels&&dimensions_==dimensions)return;
+    panels_=panels;dimensions_=dimensions;undoState_.reset();
+}
 bool DockLayouts::validName(const QString &name){
     if(name!=name.trimmed()||name.isEmpty()||name.size()>maxName)return false;
     for(const QChar c:name)if(c.isNull()||c.isLowSurrogate()||c.isHighSurrogate()||c.category()==QChar::Other_Control)return false;
@@ -77,12 +122,18 @@ bool DockLayouts::write(const QList<DockLayoutSnapshot> &snapshots)const{
            s.state.isEmpty()||s.state.size()>maxState||s.requiredDocks.isEmpty())return false;
         QJsonArray docks;
         for(const auto &id:s.requiredDocks)docks.append(id);
-        array.append(QJsonObject{{"id",s.id},{"name",s.name},
-                                 {"state",QString::fromLatin1(s.state.toBase64())},
-                                 {"sha256",QString::fromLatin1(hash(s.state))},
-                                 {"docks",docks}});
+        QJsonObject row{{"id",s.id},{"name",s.name},
+                        {"state",QString::fromLatin1(s.state.toBase64())},
+                        {"sha256",QString::fromLatin1(snapshotHash(s))},{"docks",docks}};
+        if(s.extras){
+            const auto extra=extrasJson(*s.extras);DockLayoutExtras checked;
+            if(!readExtras(extra,s.requiredDocks,checked)||!(checked==*s.extras))return false;
+            row["extras"]=extra;
+        }
+        array.append(row);
     }
-    const QByteArray bytes=QJsonDocument(QJsonObject{{"version",1},{"layouts",array}})
+    const bool extended=std::any_of(snapshots.begin(),snapshots.end(),[](const auto &s){return s.extras.has_value();});
+    const QByteArray bytes=QJsonDocument(QJsonObject{{"version",extended?2:1},{"layouts",array}})
         .toJson(QJsonDocument::Indented);
     if(bytes.size()>maxFile)return false;
     if(!QDir().mkpath(QFileInfo(path_).absolutePath()))return false;
@@ -100,7 +151,8 @@ bool DockLayouts::reload(){
     const auto doc=QJsonDocument::fromJson(file.readAll(),&error);
     if(error.error!=QJsonParseError::NoError||!doc.isObject())return false;
     const auto root=doc.object();
-    if(root.value("version").toInt()!=1||!root.value("layouts").isArray())return false;
+    const int version=root.value("version").toInt();
+    if((version!=1&&version!=2)||!root.value("layouts").isArray())return false;
     const auto array=root.value("layouts").toArray();
     if(array.size()>maxLayouts)return false;
     QList<DockLayoutSnapshot> parsed;
@@ -118,7 +170,6 @@ bool DockLayouts::reload(){
         snapshot.state=QByteArray::fromBase64(encoded.toLatin1());
         if(snapshot.state.isEmpty()||snapshot.state.size()>maxState||
            snapshot.state.toBase64()!=encoded.toLatin1()||
-           hash(snapshot.state)!=row.value("sha256").toString().toLatin1()||
            !validName(snapshot.name)||QUuid(snapshot.id).isNull())return false;
         QSet<QString> dockSet;
         for(const auto &v:row.value("docks").toArray()){
@@ -128,6 +179,12 @@ bool DockLayouts::reload(){
             snapshot.requiredDocks.append(v.toString());
         }
         if(dockSet.isEmpty())return false;
+        if(row.contains("extras")){
+            DockLayoutExtras extra;
+            if(version!=2||!readExtras(row.value("extras"),snapshot.requiredDocks,extra))return false;
+            snapshot.extras=extra;
+        }
+        if(snapshotHash(snapshot)!=row.value("sha256").toString().toLatin1())return false;
         parsed.append(snapshot);
     }
     if(!uniqueNames(parsed))return false;
@@ -135,28 +192,39 @@ bool DockLayouts::reload(){
     return true;
 }
 
+std::optional<DockLayoutSnapshot> DockLayouts::liveSnapshot()const{
+    if(!main_)return std::nullopt;
+    DockLayoutSnapshot s;s.requiredDocks=dockIds();s.state=main_->saveState();
+    if(s.requiredDocks.isEmpty()||s.state.isEmpty()||s.state.size()>maxState)return std::nullopt;
+    if(panels_&&dimensions_){
+        DockLayoutExtras extra;
+        const auto locks=dimensions_->layoutLocks();if(!locks)return std::nullopt;
+        extra.locks=*locks;
+        for(auto *dock:main_->findChildren<QDockWidget*>())
+            if(panels_->collapsed(dock)&&s.requiredDocks.contains(dock->objectName()))extra.collapsed.append(dock->objectName());
+        extra.collapsed.sort();
+        DockLayoutExtras checked;
+        if(!readExtras(extrasJson(extra),s.requiredDocks,checked))return std::nullopt;
+        s.extras=extra;
+    }
+    return s;
+}
 QString DockLayouts::capture(const QString &name){
     const QString trimmed=name.trimmed();
     if(!validName(trimmed)||!main_||presets_.size()>=maxLayouts)return {};
     for(const auto &item:presets_)if(item.name.compare(trimmed,Qt::CaseInsensitive)==0)return {};
-    const QStringList ids=dockIds();
-    const QByteArray state=main_->saveState();
-    if(ids.isEmpty()||state.isEmpty()||state.size()>maxState)return {};
-    DockLayoutSnapshot snapshot{QUuid::createUuid().toString(QUuid::WithoutBraces),trimmed,ids,state};
-    auto next=presets_;next.append(snapshot);
+    auto snapshot=liveSnapshot();if(!snapshot)return {};
+    snapshot->id=QUuid::createUuid().toString(QUuid::WithoutBraces);snapshot->name=trimmed;
+    auto next=presets_;next.append(*snapshot);
     if(!write(next))return {};
-    presets_=next;
-    return snapshot.id;
+    presets_=next;return snapshot->id;
 }
 
 bool DockLayouts::replace(const QString &id){
-    if(!main_)return false;
-    const auto ids=dockIds();
-    const auto state=main_->saveState();
-    if(ids.isEmpty()||state.isEmpty()||state.size()>maxState)return false;
+    auto live=liveSnapshot();if(!live)return false;
     auto next=presets_;
     for(auto &snapshot:next)if(snapshot.id==id){
-        snapshot.state=state;snapshot.requiredDocks=ids;
+        live->id=snapshot.id;live->name=snapshot.name;snapshot=*live;
         if(!write(next))return false;
         presets_=next;return true;
     }
@@ -187,33 +255,46 @@ bool DockLayouts::remove(const QString &id){
     return false;
 }
 
+bool DockLayouts::apply(const DockLayoutSnapshot &snapshot){
+    if(!main_)return false;
+    const auto available=dockIds();
+    for(const auto &needed:snapshot.requiredDocks)if(!available.contains(needed))return false;
+    if(!snapshot.extras)return main_->restoreState(snapshot.state);
+    if(!panels_||!dimensions_)return false;
+    panels_->restoreAll();
+    if(!dimensions_->replaceLayoutLocks({},false))return false;
+    if(!main_->restoreState(snapshot.state))return false;
+    if(main_->layout())main_->layout()->activate();
+    if(!dimensions_->replaceLayoutLocks(snapshot.extras->locks,true))return false;
+    for(const auto &id:snapshot.extras->collapsed){
+        auto *dock=main_->findChild<QDockWidget*>(id);
+        if(!dock||!panels_->toggle(dock,false))return false;
+    }
+    return true;
+}
 bool DockLayouts::restore(const QString &id){
     if(!main_)return false;
     for(const auto &snapshot:presets_)if(snapshot.id==id){
         const auto available=dockIds();
-        for(const auto &needed:snapshot.requiredDocks)
-            if(!available.contains(needed))return false;
-        const QByteArray previous=main_->saveState();
-        if(previous.isEmpty())return false;
-        if(!main_->restoreState(snapshot.state)){
-            main_->restoreState(previous);
+        for(const auto &needed:snapshot.requiredDocks)if(!available.contains(needed))return false;
+        if(snapshot.extras&&(!panels_||!dimensions_))return false;
+        auto previous=liveSnapshot();if(!previous)return false;
+        if(!apply(snapshot)){
+            if(!apply(*previous))qWarning("Aftermarket: dock layout rollback failed");
             return false;
         }
-        undoState_=previous;
-        return true;
+        undoState_=*previous;return true;
     }
     return false;
 }
-
 bool DockLayouts::undo(){
-    if(!main_||undoState_.isEmpty())return false;
-    const QByteArray previous=main_->saveState();
-    if(previous.isEmpty()||!main_->restoreState(undoState_)){
-        main_->restoreState(previous);
+    if(!main_||!undoState_)return false;
+    auto previous=liveSnapshot();if(!previous)return false;
+    if(!apply(*undoState_)){
+        if(!apply(*previous))qWarning("Aftermarket: dock layout undo rollback failed");
         return false;
     }
-    undoState_.clear();
-    return true;
+    undoState_.reset();return true;
 }
 
 QWidget *DockLayouts::createPage(QWidget *owner,std::function<void(QWidget*)> checkpoints,std::function<void()> openCollectionManager,std::function<void()> changed){
@@ -305,7 +386,7 @@ QWidget *DockLayouts::createPage(QWidget *owner,std::function<void(QWidget*)> ch
         if(!restore(selected()))
             QMessageBox::warning(page,"Cannot switch layout",
                 "The saved dock layout is unavailable or needs docks that are not loaded. "
-                "The current layout was preserved.");
+                "Check the current layout; a failed restore attempts rollback.");
         undoBtn->setEnabled(canUndo());
     });
     QObject::connect(undoBtn,&QPushButton::clicked,page,[=]{
@@ -349,7 +430,7 @@ QWidget *DockLayouts::createPage(QWidget *owner,std::function<void(QWidget*)> ch
     });
     QObject::connect(list,&QListWidget::itemDoubleClicked,page,[=](QListWidgetItem *item){
         if(item&&!restore(item->data(Qt::UserRole).toString()))
-            QMessageBox::warning(page,"Cannot switch layout","One or more saved docks are missing.");
+            QMessageBox::warning(page,"Cannot switch layout","The saved layout could not be applied. Check available docks and current constraints.");
         undoBtn->setEnabled(canUndo());
     });
     auto selectionState=[=]{

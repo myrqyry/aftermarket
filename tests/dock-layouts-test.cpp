@@ -1,4 +1,11 @@
 #include "dock-layouts.h"
+#include "dock-dimensions.h"
+#include "panels.h"
+#include <QSettings>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonArray>
+#include <QCryptographicHash>
 #include <QApplication>
 #include <QDockWidget>
 #include <QFile>
@@ -85,5 +92,73 @@ int main(int argc, char **argv) {
     augment::DockLayouts reopened(dir.filePath("dock-layouts.json"), &main);
     REQUIRE(reopened.snapshots().size()==1);
     REQUIRE(reopened.snapshots().first().id==edit);
+    // Actual Qt locks and collapse state participate in save, restore and undo.
+    augment::Panels panels(nullptr,[]{return false;});
+    augment::DockDimensions dimensions(&main,&panels,dir.filePath("dimensions.ini"));
+    augment::DockLayouts extended(dir.filePath("extended.json"),&main);
+    extended.setAdapters(&panels,&dimensions);
+    main.addDockWidget(Qt::LeftDockWidgetArea,scenes);
+    main.addDockWidget(Qt::BottomDockWidgetArea,audio);
+    main.resize(1000,700);scenes->show();audio->show();app.processEvents();
+    dimensions.observe(scenes);dimensions.observe(audio);
+    REQUIRE(dimensions.define(scenes,QSize(280,240),true,false));
+    REQUIRE(panels.toggle(audio));app.processEvents();
+    const auto locked=extended.capture("Locked and collapsed");
+    REQUIRE(!locked.isEmpty());
+    REQUIRE(extended.snapshots().first().extras.has_value());
+    REQUIRE(extended.snapshots().first().extras->locks.value("scenesDock")==QSize(280,0));
+    REQUIRE(extended.snapshots().first().extras->collapsed==QStringList{"mixerDock"});
+    panels.restoreAll();REQUIRE(dimensions.unlock(scenes));
+    main.addDockWidget(Qt::RightDockWidgetArea,scenes);
+    main.addDockWidget(Qt::LeftDockWidgetArea,audio);app.processEvents();
+    REQUIRE(dimensions.define(audio,QSize(230,200),true,false));
+    const auto current=extended.capture("Other layout");
+    REQUIRE(!current.isEmpty());
+    augment::DockLayouts reopenedExtended(dir.filePath("extended.json"),&main);
+    reopenedExtended.setAdapters(&panels,&dimensions);
+    REQUIRE(reopenedExtended.snapshots().first().extras==extended.snapshots().first().extras);
+    REQUIRE(reopenedExtended.restore(locked));app.processEvents();
+    REQUIRE(main.dockWidgetArea(scenes)==Qt::LeftDockWidgetArea);
+    REQUIRE(main.dockWidgetArea(audio)==Qt::BottomDockWidgetArea);
+    REQUIRE(scenes->minimumWidth()==280&&scenes->maximumWidth()==280);
+    REQUIRE(panels.collapsed(audio)&&!audio->property("aftermarket-dimensions-locked").toBool());
+    REQUIRE(reopenedExtended.undo());app.processEvents();
+    REQUIRE(main.dockWidgetArea(scenes)==Qt::RightDockWidgetArea);
+    REQUIRE(!panels.collapsed(audio)&&audio->minimumWidth()==230&&audio->maximumWidth()==230);
+    REQUIRE(!scenes->property("aftermarket-dimensions-locked").toBool());
+    // Missing docks must not release current constraints.
+    main.removeDockWidget(scenes);
+    REQUIRE(!reopenedExtended.restore(locked));
+    REQUIRE(audio->minimumWidth()==230&&audio->maximumWidth()==230);
+    main.addDockWidget(Qt::RightDockWidgetArea,scenes);
+    // Invalid opaque Qt state with valid checksum fails after temporary
+    // release, and rollback restores both geometry and persisted locks.
+    QFile extendedFile(dir.filePath("extended.json"));
+    REQUIRE(extendedFile.open(QIODevice::ReadOnly));
+    auto root=QJsonDocument::fromJson(extendedFile.readAll()).object();extendedFile.close();
+    auto rows=root.value("layouts").toArray();auto row=rows[0].toObject();
+    const auto validRow=row;
+    const QByteArray broken="not a Qt state";
+    row["state"]=QString::fromLatin1(broken.toBase64());
+    row["sha256"]=QString::fromLatin1(QCryptographicHash::hash(broken+QByteArray(1,'\0')+
+        QJsonDocument(row.value("extras").toObject()).toJson(QJsonDocument::Compact),QCryptographicHash::Sha256).toHex());
+    rows[0]=row;root["layouts"]=rows;
+    auto writeFile=[&]{
+        if(!extendedFile.open(QIODevice::WriteOnly|QIODevice::Truncate))return false;
+        auto bytes=QJsonDocument(root).toJson();const bool ok=extendedFile.write(bytes)==bytes.size();extendedFile.close();return ok;
+    };
+    REQUIRE(writeFile()&&reopenedExtended.reload());
+    REQUIRE(!reopenedExtended.restore(locked));app.processEvents();
+    REQUIRE(audio->minimumWidth()==230&&audio->maximumWidth()==230&&!panels.collapsed(audio));
+    REQUIRE(main.dockWidgetArea(scenes)==Qt::RightDockWidgetArea);
+    QSettings persisted(dir.filePath("dimensions.ini"),QSettings::IniFormat);
+    REQUIRE(persisted.value("dimensions/"+QString::fromLatin1(QByteArray("mixerDock").toHex())).toSize()==QSize(230,0));
+    REQUIRE(!reopenedExtended.canUndo());
+    // A checksum mismatch on metadata is rejected without discarding presets.
+    row=validRow;auto extra=row.value("extras").toObject();
+    extra["collapsed"]=QJsonArray{};row["extras"]=extra;rows[0]=row;root["layouts"]=rows;
+    REQUIRE(writeFile()&&!reopenedExtended.reload()&&reopenedExtended.snapshots().size()==2);
+    // Legacy snapshots remain readable and carry no invented lock state.
+    REQUIRE(!reopened.snapshots().first().extras.has_value());
     std::cout << "DOCK_LAYOUTS_PERSISTENCE_RESTORE_ROLLBACK_PASS=1\n";
 }

@@ -1,6 +1,8 @@
 #pragma once
 #include <QObject>
 #include <QHash>
+#include <QMap>
+#include <optional>
 #include <QPointer>
 #include <QSize>
 #include <QString>
@@ -19,6 +21,8 @@ public:
     QSize minimum(QDockWidget *dock) const;
     bool define(QDockWidget *dock,QSize dimensions,bool lockWidth,bool lockHeight);
     bool unlock(QDockWidget *dock);
+    std::optional<QMap<QString,QSize>> layoutLocks()const;
+    bool replaceLayoutLocks(const QMap<QString,QSize> &locks,bool persist);
     void appendActions(QMenu *menu,QDockWidget *dock);
 private:
     struct Entry {

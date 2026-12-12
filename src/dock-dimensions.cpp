@@ -203,6 +203,58 @@ bool DockDimensions::unlock(QDockWidget *dock){
     auto &e=entries_[dock];release(dock,e,true,true);e.requested=QSize(0,0);
     dock->setProperty(lockedProperty,false);return true;
 }
+std::optional<QMap<QString,QSize>> DockDimensions::layoutLocks()const{
+    if(!main_)return std::nullopt;
+    QMap<QString,QSize> locks;
+    for(auto it=entries_.cbegin();it!=entries_.cend();++it){
+        auto *dock=it.key();
+        if(it->requested==QSize(0,0)||(main_->dockWidgetArea(dock)==Qt::NoDockWidgetArea&&!dock->isFloating()))continue;
+        const auto id=dock->objectName();
+        if(id.isEmpty()||id.size()>256||locks.contains(id)||main_->findChildren<QDockWidget*>(id).size()!=1)return std::nullopt;
+        locks.insert(id,it->requested);
+    }
+    return locks;
+}
+bool DockDimensions::replaceLayoutLocks(const QMap<QString,QSize> &locks,bool persist){
+    if(!main_)return false;
+    QMap<QString,QDockWidget*> docks;
+    for(auto *dock:main_->findChildren<QDockWidget*>()){
+        if(main_->dockWidgetArea(dock)==Qt::NoDockWidgetArea&&!dock->isFloating())continue;
+        if(dock->objectName().isEmpty())continue;
+        if(docks.contains(dock->objectName()))return false;
+        docks.insert(dock->objectName(),dock);
+        observe(dock);
+    }
+    for(auto it=locks.cbegin();it!=locks.cend();++it){
+        if(!docks.contains(it.key())||!available(docks.value(it.key()))||
+           it->width()<0||it->height()<0||it->width()>QWIDGETSIZE_MAX||it->height()>QWIDGETSIZE_MAX||*it==QSize(0,0))return false;
+    }
+    // Commit the complete live inventory in one settings sync. Temporary
+    // release during Qt restore does not change the saved preferences.
+    if(persist&&!path_.isEmpty()){
+        QMap<QString,QString> keys;
+        for(auto it=docks.cbegin();it!=docks.cend();++it){
+            const auto id=key(it.value());if(id.isEmpty())return false;
+            keys.insert(it.key(),id);
+        }
+        QSettings settings(path_,QSettings::IniFormat);
+        for(auto it=keys.cbegin();it!=keys.cend();++it){
+            const auto id=it.value();
+            const auto desired=locks.value(it.key(),QSize(0,0));
+            if(desired==QSize(0,0))settings.remove(id);else settings.setValue(id,desired);
+        }
+        settings.sync();if(settings.status()!=QSettings::NoError)return false;
+    }
+    for(auto it=docks.cbegin();it!=docks.cend();++it){
+        auto *dock=it.value();auto &entry=entries_[dock];
+        release(dock,entry,true,true);
+        entry.originalMin=dock->minimumSize();entry.originalMax=dock->maximumSize();
+        entry.requested=locks.value(it.key(),QSize(0,0));
+        dock->setProperty(lockedProperty,entry.requested!=QSize(0,0));
+        apply(dock);
+    }
+    return true;
+}
 void DockDimensions::schedule(){
     if(pending_)return;pending_=true;
     QTimer::singleShot(0,this,[this]{pending_=false;for(auto *dock:entries_.keys())apply(dock);});

@@ -40,6 +40,7 @@ public:
     explicit DockTitleIcons(QMainWindow *window,Panels *panels=nullptr,
                             const QString &settingsPath={},QObject *parent=nullptr);
     ~DockTitleIcons() override;
+    DockDimensions *dimensions()const{return dimensions_.get();}
     void refresh();
     int decoratedCount() const;
     QWidget *glyph(QDockWidget *dock) const;

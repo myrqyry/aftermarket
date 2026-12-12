@@ -642,8 +642,8 @@ QAction *Panels::addCollapseAction(QMenu *menu,QDockWidget *dock) {
     });
     return action;
 }
-bool Panels::toggle(QDockWidget *dock) {
-    if(collapsed(dock))return expand(dock);
+bool Panels::toggle(QDockWidget *dock,bool animate) {
+    if(collapsed(dock))return expand(dock,animate);
     if(state->pendingExpansion.contains(dock))stopHeightMotion(dock);
     if(!canCollapse(dock))return false;
     State::Entry entry{dock->widget(),owner(dock),dock->minimumHeight(),dock->maximumHeight(),
@@ -659,7 +659,7 @@ bool Panels::toggle(QDockWidget *dock) {
     // Hidden content no longer contributes a width hint; keep the column
     // width so the title does not collapse to an ellipsis.
     dock->setMinimumWidth(entry.width);
-    const bool motion=layoutMotionAllowed()&&
+    const bool motion=animate&&layoutMotionAllowed()&&
         dock->isVisible()&&dock->height()>entry.header+24&&
         dock->style()->styleHint(QStyle::SH_Widget_Animate,nullptr,dock);
     if(motion)dock->setMinimumHeight(entry.height);
