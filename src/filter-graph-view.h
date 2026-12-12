@@ -107,7 +107,7 @@ private:
  QString nodeAt(QPoint)const;
  void beginNodeDrag(const QString&,QMouseEvent*);
  void cancelDrag();
- void rebuild(bool retainCards=false);
+ void rebuild(bool retainCards=false,const QSet<QString>&discard={});
  QWidget *makePropertyForm(QWidget *parent,const QString &id,const FilterGraphSettings &model);
  void queueRebuild();
  void syncSettings(const QString &force={});

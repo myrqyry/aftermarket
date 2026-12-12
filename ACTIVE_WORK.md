@@ -1,5 +1,12 @@
 # Active work
 
+## 2026-12-11 — E-21 incremental filter chain reconciliation
+
+- Same-source filter add/remove/reorder reconciles existing non-auxiliary cards by native UUID and unchanged row metadata. Remove obsolete card/revision/model/auxiliary entries, preserve unchanged widget/proxy identities and selection, create only missing cards and rerun the common geometry pass. Source identity/media changes and pending full rebuild retain conservative reset. Auxiliary cards are reconstructed on topology changes, and crossing the 12-filter automatic expansion threshold invalidates affected cards; threshold logic inspected but not separately exercised by native fixture.
+- RED old module failed chain_reorder_identity, chain_add_identity and chain_remove_identity. GREEN full build, 61/61 CTests and 100/100 native graph checks, including reorder plus undo, external add/remove, removed card destruction and surviving neighbor identity. Existing stale guards, wiring, modal, dynamic schema and layout checks passed. Evidence /tmp/am-e21-chain-{red,build,tests,green}.log; native root /tmp/am-filter-graph.sOPREy.
+- Remaining E-21: auxiliary-specific synchronization and direct in-place modal value updates; geometry decorations and endpoints still reconstructed on structural reflow. No measured performance claim; Linux X11 only. Docs/backlog updated. Local checkpoint only, no install or push.
+
+
 ## 2026-12-11 — E-21 dynamic property form synchronization
 
 - Extracted the shared property form builder, retained each existing filter card/header/proxy on non-auxiliary schema changes or changed modal values, and replaced only the affected form. Reflow uses the existing geometry pass, retaining filter proxies while recreating endpoint/shelf widgets and port/edge/grip graphics. Same-schema ordinary value updates still retain all geometry. Snapshot/revision checks and original modal-open revision protection retained.

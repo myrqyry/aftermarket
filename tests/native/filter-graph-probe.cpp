@@ -702,15 +702,19 @@ static void run(){
  if(select)select->click();
  auto*up=d->findChild<QPushButton*>("aftermarket-inspect-filter-up");
  auto*down=d->findChild<QPushButton*>("aftermarket-inspect-filter-down");
+ QPointer<QWidget> orderA=findFor(a,"property-gamma"),orderB=findFor(b,"property-gamma");
  int old=obs_source_filter_get_index(s,a);
  if(select&&up&&down){if(old==0)up->click();else down->click();}
  wait(250);check("native_order",select&&obs_source_filter_get_index(s,a)!=old);
  check("order_undo",history(m,true)&&obs_source_filter_get_index(s,a)==old);
  wait(900);
+ check("chain_reorder_identity",orderA&&orderA==findFor(a,"property-gamma")&&orderB&&orderB==findFor(b,"property-gamma"));
+ QPointer<QWidget> addNeighbor=findFor(a,"property-gamma");
  auto *dynamic=obs_source_create_private(info.id,"Dynamic graph",nullptr);
  obs_source_filter_add(s,dynamic);wait(950);
  auto *extra=qobject_cast<QCheckBox*>(findFor(dynamic,"property-extra"));
  check("dynamic_hidden",extra&&!findFor(dynamic,"property-amount"));
+ check("chain_add_identity",addNeighbor&&addNeighbor==findFor(a,"property-gamma"));
  QPointer<QWidget> schemaNeighbor=findFor(a,"property-gamma"),schemaTitle=findFor(dynamic,"select");
  auto proxyFor=[&](QWidget *child)->QGraphicsProxyWidget*{
   if(!child||!v)return nullptr;
@@ -1126,7 +1130,10 @@ static void run(){
  obs_sceneitem_remove(item2);obs_source_remove(mixed);obs_source_release(sync);obs_source_release(async);obs_source_release(mixed);wait(950);
  if(direction)direction->click();wait(250);
  check("vertical_layout",v&&v->sceneRect().width()<400);
+ QPointer<QWidget> removeNeighbor=findFor(a,"property-gamma"),removedControl=findFor(dynamic,"select");
+ const bool hadRemoved=bool(removedControl);
  obs_source_filter_remove(s,dynamic);obs_source_release(dynamic);wait(950);
+ check("chain_remove_identity",hadRemoved&&!removedControl&&removeNeighbor&&removeNeighbor==findFor(a,"property-gamma"));
  check("external_remove",v&&v->sceneRect().height()>0);
  if(v)v->grab().save(QString::fromUtf8(qgetenv("PRESET_ROOT"))+"/graph.png");
  if(t)t->click();wait(150);

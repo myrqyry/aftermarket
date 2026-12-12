@@ -279,8 +279,22 @@ void FilterGraphView::setChain(const QString&owner,const QString&name,const QLis
  const bool changed=owner_!=owner;
  if(changed){collapsed_.clear();expanded_.clear();}
  if(changed||name_!=name||rows_!=rows||sourceMedia_!=sourceMedia){
+  const bool retain=!changed&&sourceMedia_==sourceMedia&&!queued_;
+  QSet<QString> discard;
+  if(retain){
+   QHash<QString,FilterGraphRow> next;
+   for(const auto &row:rows)next.insert(row.id,row);
+   for(const auto &row:rows_){
+    const auto it=next.constFind(row.id);
+    const bool oldShow=!collapsed_.contains(row.id)&&(rows_.size()<=12||expanded_.contains(row.id));
+    const bool newShow=!collapsed_.contains(row.id)&&(rows.size()<=12||expanded_.contains(row.id));
+    // Auxiliary cards depend on the chain/source inventory, not just UUID.
+    if(it==next.cend()||!(it.value()==row)||oldShow!=newShow||filterGraphAuxSupported(row.type))
+     discard.insert(row.id);
+   }
+  }
   owner_=owner;name_=name;rows_=rows;selected_=selection;sourceMedia_=sourceMedia;
-  if(changed)loadLayout();rebuild();
+  if(changed)loadLayout();rebuild(retain,discard);
   if(changed){horizontalScrollBar()->setValue(horizontalScrollBar()->minimum());verticalScrollBar()->setValue(verticalScrollBar()->minimum());}
  }
  else setSelected(selection);
@@ -521,18 +535,24 @@ QWidget *FilterGraphView::makePropertyForm(QWidget *parent,const QString &id,con
     if(model.more||model.properties.isEmpty())l->addWidget(plain("Additional settings in native Filters…",w));
  return w;
 }
-void FilterGraphView::rebuild(bool retainCards){
+void FilterGraphView::rebuild(bool retainCards,const QSet<QString>&discard){
  const QScopedValueRollback<bool> building(rebuilding_,true);
  const auto oldScroll=verticalScrollBar()->value(),oldX=horizontalScrollBar()->value();
  cancelDrag();
  if(retainCards){
   QSet<QGraphicsItem*> retained;
-  for(const auto &row:rows_){
-   auto *w=cards_.value(row.id);
+  QSet<QString> desired;
+  for(const auto &row:rows_)desired.insert(row.id);
+  for(auto it=cards_.begin();it!=cards_.end();){
+   const auto id=it.key();
+   auto *w=it.value();
+   if(discard.contains(id)||!desired.contains(id)){
+    revisions_.remove(id);models_.remove(id);auxiliary_.remove(id);
+    it=cards_.erase(it);continue;
+   }
    if(!w||!w->graphicsProxyWidget()){retainCards=false;break;}
-   retained.insert(w->graphicsProxyWidget());
+   retained.insert(w->graphicsProxyWidget());++it;
   }
-  if(retained.size()!=cards_.size())retainCards=false;
   if(retainCards){
    QList<QGraphicsItem*> obsolete;
    for(auto *item:scene()->items())if(!item->parentItem()&&!retained.contains(item))obsolete.append(item);
@@ -541,29 +561,31 @@ void FilterGraphView::rebuild(bool retainCards){
  }
  if(!retainCards){
   cards_.clear();revisions_.clear();models_.clear();scene()->clear();
-  auxiliary_.clear();nodeColors_=readNodeColors();
+  auxiliary_.clear();
  }
+ nodeColors_=readNodeColors();
  bounds_.clear();anchors_.clear();ports_.clear();portItems_.clear();
  QMap<QString,FilterGraphAuxSource> external;
  QHash<QString,FilterGraphSnapshot> snapshots;
  auto showsSettings=[this](const QString&id){return !collapsed_.contains(id)&&(rows_.size()<=12||expanded_.contains(id));};
  for(const auto&r:rows_)if(filterGraphAuxSupported(r.type)){
   FilterGraphSnapshot snapshot;
-  if(retainCards)snapshot.auxiliary=auxiliary_.value(r.id);
+  const bool reuse=retainCards&&cards_.contains(r.id);
+  if(reuse)snapshot.auxiliary=auxiliary_.value(r.id);
   else snapshot=readFilterGraphSnapshot(owner_,r.id,showsSettings(r.id),true);
   const auto &available=snapshot.auxiliary;
   if(!available.isEmpty()){
-   if(!retainCards)auxiliary_.insert(r.id,available);
+   if(!reuse)auxiliary_.insert(r.id,available);
    for(const auto&slot:available)for(const auto&src:slot.sources){
     const QString tag=src.id+(src.media==OBS_SOURCE_AUDIO?":audio":"");
     if(external.size()<64||external.contains(tag))external.insert(tag,src);
    }
   }
-  if(!retainCards)snapshots.insert(r.id,std::move(snapshot));
+  if(!reuse)snapshots.insert(r.id,std::move(snapshot));
  }
  // The prepass just refreshed auxiliary metadata; do not immediately
  // repeat its plugin callbacks on the next timer-driven refresh.
- if(!retainCards)auxRefresh_.restart();
+ if(!retainCards||!snapshots.isEmpty())auxRefresh_.restart();
  const qreal chainTop=horizontal_&&!external.isEmpty()?margin+100:margin;
  qreal y=margin,x=margin,maxHeight=0,maxRight=0;
  auto colors=palette();
@@ -633,8 +655,9 @@ void FilterGraphView::rebuild(bool retainCards){
   endpoint(name_,"Source input",false,true);
   for(const auto&r:rows_){
    const auto owner=owner_,id=r.id;
-   auto*w=retainCards?static_cast<NodeCard*>(cards_.value(id)):card(r.media,r.enabled);
-   if(!retainCards){
+   const bool reuse=retainCards&&cards_.contains(id);
+   auto*w=reuse?static_cast<NodeCard*>(cards_.value(id)):card(r.media,r.enabled);
+   if(!reuse){
    cards_.insert(id,w);w->select(selected_==id);w->setAccent(nodeColors_.value(id));
    auto*root=new QVBoxLayout(w);root->setContentsMargins(1,1,1,1);root->setSpacing(0);
    auto*bar=nodeHeader(w,root);auto*header=new QHBoxLayout(bar);header->setContentsMargins(7,3,7,3);header->setSpacing(3);
@@ -675,6 +698,11 @@ void FilterGraphView::rebuild(bool retainCards){
    }
    auto*native=new QPushButton("Native Filters…",w);native->setAutoDefault(false);native->setStyleSheet(QString("QPushButton { color: %1; background: transparent; border: 1px solid %2; border-radius: 6px; padding: 4px; } QPushButton:hover { border-color: %3; color: %3; }").arg(colors.color(QPalette::WindowText).name(),outline.name(),colors.color(QPalette::Highlight).name()));native->setToolTip("Open the authoritative OBS filter editor");l->addWidget(native);
    connect(native,&QPushButton::clicked,this,[this,owner,id]{if(owner_==owner&&openNative){if(select)select(owner,id);openNative(owner);}});
+   }else{
+    w->select(selected_==id);w->setAccent(nodeColors_.value(id));
+    if(auto *title=w->findChild<QPushButton*>(controlName(id,"select"))){
+     const QSignalBlocker blocker(title);title->setChecked(selected_==id);
+    }
    }
    add(w,true,true,r.enabled,id,r.media);
    const auto rect=bounds_.value(id);

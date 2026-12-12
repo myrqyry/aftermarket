@@ -903,9 +903,13 @@ and auxiliary wiring remain unchanged. Native undo/redo and external edits
 use the same value-update path; revision checks still refuse stale writes.
 For non-auxiliary filters, a changed property schema or modal-editor value
 replaces only the affected settings form, retains the node header and proxy,
-and reflows the graph geometry. Auxiliary-port changes and filter-chain
-topology changes retain the full rebuild path. Color, file, font and
-multiline dialogs retain the settings revision captured when opened.
+and reflows the graph geometry. Adding, removing or reordering filters on
+the same source also retains unchanged non-auxiliary cards by native filter
+UUID; cards whose metadata or automatic expansion policy changes are
+recreated. Auxiliary cards are refreshed conservatively when the chain
+changes, and auxiliary-port changes still use the full rebuild path.
+Color, file, font and multiline dialogs retain the settings revision
+captured when opened.
 
 Alternatively, open **Docks → Source Inspector** and click Graph next to
 Search filters. This uses the same canvas and saves positions in the same
