@@ -1,5 +1,6 @@
 #include "command-center.h"
 #include "popup-placement.h"
+#include "shared-qt/popup-geometry.hpp"
 #include <QApplication>
 #include <QMainWindow>
 #include <QMenuBar>
@@ -32,6 +33,23 @@ int main(int argc,char **argv){
   CHECK(work.contains(below)&&below.top()>top.bottom());
   CHECK(work.contains(augment::anchoredPopup(top,QSize(3000,2000),work)));
  }
+
+ // Shared geometry is independent of screen origin and QWidget lifetime.
+ using namespace loam::qt;
+ const QRect tiny(-50,20,3,2);
+ CHECK(fitPopupSize(QSize(380,400),tiny,8)==QSize(1,1));
+ CHECK(fitPopupSize(QSize(380,400),QRect(),8).isEmpty());
+ CHECK(fitPopupSize(QSize(0,0),tiny,8)==QSize(1,1));
+ CHECK(preferPositiveSide(100,200,100));
+ CHECK(!preferPositiveSide(99,100,100));
+ CHECK(preferPositiveSide(60,60,100));
+ CHECK(!preferPositiveSide(59,60,100));
+ CHECK(clampPopupOrigin(QPoint(-100,100),QSize(20,20),tiny)==tiny.topLeft());
+ const QRect exact(-300,100,200,100);
+ const QRect exactAnchor(-250,110,30,20);
+ const auto belowExact=augment::anchoredPopup(exactAnchor,QSize(40,66),exact,4);
+ CHECK(exact.contains(belowExact)&&belowExact.top()==exactAnchor.bottom()+5);
+ CHECK(augment::anchoredPopup(exactAnchor,QSize(40,66),QRect())==QRect(exactAnchor.bottomLeft(),QSize(40,66)));
 
  QMainWindow main;main.menuBar()->addMenu("File");main.menuBar()->addMenu("Edit");
  // Exercise the supported launcher geometry independently of default font DPI.

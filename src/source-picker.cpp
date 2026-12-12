@@ -1,6 +1,7 @@
 #include "source-picker.h"
 #include "popup-placement.h"
 #include "plugin-theme-icons.h"
+#include "shared-qt/popup-geometry.hpp"
 #include <QApplication>
 #include <QDialog>
 #include <QDockWidget>
@@ -206,15 +207,14 @@ void placePicker(QDialog *dialog,QMainWindow *main,QDockWidget *sources){
         const QRect visible=work.intersected(screen->availableGeometry());
         work=sources->isFloating()||visible.isEmpty()?screen->availableGeometry():visible;
     }
-    const int w=qMax(1,qMin(380,work.width()-16));
-    const int h=qMax(1,qMin(400,work.height()-16));
+    if(!work.isValid())return;
+    const QSize size=loam::qt::fitPopupSize(QSize(380,400),work,8);
+    const int w=size.width(),h=size.height();
     const int roomRight=work.right()-(origin.x()+sources->width()-8),roomLeft=origin.x()+8-work.left();
-    const bool left=roomRight>=w||(roomLeft<w&&roomRight>=roomLeft);
-    const int x=qBound(work.left(),left?origin.x()+sources->width()-8:origin.x()-w+8,
-                       work.right()-w+1);
-    const int y=qBound(work.top(),origin.y()+sources->height()-h+8,
-                       work.bottom()-h+1);
-    const QRect next(x,y,w,h);
+    const bool right=loam::qt::preferPositiveSide(roomRight,roomLeft,w);
+    const QPoint desired(right?origin.x()+sources->width()-8:origin.x()-w+8,
+                         origin.y()+sources->height()-h+8);
+    const QRect next(loam::qt::clampPopupOrigin(desired,size,work),size);
     if(dialog->geometry()!=next)dialog->setGeometry(next);
 }
 }

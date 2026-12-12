@@ -1,4 +1,5 @@
 #pragma once
+#include "shared-qt/popup-geometry.hpp"
 #include <QApplication>
 #include <QDialog>
 #include <QElapsedTimer>
@@ -14,17 +15,9 @@ inline QScreen *anchorScreen(const QWidget *w){
     if(auto *screen=QGuiApplication::screenAt(globalRect(w).center()))return screen;
     return w->screen();
 }
+using loam::qt::anchoredPopup;
 inline QPoint clampPopup(QPoint point,QSize size,const QRect &work){
-    if(!work.isValid())return point;
-    return {qBound(work.left(),point.x(),qMax(work.left(),work.right()-size.width()+1)),
-            qBound(work.top(),point.y(),qMax(work.top(),work.bottom()-size.height()+1))};
-}
-inline QRect anchoredPopup(const QRect &anchor,QSize size,const QRect &work,int gap=4){
-    if(!work.isValid())return QRect(anchor.bottomLeft(),size);
-    size=size.boundedTo(work.size());
-    const int below=work.bottom()-anchor.bottom()-gap,above=anchor.top()-work.top()-gap;
-    const bool down=below>=size.height()||(above<size.height()&&below>=above);
-    return QRect(clampPopup(QPoint(anchor.center().x()-size.width()/2,down?anchor.bottom()+1+gap:anchor.top()-gap-size.height()),size,work),size);
+    return loam::qt::clampPopupOrigin(point,size,work);
 }
 // An application-level fallback for ordinary QWidget dialogs. Never reparent
 // QObject trees, move docks/projectors, override native menus, or continually
