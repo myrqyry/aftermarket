@@ -1,5 +1,12 @@
 # Active work
 
+## 2026-12-11 — Enhancement catalog reconciliation, E-51
+
+- Supplied 100-candidate catalog and ranked shortlist reconciled against a7db10e. Durable ranked scope and guardrails in docs/enhancement-backlog.md. Chose E-51 first as bounded recovery improvement. Remaining nine not implemented. Source truncates during E-51; detailed E-22/E-12 specs absent.
+- RED checkpoint regression omitted seven stores. GREEN version-2 exact 15-file inventory (original eight + six fixed files + exact collection-scoped MIDI filename shared with MidiManager). Version-1 exact eight-file inventory still accepted, new partial inventories rejected, valid-checksum forged other-collection MIDI and path traversal rejected. Capture/export byte equality verified in real temporary filesystem + Qt native dock fixture. Existing total size caps, private file permissions, no-overwrite export and dock-only restore unchanged.
+- Full module build and 61/61 CTests passed. Live OBS checkpoint-dialog and MIDI hardware runtime not requalified; no change to actual config. New bundles are v2 and older plugin versions cannot read them. Docs warn that presets/notes may contain credentials/private data; no claim of scrubbing or full live restore. Logs /tmp/am-e51-{red,green-build,build,tests}.log. Local checkpoint only.
+
+
 ## 2026-12-11 — Targeted audit qualification follow-up
 
 - Built current action-strip.cpp and the full action-strip-test.cpp with GCC AddressSanitizer and UndefinedBehaviorSanitizer, linking existing uninstrumented augmentation dependencies and system Qt. Offscreen fixture passed, including modal context-menu teardown and disabled dock picker. ASan leak detection intentionally disabled for this focused invalid-access test; no claim of whole-plugin sanitizer or all nested-loop permutations.

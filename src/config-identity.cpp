@@ -1,8 +1,12 @@
 #include "config-identity.h"
 #include <QDir>
+#include <QCryptographicHash>
 #include <QFileInfo>
 
 namespace augment {
+QString midiSettingsFileName(const QString &collection){
+    return "midi-"+QString::fromLatin1(QCryptographicHash::hash(collection.toUtf8(),QCryptographicHash::Sha256).toHex())+".json";
+}
 bool prepareConfigIdentity(const QString &folder,QString *error){
     if(error)error->clear();
     const auto fail=[error](const QString &message){if(error)*error=message;return false;};

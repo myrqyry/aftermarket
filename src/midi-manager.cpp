@@ -10,7 +10,7 @@
 #include <QVBoxLayout>
 #include <QFormLayout>
 #include <QHBoxLayout>
-#include <QCryptographicHash>
+#include "config-identity.h"
 #include <QDir>
 #include <QSignalBlocker>
 #include <QAbstractItemView>
@@ -53,7 +53,7 @@ MidiManager::MidiManager(QString dir,NativeActionBridge &bridge):directory_(std:
 }
 MidiManager::~MidiManager(){suspend();delete dialog_.data();}
 QString MidiManager::path()const{
-    return QDir(directory_).filePath("midi-"+QString::fromLatin1(QCryptographicHash::hash(collection_.toUtf8(),QCryptographicHash::Sha256).toHex())+".json");
+    return QDir(directory_).filePath(midiSettingsFileName(collection_));
 }
 void MidiManager::panic(){
     if(!routeUsed_)return;

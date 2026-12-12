@@ -1,4 +1,5 @@
 #include "workspace-checkpoints.h"
+#include "config-identity.h"
 #include <QMainWindow>
 #include <QDockWidget>
 #include <QDir>
@@ -30,8 +31,16 @@
 namespace augment {
 namespace {
 constexpr qint64 maxScene=32*1024*1024,maxSettings=24*1024*1024,maxState=512*1024,maxBundle=80*1024*1024;
-const QStringList files={"rules.json","action-strip.json","cue-deck.json","dock-layouts.json",
+const QStringList legacyFiles={"rules.json","action-strip.json","cue-deck.json","dock-layouts.json",
     "front-audio-controls.json","audio-device-visibility.json","dock-title-settings.ini","source-picker.ini"};
+QStringList inventory(const QString &collection,int version){
+    if(version==1)return legacyFiles;
+    auto names=legacyFiles;
+    names.append(QStringList{"property-presets.json","filter-graph-layouts.json","context-notes.json",
+        "mixer-groups.json","mixer-loudness.ini","health-stats.ini",midiSettingsFileName(collection)});
+    return names;
+}
+
 void fail(QString *error,const QString &message){if(error)*error=message;}
 bool validId(const QString &id){return !QUuid(id).isNull()&&QUuid(id).toString(QUuid::WithoutBraces)==id;}
 bool validName(const QString &name){
@@ -95,7 +104,7 @@ QString WorkspaceCheckpoints::capture(const QString &name,QString *error){
     const auto ids=dockIds();const auto state=main_->saveState();
     if(ids.isEmpty()||state.isEmpty()||state.size()>maxState){fail(error,"Native dock state unavailable.");return {};}
     QJsonObject settings;QStringList missing;qint64 total=0;
-    for(const auto &name:files){
+    for(const auto &name:inventory(scene.collection,2)){
         const auto path=QDir(directory_).filePath(name);
         QFileInfo info(path);
         if(!info.exists()&&!info.isSymLink()){missing.append(name);continue;}
@@ -108,7 +117,7 @@ QString WorkspaceCheckpoints::capture(const QString &name,QString *error){
         {"created",QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)},
         {"scene",QString::fromLatin1(encoded(scene.bytes))},{"layout",QString::fromLatin1(encoded(state))},
         {"docks",strings(ids)},{"settings",settings},{"missing",strings(missing)}};
-    const auto bytes=QJsonDocument(QJsonObject{{"version",1},{"payload",payload},
+    const auto bytes=QJsonDocument(QJsonObject{{"version",2},{"payload",payload},
         {"sha256",QString::fromLatin1(digest(payloadBytes(payload)))}}).toJson(QJsonDocument::Indented);
     QSaveFile file(storage.filePath(id+".json"));
     if(bytes.size()>maxBundle||!file.open(QIODevice::WriteOnly)||
@@ -125,7 +134,8 @@ WorkspaceCheckpoint WorkspaceCheckpoints::read(const QString &id,QString *error)
     if(!validId(id)||QFileInfo(storage_).isSymLink()||!readBounded(QDir(storage_).filePath(id+".json"),raw,maxBundle))return invalid();
     const auto doc=QJsonDocument::fromJson(raw);const auto root=doc.object();
     const auto payload=root.value("payload").toObject();
-    if(root.value("version").toInt()!=1||payload.value("id").toString()!=id||
+    const int version=root.value("version").toInt();
+    if((version!=1&&version!=2)||payload.value("id").toString()!=id||
        digest(payloadBytes(payload))!=root.value("sha256").toString().toLatin1())return invalid();
     WorkspaceCheckpoint out;out.id=id;out.name=payload.value("name").toString();
     out.collection=payload.value("collection").toString();out.created=QDateTime::fromString(payload.value("created").toString(),Qt::ISODateWithMs);
@@ -135,6 +145,7 @@ WorkspaceCheckpoint WorkspaceCheckpoints::read(const QString &id,QString *error)
        out.layout.requiredDocks.isEmpty()||!readStrings(payload.value("missing"),out.missing)||
        !payload.value("settings").isObject())return invalid();
     out.layout.id=id;out.layout.name=out.name;
+    const auto files=inventory(out.collection,version);
     const auto settings=payload.value("settings").toObject();qint64 total=0;
     for(auto it=settings.begin();it!=settings.end();++it){
         QByteArray bytes;

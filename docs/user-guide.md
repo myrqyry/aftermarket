@@ -519,10 +519,13 @@ Open **Tools → Aftermarket → Workspace → Dock layouts → Workspace checkp
 Create a named checkpoint to request a native OBS save, verify that the current collection
 was written, and capture its scene JSON, current native dock state, plus existing
 Aftermarket rules, Action Strip, Cue Deck, layout library, mixer ordering, device
-visibility, dock title and source picker settings. Missing configuration files
-are recorded rather than invented. The checkpoint allowlist does not include
-`context-notes.json` or `property-presets.json`; back up those files separately
-with OBS closed. They may contain private information. The manager keeps up to 32 local, checksum-verified
+visibility, dock title and source picker settings. New version-2 checkpoints
+also capture property presets, filter graph layouts, private context notes,
+mixer groups, loudness and health settings, and MIDI mappings for the active
+collection only. Missing configuration files are recorded rather than invented.
+Older version-1 checkpoints remain readable, but do not contain the newer
+stores; capture a fresh checkpoint for expanded coverage. These files can
+contain private notes, source settings and credentials. Keep them local. The manager keeps up to 32 local, checksum-verified
 bundles in `plugin_config/aftermarket/workspace-checkpoints`; it never overwrites an
 existing checkpoint. Invalid bundles remain untouched.
 
