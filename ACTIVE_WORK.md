@@ -5209,3 +5209,23 @@ Isolated OBS command-center 28/28, popup-dismiss 14/14, both exit 0.
 Unscene/Aftermarket picker integration 6/6, exit 0. Single virtual X11
 screen for actual OBS; multi-monitor geometry covered synthetically,
 not on a physical multi-monitor desktop. No install/push or full suite.
+
+## 2026-12-11 — Dock attachment cancellation and recovery
+
+b4bd16ac77e90e682e2088354cdb3431f9c1229c cancels pending mixer
+attachment retries when AudioBus is explicitly disabled, including
+when the dock is unavailable. DockAttachRetry now rejects nested
+start/attemptNow calls, does not rearm after callback cancellation,
+and guards post-callback access against QObject destruction. Shared
+callable lifetime preserves mutable callback state. Cancellation
+does not preempt or undo side effects already performed by an
+in-flight attach callback. Existing eight-attempt/two-second defaults
+and emergency safe-mode marker ownership are unchanged.
+
+RED canceled callback reported success; GREEN expanded retry and
+emergency recovery tests 2/2 after final native module rebuild.
+Isolated actual OBS mixer flip probe 11/11, exit 0, including
+attachment, reversal, single overlay, original widget identity
+and narrow layout. This probe does not simulate late mixer creation
+followed by disable; that cancellation is covered at retry-unit level.
+No installation or push.
