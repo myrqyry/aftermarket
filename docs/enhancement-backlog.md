@@ -4,7 +4,7 @@ Source: supplied “Project Baseline and Constraint Map” (Pasted text 20261212
 
 | Rank | ID | Scope | Current disposition |
 | --- | --- | --- | --- |
-| 1 | E-21 | Incremental filter graph node synchronization | Pending. rebuild still clears scene; retain widget identity across same-schema edits, reflow on structural changes; prove native edit/undo and dynamic property updates. |
+| 1 | E-21 | Incremental filter graph node synchronization | Partial MVP implemented: same-schema checkbox, numeric, list and single-line text updates retain controls, node proxies and wires, including undo/redo. Still pending: per-node dynamic form replacement, structural topology diff/reflow, and incremental modal/auxiliary value updates; conservative full rebuild remains for those paths. |
 | 2 | E-01 | Native Cue Deck scene, mute and mixer group steps | Pending. Existing four step types; reuse action provider and validate collection/UUID on preflight and dispatch. No arbitrary automation or dummy hotkeys. |
 | 3 | E-53 | AudioBus native undo/redo | Pending. ObsRouting mutations lack native history. Guard replay against changed source/collection and external edits; independently qualify device sends. |
 | 4 | E-02 | Health popup triage | Pending. Popup still disabled text rows. Open relevant diagnostics; microphone unmute requires explicit action and revalidate exact source identity, never automatic. |

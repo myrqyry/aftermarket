@@ -42,6 +42,7 @@
 #include <QStyle>
 #include <QEvent>
 #include <QScopedValueRollback>
+#include <QSignalBlocker>
 #include <cmath>
 #include <algorithm>
 namespace augment {
@@ -51,6 +52,51 @@ QLabel* plain(const QString&value,QWidget*parent){
  auto*w=new QLabel(value,parent);w->setTextFormat(Qt::PlainText);w->setWordWrap(true);return w;
 }
 QString controlName(const QString&id,const QString&key){return "aftermarket-graph-"+id+"-"+key;}
+// Only value-only updates can retain widgets without changing card geometry.
+// Modal value controls and auxiliary ports retain their conservative rebuild path.
+bool inlineValue(const FilterGraphProperty &p){
+ return p.kind==OBS_PROPERTY_BOOL||p.kind==OBS_PROPERTY_INT||p.kind==OBS_PROPERTY_FLOAT||
+        p.kind==OBS_PROPERTY_LIST||(p.kind==OBS_PROPERTY_TEXT&&!p.multiline);
+}
+bool sameSchema(const FilterGraphProperty &a,const FilterGraphProperty &b){
+ if(a.key!=b.key||a.label!=b.label||a.group!=b.group||a.tooltip!=b.tooltip||
+    a.suffix!=b.suffix||a.kind!=b.kind||a.pathType!=b.pathType||a.pathFilter!=b.pathFilter||
+    a.pathDefault!=b.pathDefault||a.multiline!=b.multiline||a.enabled!=b.enabled||
+    a.min!=b.min||a.max!=b.max||a.step!=b.step||a.choices.size()!=b.choices.size())return false;
+ for(int i=0;i<a.choices.size();++i){
+  const auto &x=a.choices[i],&y=b.choices[i];
+  if(x.label!=y.label||x.value!=y.value||x.enabled!=y.enabled)return false;
+ }
+ return true;
+}
+bool matchesInlineWidget(QWidget *field,const FilterGraphProperty &p){
+ switch(p.kind){
+ case OBS_PROPERTY_BOOL:return qobject_cast<QCheckBox*>(field)!=nullptr;
+ case OBS_PROPERTY_INT:return qobject_cast<QSpinBox*>(field)!=nullptr;
+ case OBS_PROPERTY_FLOAT:return qobject_cast<QDoubleSpinBox*>(field)!=nullptr;
+ case OBS_PROPERTY_LIST:return qobject_cast<QComboBox*>(field)!=nullptr;
+ case OBS_PROPERTY_TEXT:return !p.multiline&&qobject_cast<QLineEdit*>(field)!=nullptr;
+ default:return false;
+ }
+}
+void rememberValue(QWidget *field,const QVariant &value){
+ // Store the displayed value: native settings may exceed the spinbox's
+ // precision or range, and an untouched editor must not write it back.
+ QVariant displayed=value;
+ if(auto*c=qobject_cast<QSpinBox*>(field))displayed=c->value();
+ else if(auto*c=qobject_cast<QDoubleSpinBox*>(field))displayed=c->value();
+ else if(auto*c=qobject_cast<QLineEdit*>(field))displayed=c->text();
+ field->setProperty("aftermarket-graph-value",displayed);
+}
+void syncInlineWidget(QWidget *field,const FilterGraphProperty &p){
+ const QSignalBlocker block(field);
+ if(auto*c=qobject_cast<QCheckBox*>(field)){if(c->isChecked()!=p.value.toBool())c->setChecked(p.value.toBool());}
+ else if(auto*c=qobject_cast<QSpinBox*>(field)){if(c->value()!=p.value.toInt())c->setValue(p.value.toInt());}
+ else if(auto*c=qobject_cast<QDoubleSpinBox*>(field)){if(c->value()!=p.value.toDouble())c->setValue(p.value.toDouble());}
+ else if(auto*c=qobject_cast<QComboBox*>(field)){const auto index=c->findData(p.value);if(c->currentIndex()!=index)c->setCurrentIndex(index);}
+ else if(auto*c=qobject_cast<QLineEdit*>(field)){if(c->text()!=p.value.toString())c->setText(p.value.toString());}
+ rememberValue(field,p.value);
+}
 QColor mix(const QColor&a,const QColor&b,qreal amount){
  return QColor::fromRgbF(a.redF()*(1-amount)+b.redF()*amount,
   a.greenF()*(1-amount)+b.greenF()*amount,a.blueF()*(1-amount)+b.blueF()*amount);
@@ -269,12 +315,61 @@ void FilterGraphView::refreshSettings(){
    if(readFilterGraphAux(owner_,r.id)!=auxiliary_.value(r.id)){queueRebuild();return;}
   }
  }
- if(!filterGraphRevisionsMatch(owner_,revisions_))queueRebuild();
+ if(!filterGraphRevisionsMatch(owner_,revisions_))syncSettings();
+}
+void FilterGraphView::queueSettingsSync(const QString &id){
+ const auto owner=owner_;
+ QTimer::singleShot(0,this,[this,owner,id]{
+  if(owner_==owner&&isVisible()&&!queued_)syncSettings(id);
+ });
+}
+void FilterGraphView::syncSettings(const QString &force){
+ if(rebuilding_||queued_||!isVisible())return;
+ if(!wireTag_.isEmpty()||!dragId_.isEmpty()){if(!force.isEmpty())queueRebuild();return;}
+ QHash<QString,FilterGraphSettings> changed;
+ // Validate all affected snapshots before updating any visible controls.
+ for(const auto &row:rows_){
+  const auto &id=row.id;
+  if(!revisions_.contains(id))continue;
+  const auto current=filterGraphRevision(owner_,id);
+  if(current==revisions_.value(id)&&id!=force)continue;
+  if(current.isEmpty()||!models_.contains(id)||!cards_.contains(id)||filterGraphAuxSupported(row.type)){
+   queueRebuild();return;
+  }
+  auto model=readFilterGraphSettings(owner_,id);
+  const auto &old=models_[id];
+  if(model.revision.isEmpty()||model.revision!=current||model.more!=old.more||
+     model.properties.size()!=old.properties.size()){queueRebuild();return;}
+  const int limit=expanded_.contains(id)?128:12;
+  for(int i=0;i<model.properties.size();++i){
+   const auto &p=model.properties[i],&prior=old.properties[i];
+   if(!sameSchema(p,prior)){queueRebuild();return;}
+   if(i>=limit)continue;
+   if(!inlineValue(p)){
+    if(p.value!=prior.value){queueRebuild();return;}
+    continue;
+   }
+   auto *field=cards_[id]->findChild<QWidget*>(controlName(id,"property-"+p.key));
+   if(!matchesInlineWidget(field,p)){queueRebuild();return;}
+  }
+  changed.insert(id,std::move(model));
+ }
+ const QScopedValueRollback<bool> building(rebuilding_,true);
+ for(auto it=changed.cbegin();it!=changed.cend();++it){
+  const auto id=it.key();
+  const auto &model=it.value();
+  const int limit=std::min(int(model.properties.size()),expanded_.contains(id)?128:12);
+  for(int i=0;i<limit;++i){
+   const auto &p=model.properties[i];
+   if(inlineValue(p))syncInlineWidget(cards_[id]->findChild<QWidget*>(controlName(id,"property-"+p.key)),p);
+  }
+  revisions_.insert(id,model.revision);models_.insert(id,model);
+ }
 }
 void FilterGraphView::rebuild(){
  const QScopedValueRollback<bool> building(rebuilding_,true);
  const auto oldScroll=verticalScrollBar()->value(),oldX=horizontalScrollBar()->value();
- cancelDrag();cards_.clear();revisions_.clear();bounds_.clear();anchors_.clear();ports_.clear();portItems_.clear();scene()->clear();
+ cancelDrag();cards_.clear();revisions_.clear();models_.clear();bounds_.clear();anchors_.clear();ports_.clear();portItems_.clear();scene()->clear();
  auxiliary_.clear();nodeColors_=readNodeColors();
  QMap<QString,FilterGraphAuxSource> external;
  QHash<QString,FilterGraphSnapshot> snapshots;
@@ -399,10 +494,20 @@ void FilterGraphView::rebuild(){
    if(show){
     auto model=snapshots.contains(id)?snapshots.take(id).settings:readFilterGraphSettings(owner,id);revisions_.insert(id,model.revision);
     QString group;int displayed=0;const int maxRows=expanded_.contains(id)?128:12;
-    auto commit=[this,owner,id,rev=model.revision](QString key,QVariant value){
-     if(rebuilding_)return;
-     if(owner_==owner&&edit)edit(owner,id,key,value,rev);
-     queueRebuild();
+    models_.insert(id,model);
+    auto apply=[this,owner,id](QString key,QVariant value,const QByteArray &expected){
+     if(rebuilding_||owner_!=owner||!edit)return;
+     edit(owner,id,key,value,expected);
+     queueSettingsSync(id);
+    };
+    auto commit=[this,id,apply](QString key,QVariant value){
+     apply(key,value,revisions_.value(id));
+    };
+    // A modal editor keeps the revision at OPEN, not the one current when
+    // the dialog is accepted. External edits while it is open remain stale.
+    auto dialogCommit=[this,id,apply]{
+     const auto expected=revisions_.value(id);
+     return [apply,expected](QString key,QVariant value){apply(key,value,expected);};
     };
     auto*form=new QVBoxLayout;form->setContentsMargins(0,0,0,0);form->setSpacing(6);
     for(const auto&p:model.properties){
@@ -414,12 +519,12 @@ void FilterGraphView::rebuild(){
       connect(c,&QCheckBox::toggled,this,[commit,k=p.key](bool v){commit(k,v);});
      }else if(p.kind==OBS_PROPERTY_INT){
       auto*c=new QSpinBox(w);c->setRange(int(p.min),int(p.max));c->setSingleStep(int(p.step));c->setSuffix(p.suffix);c->setValue(p.value.toInt());c->setKeyboardTracking(false);field=c;
-      connect(c,&QSpinBox::editingFinished,this,[commit,c,k=p.key,initial=c->value()]{if(c->value()!=initial)commit(k,c->value());});
+      connect(c,&QSpinBox::editingFinished,this,[commit,c,k=p.key]{if(c->value()!=c->property("aftermarket-graph-value").toDouble())commit(k,c->value());});
      }else if(p.kind==OBS_PROPERTY_FLOAT){
       auto*c=new QDoubleSpinBox(w);int decimals=0;double step=p.step;
       while(decimals<8&&std::abs(step-std::round(step))>1e-7){step*=10;decimals++;}
       c->setDecimals(std::max(3,decimals));c->setRange(p.min,p.max);c->setSingleStep(p.step);c->setSuffix(p.suffix);c->setValue(p.value.toDouble());c->setKeyboardTracking(false);field=c;
-      connect(c,&QDoubleSpinBox::editingFinished,this,[commit,c,k=p.key,initial=c->value()]{if(c->value()!=initial)commit(k,c->value());});
+      connect(c,&QDoubleSpinBox::editingFinished,this,[commit,c,k=p.key]{if(c->value()!=c->property("aftermarket-graph-value").toDouble())commit(k,c->value());});
      }else if(p.kind==OBS_PROPERTY_COLOR||p.kind==OBS_PROPERTY_COLOR_ALPHA){
       quint32 abgr=quint32(p.value.toLongLong());
       bool alpha=p.kind==OBS_PROPERTY_COLOR_ALPHA;
@@ -428,7 +533,8 @@ void FilterGraphView::rebuild(){
       QPixmap chip(18,18);chip.fill(Qt::transparent);
       {QPainter paint(&chip);for(int y=0;y<18;y+=6)for(int x=0;x<18;x+=6)paint.fillRect(x,y,6,6,((x+y)/6)%2?Qt::gray:Qt::white);paint.fillRect(chip.rect(),current);}
       c->setIcon(QIcon(chip));field=c;
-      connect(c,&QPushButton::clicked,this,[this,commit,k=p.key,current,alpha]{
+      connect(c,&QPushButton::clicked,this,[this,dialogCommit,k=p.key,current,alpha]{
+       const auto commit=dialogCommit();
        auto*dialog=new QColorDialog(current,this);
        dialog->setAttribute(Qt::WA_DeleteOnClose);dialog->setOption(QColorDialog::DontUseNativeDialog);
        dialog->setOption(QColorDialog::ShowAlphaChannel,alpha);
@@ -442,7 +548,8 @@ void FilterGraphView::rebuild(){
      }else if(p.kind==OBS_PROPERTY_PATH){
       const auto current=p.value.toString();
       auto*c=new QPushButton(current.isEmpty()?"Browse…":QFileInfo(current).fileName(),w);c->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);field=c;
-      connect(c,&QPushButton::clicked,this,[this,commit,k=p.key,label=p.label,current,type=p.pathType,filter=p.pathFilter,start=p.pathDefault]{
+      connect(c,&QPushButton::clicked,this,[this,dialogCommit,k=p.key,label=p.label,current,type=p.pathType,filter=p.pathFilter,start=p.pathDefault]{
+       const auto commit=dialogCommit();
        auto*dialog=new QFileDialog(this,label);dialog->setAttribute(Qt::WA_DeleteOnClose);dialog->setOption(QFileDialog::DontUseNativeDialog);
        if(type==OBS_PATH_DIRECTORY){dialog->setFileMode(QFileDialog::Directory);dialog->setOption(QFileDialog::ShowDirsOnly);}
        else if(type==OBS_PATH_FILE_SAVE){dialog->setAcceptMode(QFileDialog::AcceptSave);dialog->setFileMode(QFileDialog::AnyFile);}
@@ -460,7 +567,8 @@ void FilterGraphView::rebuild(){
       const int flags=m.value("flags").toInt();
       font.setBold(flags&OBS_FONT_BOLD);font.setItalic(flags&OBS_FONT_ITALIC);font.setUnderline(flags&OBS_FONT_UNDERLINE);font.setStrikeOut(flags&OBS_FONT_STRIKEOUT);
       auto*c=new QPushButton(m.isEmpty()?"Choose font…":QString("%1 %2").arg(font.family()).arg(font.pointSize()),w);c->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);field=c;
-      connect(c,&QPushButton::clicked,this,[this,commit,k=p.key,font]{
+      connect(c,&QPushButton::clicked,this,[this,dialogCommit,k=p.key,font]{
+       const auto commit=dialogCommit();
        auto*dialog=new QFontDialog(font,this);dialog->setAttribute(Qt::WA_DeleteOnClose);dialog->setOption(QFontDialog::DontUseNativeDialog);
        connect(dialog,&QFontDialog::fontSelected,this,[commit,k](const QFont&f){
         int flags=(f.bold()?OBS_FONT_BOLD:0)|(f.italic()?OBS_FONT_ITALIC:0)|(f.underline()?OBS_FONT_UNDERLINE:0)|(f.strikeOut()?OBS_FONT_STRIKEOUT:0);
@@ -471,7 +579,8 @@ void FilterGraphView::rebuild(){
       const auto current=p.value.toString();
       auto preview=current.simplified().left(28);if(current.simplified().size()>28)preview+="…";
       auto*c=new QPushButton(preview.isEmpty()?"Edit text…":preview,w);c->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);field=c;
-      connect(c,&QPushButton::clicked,this,[this,commit,k=p.key,label=p.label,current]{
+      connect(c,&QPushButton::clicked,this,[this,dialogCommit,k=p.key,label=p.label,current]{
+       const auto commit=dialogCommit();
        auto*dialog=new QInputDialog(this);dialog->setAttribute(Qt::WA_DeleteOnClose);
        dialog->setWindowTitle("Filter text");dialog->setLabelText("<span>"+label.toHtmlEscaped()+"</span>");
        dialog->setInputMode(QInputDialog::TextInput);dialog->setOption(QInputDialog::UsePlainTextEditForTextInput);
@@ -481,7 +590,7 @@ void FilterGraphView::rebuild(){
       });
      }else if(p.kind==OBS_PROPERTY_TEXT){
       auto*c=new QLineEdit(p.value.toString(),w);field=c;
-      connect(c,&QLineEdit::editingFinished,this,[commit,c,k=p.key,old=p.value]{if(c->text()!=old.toString())commit(k,c->text());});
+      connect(c,&QLineEdit::editingFinished,this,[commit,c,k=p.key]{if(c->text()!=c->property("aftermarket-graph-value").toString())commit(k,c->text());});
      }else if(p.kind==OBS_PROPERTY_LIST){
       auto*c=new QComboBox(w);c->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);c->setMinimumContentsLength(6);
       for(auto&choice:p.choices){c->addItem(choice.label,choice.value);if(!choice.enabled)if(auto*m=qobject_cast<QStandardItemModel*>(c->model()))m->item(c->count()-1)->setEnabled(false);}
@@ -489,6 +598,7 @@ void FilterGraphView::rebuild(){
       connect(c,qOverload<int>(&QComboBox::activated),this,[commit,c,k=p.key](int i){if(i>=0)commit(k,c->itemData(i));});
      }
      if(!field)continue;
+     rememberValue(field,p.value);
      field->setMinimumWidth(0);
      if(!qobject_cast<QCheckBox*>(field)){
       const auto fg=colors.color(QPalette::Text).name(),bg=colors.color(QPalette::Window).name();

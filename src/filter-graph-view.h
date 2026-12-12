@@ -67,6 +67,7 @@ private:
  QList<FilterGraphRow> rows_;
  QSet<QString> collapsed_,expanded_;
  QHash<QString,QByteArray> revisions_;
+ QHash<QString,FilterGraphSettings> models_;
  QHash<QString,QWidget*> cards_;
  bool autoFit_=true,queued_=false,horizontal_=false,rebuilding_=false;
  PropertyPresets layouts_;
@@ -108,5 +109,7 @@ private:
  void cancelDrag();
  void rebuild();
  void queueRebuild();
+ void syncSettings(const QString &force={});
+ void queueSettingsSync(const QString &id);
 };
 }

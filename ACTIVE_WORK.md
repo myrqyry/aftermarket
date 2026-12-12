@@ -1,5 +1,12 @@
 # Active work
 
+## 2026-12-11 — E-21 value-only Filter Graph synchronization
+
+- Ranked E-21 first performance slice: retained existing scene, proxies, cards, controls, handles and wires for same-schema checkbox, integer, float, fixed-choice list and single-line text value changes. Compare current native revision and full property metadata/choices before modifying controls; update under QSignalBlocker, store displayed baseline rather than unrounded raw numeric value, preserve revision-guarded write/undo and avoid rewriting unchanged text. Modal color/path/font/multiline commits capture the revision when opened, not when accepted.
+- RED on old module: value_edit_identity, undo_redo_identity, integer_edit_identity failed. First GREEN 91/91 native graph checks. Final full 61/61 CTests and 95/95 native OBS graph checks, including edited and neighboring control/proxy identity, undo/redo, repeated return-to-original numeric edit, list/checkbox/text identity, stale modal refusal, dynamic property visibility, all existing native graph wiring, undo and layout checks. Native test exercised real OBS Source Inspector graph and existing native graph coverage, not a synthetic model. Logs /tmp/am-e21-{red,build,tests,green-native,final-build,final-tests,final-native}.log.
+- Partial E-21 only: dynamic form/schema changes, modal value changes, auxiliary-supported changed revisions, and structural topology changes retain conservative full rebuild. Per-node structural diff/reflow remains pending; no measured CPU/frame-time speedup claimed. No platform qualification beyond Linux X11. Docs and backlog updated; local checkpoint, no installation or push.
+
+
 ## 2026-12-11 — Enhancement catalog reconciliation, E-51
 
 - Supplied 100-candidate catalog and ranked shortlist reconciled against a7db10e. Durable ranked scope and guardrails in docs/enhancement-backlog.md. Chose E-51 first as bounded recovery improvement. Remaining nine not implemented. Source truncates during E-51; detailed E-22/E-12 specs absent.

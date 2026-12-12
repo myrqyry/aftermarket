@@ -897,6 +897,14 @@ the exact source opened by OBS, not the current scene selection. Unknown
 native layouts or ambiguous source identity leave the original dialog
 untouched. The Graph button is independent of the optional dock.
 
+Ordinary inline value edits (checkboxes, numeric fields, fixed-choice lists
+and single-line text) update existing graph cards when the property schema
+and auxiliary wiring remain unchanged. Native undo/redo and external edits
+use the same value-update path; revision checks still refuse stale writes.
+Dynamic property visibility, changed schema or auxiliary wiring and changed
+modal-editor values retain the existing safe graph rebuild. Color, file, font
+and multiline dialogs retain the settings revision captured when opened.
+
 Alternatively, open **Docks → Source Inspector** and click Graph next to
 Search filters. This uses the same canvas and saves positions in the same
 local layout store. The dock hides its transform/usage controls during

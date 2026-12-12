@@ -60,7 +60,7 @@ static bool history(QMainWindow*m,bool undo){auto*a=m->findChild<QAction*>(undo?
 static const char*fixtureName(void*){return "Graph property fixture";}
 static void*fixtureCreate(obs_data_t*,obs_source_t*){return new int(0);}
 static void fixtureDestroy(void*p){delete static_cast<int*>(p);}
-static void fixtureDefaults(obs_data_t*d){obs_data_set_default_bool(d,"extra",false);obs_data_set_default_int(d,"amount",2);obs_data_set_default_string(d,"mode","a");obs_data_set_default_int(d,"tint",0x80402010);obs_data_set_default_string(d,"caption","Initial");}
+static void fixtureDefaults(obs_data_t*d){obs_data_set_default_bool(d,"extra",false);obs_data_set_default_int(d,"amount",2);obs_data_set_default_string(d,"mode","a");obs_data_set_default_int(d,"tint",0x80402010);obs_data_set_default_string(d,"caption","Initial");obs_data_set_default_bool(d,"ordinary",false);obs_data_set_default_string(d,"single","First");}
 static bool modified(obs_properties_t*p,obs_property_t*,obs_data_t*d){
  obs_property_set_visible(obs_properties_get(p,"amount"),obs_data_get_bool(d,"extra"));return true;
 }
@@ -70,6 +70,7 @@ static obs_properties_t*fixtureProps(void*){
  auto*extra=obs_properties_add_bool(g,"extra","Extra controls");
  obs_property_set_modified_callback(extra,modified);
  obs_properties_add_int(g,"amount","Amount",0,10,1);
+ obs_properties_add_bool(g,"ordinary","Ordinary flag");obs_properties_add_text(g,"single","Single line",OBS_TEXT_DEFAULT);
  auto*mode=obs_properties_add_list(g,"mode","Mode",OBS_COMBO_TYPE_LIST,OBS_COMBO_FORMAT_STRING);
  obs_property_list_add_string(mode,"A","a");obs_property_list_add_string(mode,"B","b");obs_property_list_add_string(mode,"Disabled","c");obs_property_list_item_disable(mode,2,true);
  obs_properties_add_color_alpha(g,"tint","Tint");obs_properties_add_text(g,"caption","A & B <1>",OBS_TEXT_MULTILINE);obs_properties_add_text(g,"password","Password",OBS_TEXT_PASSWORD);obs_properties_add_path(g,"file","File",OBS_PATH_FILE,"Text (*.txt)",qgetenv("PRESET_ROOT").constData());
@@ -663,11 +664,20 @@ static void run(){
  check("tight_graph_caption_gap",gammaGap>=0&&gammaGap<=2&&nextGap>=4);
 
 
+ QPointer<QDoubleSpinBox> gammaIdentity=control;
+ QPointer<QWidget> otherIdentity=findFor(b,"property-gamma");
+ QGraphicsProxyWidget *originalProxy=nullptr;
+ for(auto*item:v->scene()->items())if(auto*proxy=qgraphicsitem_cast<QGraphicsProxyWidget*>(item))
+  if(control&&proxy->widget()->findChild<QWidget*>(control->objectName()))originalProxy=proxy;
+ QPointer<QGraphicsProxyWidget> proxyIdentity=originalProxy;
  if(control){control->setValue(.42);QMetaObject::invokeMethod(control,"editingFinished");}
  wait(300);check("native_setting",std::abs(gamma(a)-.42)<.001&&std::abs(gamma(b))<.001);
+ check("value_edit_identity",gammaIdentity&&gammaIdentity==find("property-gamma")&&otherIdentity&&otherIdentity==findFor(b,"property-gamma")&&proxyIdentity&&proxyIdentity->widget()->findChild<QWidget*>(gammaIdentity->objectName())==gammaIdentity);
+
  check("setting_undo",history(m,true)&&std::abs(gamma(a))<.001);
  check("setting_redo",history(m,false)&&std::abs(gamma(a)-.42)<.001);
  wait(950);
+ check("undo_redo_identity",gammaIdentity&&gammaIdentity==find("property-gamma")&&std::abs(gammaIdentity->value()-.42)<.001);
  auto*feedback=d->findChild<QLabel*>("aftermarket-inspect-feedback");
  check("history_success_visible",feedback&&feedback->text().contains("Redo applied"));
  auto*externalUndo=obs_source_get_settings(a);obs_data_set_double(externalUndo,"gamma",.63);obs_source_update(a,externalUndo);obs_data_release(externalUndo);
@@ -678,6 +688,12 @@ static void run(){
  externalUndo=obs_source_get_settings(a);obs_data_set_double(externalUndo,"gamma",.42);obs_source_update(a,externalUndo);obs_data_release(externalUndo);
 
  wait(950);
+ auto*repeat=qobject_cast<QDoubleSpinBox*>(find("property-gamma"));
+ QPointer<QDoubleSpinBox> repeatIdentity=repeat;
+ if(repeat){repeat->setValue(0.);QMetaObject::invokeMethod(repeat,"editingFinished");}
+ wait(300);const bool returnedToInitial=std::abs(gamma(a))<.001&&repeatIdentity&&repeatIdentity==find("property-gamma");
+ if(repeatIdentity){repeatIdentity->setValue(.42);QMetaObject::invokeMethod(repeatIdentity,"editingFinished");}
+ wait(300);check("repeat_edit_identity",returnedToInitial&&repeatIdentity&&repeatIdentity==find("property-gamma")&&std::abs(gamma(a)-.42)<.001);
  auto*enabled=qobject_cast<QCheckBox*>(find("enabled"));
  if(enabled)enabled->click();wait(300);check("native_bypass",enabled&&!obs_source_enabled(a));
  check("bypass_undo",history(m,true)&&obs_source_enabled(a));
@@ -698,11 +714,37 @@ static void run(){
  if(extra)extra->click();wait(350);
  auto*amount=qobject_cast<QSpinBox*>(findFor(dynamic,"property-amount"));
  check("dynamic_reveal",amount&&amount->isVisible());
+ QPointer<QSpinBox> amountIdentity=amount;
  if(amount){amount->setValue(7);QMetaObject::invokeMethod(amount,"editingFinished");}wait(300);
  auto*data=obs_source_get_settings(dynamic);check("group_setting",obs_data_get_int(data,"amount")==7);obs_data_release(data);
+ check("integer_edit_identity",amountIdentity&&amountIdentity==findFor(dynamic,"property-amount")&&amountIdentity->value()==7);
+
  auto*mode=qobject_cast<QComboBox*>(findFor(dynamic,"property-mode"));
+ QPointer<QComboBox> modeIdentity=mode;
  if(mode){mode->setCurrentIndex(1);QMetaObject::invokeMethod(mode,"activated",Q_ARG(int,1));}wait(300);
  data=obs_source_get_settings(dynamic);check("list_setting",QString::fromUtf8(obs_data_get_string(data,"mode"))=="b");obs_data_release(data);
+ check("list_edit_identity",modeIdentity&&modeIdentity==findFor(dynamic,"property-mode"));
+ QPointer<QCheckBox> ordinary=qobject_cast<QCheckBox*>(findFor(dynamic,"property-ordinary"));
+ QPointer<QLineEdit> single=qobject_cast<QLineEdit*>(findFor(dynamic,"property-single"));
+ if(ordinary)ordinary->click();wait(300);
+ if(single){single->setText("Second");QMetaObject::invokeMethod(single,"editingFinished");}wait(300);
+ data=obs_source_get_settings(dynamic);
+ check("bool_text_edit_identity",ordinary&&ordinary==findFor(dynamic,"property-ordinary")&&single&&single==findFor(dynamic,"property-single")&&obs_data_get_bool(data,"ordinary")&&QString::fromUtf8(obs_data_get_string(data,"single"))=="Second");
+ obs_data_release(data);
+ // A dialog opened after an in-place edit gets the new revision; an
+ // external mutation after opening must still invalidate that dialog.
+ auto *staleSwatch=qobject_cast<QPushButton*>(findFor(dynamic,"property-tint"));
+ if(staleSwatch)staleSwatch->click();wait(100);
+ QPointer<QColorDialog> stalePicker;
+ for(auto*w:QApplication::topLevelWidgets())if(auto*c=qobject_cast<QColorDialog*>(w);c&&c->isVisible())stalePicker=c;
+ data=obs_source_get_settings(dynamic);obs_data_set_int(data,"amount",8);obs_source_update(dynamic,data);obs_data_release(data);
+ wait(950);
+ const bool hadStalePicker=bool(stalePicker);
+ if(stalePicker){stalePicker->setCurrentColor(QColor(255,0,0,255));stalePicker->accept();}wait(300);
+ data=obs_source_get_settings(dynamic);
+ check("stale_modal_refused",hadStalePicker&&obs_data_get_int(data,"tint")==0x80402010&&obs_data_get_int(data,"amount")==8);
+ obs_data_release(data);
+
  // Stale settings edit and undo must not overwrite another editor.
  auto*stale=qobject_cast<QDoubleSpinBox*>(find("property-gamma"));
  auto*external=obs_source_get_settings(a);obs_data_set_double(external,"gamma",.81);obs_source_update(a,external);obs_data_release(external);
