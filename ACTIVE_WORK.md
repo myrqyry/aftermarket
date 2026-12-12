@@ -5159,3 +5159,21 @@ Pluginarium absent-provider path passed separately. Aftermarket native build
 and full 61/61 CTests (36.98s) passed. Evidence retained in Pluginarium
 build_x86_64/host-evidence/historical-paired. No live install or push;
 paired native Tools-window path and safe-mode lifecycle not directly exercised.
+
+## 2026-12-11 — Canonical shared Colorway glyph registry
+
+Own the common GPL-3.0-or-later registry at src/shared-qt/plugin-theme-icons.hpp
+(commit 4bff6b88a189d152681645605d8b498248ac689e). Unscene vendors exact bytes;
+Colorway still owns registry schema and art. Retain Aftermarket-specific
+model-decoration binding and Unscene's versioned source preference, now
+available in the common API. Shared cache keys include asset identity,
+file metadata, foreground, physical size and DPR. Reject oversized
+physical requests before rounding. No new cross-plugin link dependency.
+
+RED missing versioned-source overload; GREEN native row icon, dock title
+and source picker tests 3/3 and rebuilt Aftermarket module. Translucent
+pixel fixture uses one-level tolerance for Qt's premultiplied RGB rounding.
+Actual isolated OBS palette probe passed source/filter/stock checks at
+startup and during palette updates in Gruvbox and RosePineDawn.Pine,
+both exited 0, no wrong solid pixels. Evidence /tmp/am-palette-native.iSveE9.
+No full suite or cross-platform qualification, install or push.
