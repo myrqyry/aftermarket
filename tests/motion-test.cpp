@@ -144,6 +144,19 @@ int main(int argc,char **argv) {
  REQUIRE(!skipped.advance(101,210));
  REQUIRE(skipped.advance(210,210));
  REQUIRE(!skipped.advance(210,210));
+ // Fast layout animation retains the usual Qt ~60 Hz cadence, while
+ // still rejecting duplicate/retired ticks and accepting its endpoint.
+ augment::MotionFrameBudget fast{16};
+ int fastUpdates=0;
+ for(int t=0;t<=160;++t)if(fast.advance(t,160))++fastUpdates;
+ REQUIRE(fastUpdates==10&&fast.progress(160)==1.);
+ REQUIRE(!fast.advance(140,160)&&!fast.advance(160,160));
+ fast.reset();
+ REQUIRE(fast.advance(16,160)&&fast.progress(160)==.1);
+ augment::MotionFrameBudget instant{16};
+ REQUIRE(instant.advance(0,0)&&instant.progress(0)==1.);
+ REQUIRE(!instant.advance(0,0));
+
  bool allowed=false;
  augment::DockHeaderButton header(augment::DockHeaderGlyph::Knobs);
  header.setMotionProvider([&]{return allowed;});
