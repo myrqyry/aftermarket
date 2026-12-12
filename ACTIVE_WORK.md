@@ -1,5 +1,12 @@
 # Active work
 
+## 2026-12-11 — Reconcile supplied Aftermarket stub audit
+
+- Reconciled all five findings against checkout 2ce4402, not the packed source snapshot. STUB-01 full workspace restore remains intentionally unavailable: dock-only restoration and recovery exports are documented in docs/dock-layouts.md; do not overwrite live collections/configuration without a separately qualified transactional design. STUB-02 Windows/macOS MIDI and STUB-03 macOS CPU/GPU telemetry remain genuine platform capability gaps, not fake successful implementations. README explicitly scopes MIDI to Linux ALSA; user guide scopes CPU to Linux/Windows and GPU to supported NVML/DRM counters. STUB-04 compact public Qt menu fallback intentionally preserves commands without private ABI assumptions; inspected current build.ninja confirms AFTERMARKET_NATIVE_MENU_COLUMNS=1 on local Qt 6.4.2.
+- STUB-05 fixed silent loudness worker startup failure. Shared-in-place launch boundary reports standard exception reason or unknown exception, leaves failed launch unattached, and logs track-specific LOG_WARNING before registering the native audio callback. RED absent launch boundary; GREEN forced std::system_error, unknown exception, and successful real thread launch in mixer-loudness CTest. Full 61/61 CTests and native OBS loudness 7/7 passed (real measured tone, silence on alternate track, return, reset and disable). Native host did not force OS thread exhaustion; failure branch verified by deterministic injected launch in the same helper. No real-time callback changes. Evidence /tmp/am-stub05-{red,green-build,build,tests,native}.log.
+- Retained legitimate worker polling and restart-helper wait. No new platform backend or full restore attempted. Existing untracked src/repomix-output.txt is user/audit material and left untouched. Local checkpoint only; no installation or push.
+
+
 ## 2026-12-10 — Connected drawing-layer toggle
 
 - Mat requested connected Private/Live segments and disabled On air while editing Private. Joined palette-aware button faces with zero gap, retained exclusive native button group and keyboard access. Disabled On air retains checked state and explicit PRIVATE · LIVE ON status when ink is broadcasting. Returning to Live enables the control and preserves the prior on/off state, including an empty live layer. Retained existing first-entry auto-enable after scene reset; no rearming on subsequent layer switches. Native hide/scene resets unchanged.

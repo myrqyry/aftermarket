@@ -1,5 +1,6 @@
 #include "obs-mixer-loudness.h"
 #include "mixer-loudness.h"
+#include "loudness-worker-start.h"
 #include "ebur128.h"
 #include <obs.h>
 #include <QPainter>
@@ -72,8 +73,8 @@ public:
         if(channels_!=audio_output_get_channels(audio_)||!channels_)return;
         auto meter=std::make_unique<LoudnessMeter>(info->samples_per_sec,channels_,std::move(map));
         if(!meter->valid())return;
-        try {
-            worker_=std::thread([this,meter=std::move(meter)]{
+        if(!detail::startLoudnessWorker(worker_,[this,&meter]{
+            return std::thread([this,meter=std::move(meter)]{
                 uint64_t last=0,seenDrops=0;auto lastRead=Clock::now();
                 while(!stop_.load(std::memory_order_acquire)){
                     bool changed=false;
@@ -104,7 +105,9 @@ public:
                     std::this_thread::sleep_for(std::chrono::milliseconds(20));
                 }
             });
-        }catch(...){return;}
+        },[this](const char *reason){
+            blog(LOG_WARNING,"[Aftermarket] Loudness worker for output track %u could not start: %s",track_+1,reason);
+        }))return;
         attached_=audio_output_connect(audio_,track_,nullptr,receive,this);
         if(!attached_){stop_.store(true,std::memory_order_release);if(worker_.joinable())worker_.join();}
     }
