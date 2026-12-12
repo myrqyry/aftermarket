@@ -1304,6 +1304,13 @@ In the side-by-side (vertical-fader) orientation, **Pan and sync as knobs** with
 
 ![Right-click the headphones for the native OBS monitoring modes](screenshots/readme/audiohub-monitor-menu.webp)
 
+**Automatic refresh:** AudioBus coalesces OBS source and filter changes into
+a lightweight 200 ms generation check; unchanged routing data is rescanned
+at most about every five seconds as a fallback. Meter activity remains
+independent. Hidden views stop their timers, and showing the view or using
+Refresh audio routes performs an immediate scan. Playback-device discovery
+still occurs on show or explicit refresh.
+
 **Native routing history:** Track connections and monitoring-mode changes made
 through AudioBus are recorded in OBS's own Edit → Undo/Redo history. Repeated
 connections or unchanged modes do not create history entries. Replay resolves

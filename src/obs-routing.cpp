@@ -7,6 +7,8 @@
 #include <QJsonObject>
 #include <QJsonArray>
 #include <limits>
+#include <atomic>
+#include <QSet>
 #include <algorithm>
 #include <cstring>
 #include <cmath>
@@ -21,6 +23,34 @@ obs_source_t *sourceById(const QString &id) {
     if(id.isEmpty())return nullptr;
     const auto bytes=id.toUtf8();
     return obs_get_source_by_uuid(bytes.constData()); // owned ref
+}
+std::atomic<quint64> routeGeneration{1};
+bool watchingRoutes=false; // GUI thread only
+QSet<obs_weak_source_t*> watchedRoutes;
+constexpr const char *globalRouteSignals[]={"source_create","source_destroy","source_remove","source_rename","source_audio_activate","source_audio_deactivate","source_filter_add","source_filter_remove"};
+constexpr const char *localRouteSignals[]={"audio_mixers","audio_monitoring","mute","enable","update","audio_activate","audio_deactivate","filter_add","filter_remove"};
+void routeChanged(void*,calldata_t*){routeGeneration.fetch_add(1,std::memory_order_relaxed);}
+void disconnectRoute(obs_weak_source_t *weak){
+    if(auto *source=obs_weak_source_get_source(weak)){
+        for(const auto *signal:localRouteSignals)signal_handler_disconnect(obs_source_get_signal_handler(source),signal,routeChanged,nullptr);
+        obs_source_release(source);
+    }
+    obs_weak_source_release(weak);
+}
+void syncRouteWatch(const QList<OBSSource> &sources){
+    if(!watchingRoutes)return;
+    QSet<obs_weak_source_t*> next;
+    for(const auto &source:sources){
+        auto *weak=obs_source_get_weak_source(source);
+        if(!weak)continue;
+        if(next.contains(weak)){obs_weak_source_release(weak);continue;}
+        next.insert(weak);
+        if(!watchedRoutes.contains(weak)){
+            for(const auto *signal:localRouteSignals)signal_handler_connect(obs_source_get_signal_handler(source),signal,routeChanged,nullptr);
+        }else obs_weak_source_release(weak); // reuse existing owned weak ref
+    }
+    for(auto *weak:watchedRoutes)if(!next.contains(weak))disconnectRoute(weak);
+    watchedRoutes=std::move(next);
 }
 bool historyEnabled=false; // GUI thread, activated only after frontend loading
 QString collection(){
@@ -301,6 +331,18 @@ QVector<DeviceSend> sends(obs_source_t *source){
     return result;
 }
 }
+void ObsRouting::setWatchEnabled(bool enabled){
+    if(watchingRoutes==enabled)return;
+    watchingRoutes=enabled;
+    if(enabled)for(const auto *signal:globalRouteSignals)signal_handler_connect(obs_get_signal_handler(),signal,routeChanged,nullptr);
+    else{
+        for(const auto *signal:globalRouteSignals)signal_handler_disconnect(obs_get_signal_handler(),signal,routeChanged,nullptr);
+        for(auto *weak:watchedRoutes)disconnectRoute(weak);
+        watchedRoutes.clear();
+    }
+    routeChanged(nullptr,nullptr);
+}
+quint64 ObsRouting::generation(){return routeGeneration.load(std::memory_order_relaxed);}
 void ObsRouting::setHistoryEnabled(bool enabled){historyEnabled=enabled;}
 bool ObsRouting::deviceMonitoringAvailable(){
     const char *id=nullptr;
@@ -436,11 +478,20 @@ bool ObsRouting::monitorOnlyAvailable(){
 }
 QVector<RouteSource> ObsRouting::list(){
     QVector<RouteSource> result;
+    struct Scan{QVector<RouteSource> &routes;QList<OBSSource> sources;};
+    Scan scan{result,{}};
     obs_enum_sources([](void *data,obs_source_t *source) {
         if(!isAudioSource(source))return true;
         const char *uuid=obs_source_get_uuid(source),*name=obs_source_get_name(source);
         if(!uuid||!*uuid||!name)return true;
-        auto *routes=static_cast<QVector<RouteSource>*>(data);
+        auto &scan=*static_cast<Scan*>(data);
+        auto *routes=&scan.routes;
+        if(watchingRoutes){
+            scan.sources.append(OBSSource(source));
+            obs_source_enum_filters(source,[](obs_source_t*,obs_source_t *filter,void *opaque){
+                static_cast<QList<OBSSource>*>(opaque)->append(OBSSource(filter));
+            },&scan.sources);
+        }
         routes->append({QString::fromUtf8(uuid),QString::fromUtf8(name),
             obs_source_get_audio_mixers(source),
 #if LIBOBS_API_MAJOR_VER >= 33
@@ -455,7 +506,8 @@ QVector<RouteSource> ObsRouting::list(){
                 ?QString::fromUtf8(obs_source_get_unversioned_id(source)):QString{}});
         routes->last().deviceSends=sends(source);
         return true;
-    },&result);
+    },&scan);
+    syncRouteWatch(scan.sources);
     std::sort(result.begin(),result.end(),[](const RouteSource &a,const RouteSource &b){
         const int byName=QString::localeAwareCompare(a.name,b.name);
         return byName==0?a.id<b.id:byName<0;

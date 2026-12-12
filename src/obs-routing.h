@@ -3,6 +3,8 @@
 namespace augment {
 struct ObsRouting {
     static void setHistoryEnabled(bool enabled);
+    static void setWatchEnabled(bool enabled);
+    static quint64 generation();
     static QVector<RouteSource> list();
     static bool deviceMonitoringAvailable();
     static QVector<DeviceDestination> deviceDestinations();

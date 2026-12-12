@@ -160,6 +160,21 @@ int main(int argc,char **argv){
  bay.setShowAllWires(false);
  QMenu fresh(&bay);bay.populateRoutingMenu(&fresh);
  REQUIRE(!fresh.actions()[0]->isChecked());
+ // A generation-only tick must not enumerate routes in an idle window.
+ quint64 generation=1;
+ bay.setChangeProvider([&]{return generation;});
+ auto wait=[](int ms){QEventLoop loop;QTimer::singleShot(ms,&loop,&QEventLoop::quit);loop.exec();};
+ const auto idleQueries=routeQueries;wait(1200);REQUIRE(routeQueries==idleQueries);
+ sources[0].monitor=1;generation+=10;wait(400);
+ REQUIRE(routeQueries==idleQueries+1&&menu->actions()[1]->isChecked());
+ sources[0].monitor=2;++generation;wait(400);
+ REQUIRE(routeQueries==idleQueries+2&&menu->actions()[2]->isChecked());
+ bay.hide();++generation;wait(450);REQUIRE(routeQueries==idleQueries+2);
+ bay.show();app.processEvents();REQUIRE(routeQueries==idleQueries+3);
+ sources[0].monitor=1;wait(5400);
+ REQUIRE(routeQueries==idleQueries+4&&menu->actions()[1]->isChecked());
+ sources[0].monitor=2;
+ bay.setChangeProvider({});
  const auto queriesBefore=routeQueries;
  reload->trigger();app.processEvents();
  REQUIRE(routeQueries==queriesBefore+1);

@@ -27,7 +27,21 @@ int main(int argc,char **argv) {
     const QString uuid=QString::fromUtf8(obs_source_get_uuid(source));
     REQUIRE(!uuid.isEmpty());
 
+    augment::ObsRouting::setWatchEnabled(true);
+    augment::ObsRouting::list();
+    auto generation=augment::ObsRouting::generation();
     obs_source_set_audio_mixers(source,1u | (1u << 3));
+    REQUIRE(augment::ObsRouting::generation()!=generation);
+    generation=augment::ObsRouting::generation();
+    obs_source_set_muted(source,true);
+    REQUIRE(augment::ObsRouting::generation()!=generation);
+    obs_source_set_muted(source,false);
+    augment::ObsRouting::setWatchEnabled(false);
+    generation=augment::ObsRouting::generation();
+    obs_source_set_muted(source,true);
+    REQUIRE(augment::ObsRouting::generation()==generation);
+    obs_source_set_muted(source,false);
+
     const bool legacy=(obs_get_version() >> 24)<33;
     REQUIRE(augment::ObsRouting::monitorOnlyAvailable()==legacy);
 #if LIBOBS_API_MAJOR_VER >= 33

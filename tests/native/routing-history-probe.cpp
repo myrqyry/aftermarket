@@ -192,6 +192,34 @@ static void probe(){
  wait(1000);click(w,track);wait(150);
  obs_source_set_audio_mixers(s,0x2a);
  check("stale_mask",history(m,true)&&obs_source_get_audio_mixers(s)==0x2a);
+ // Count authoritative query invocations on the actual production widget.
+ QWidget *bay=w;
+ while(bay&&!bay->property("aftermarket-route-scan-count").isValid())bay=bay->parentWidget();
+ auto scans=[&](){return bay?bay->property("aftermarket-route-scan-count").toULongLong():0;};
+ wait(500);
+ const auto before=scans();wait(2200);
+ blog(LOG_INFO,"ROUTEDETAIL idle_ms=2200 scans=%llu",static_cast<unsigned long long>(scans()-before));
+ check("refresh_idle",bay&&before>0&&scans()==before);
+ auto checked=[&](int expected){
+  if(!mode)return false;
+  for(auto*a:mode->actions())if(a->data().toInt()==expected)return a->isChecked();
+  return false;
+ };
+ auto start=scans();
+ obs_source_set_monitoring_type(s,OBS_MONITORING_TYPE_MONITOR_AND_OUTPUT);
+ wait(450);
+ check("refresh_external_monitor",bay&&checked(2)&&scans()>start);
+ start=scans();
+ for(int i=0;i<10;++i)obs_source_set_audio_mixers(s,i%2?0x15:0x14);
+ wait(450);
+ blog(LOG_INFO,"ROUTEDETAIL burst_events=10 scans=%llu",static_cast<unsigned long long>(scans()-start));
+ check("refresh_coalesced",bay&&scans()>start&&scans()-start<=2);
+ f->click();wait(250);start=scans();
+ obs_source_set_monitoring_type(s,OBS_MONITORING_TYPE_NONE);wait(1000);
+ check("refresh_hidden",bay&&scans()==start);
+ f->click();wait(350);
+ check("refresh_reopened",bay&&scans()>start&&checked(0));
+
  finish();
 }
 static void event(obs_frontend_event e,void*){if(e==OBS_FRONTEND_EVENT_FINISHED_LOADING)QTimer::singleShot(4000,qApp,probe);}

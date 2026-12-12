@@ -768,7 +768,11 @@ AudioPatchbay::AudioPatchbay(Query q,ToggleTrack t,ChangeMonitoring m,
     };
     timer=new QTimer(this);
     timer->setInterval(950);
-    connect(timer,&QTimer::timeout,this,[this]{if(isVisible())refresh();});
+    connect(timer,&QTimer::timeout,this,[this]{
+        if(!isVisible())return;
+        if(!changeProvider||changeProvider()!=seenGeneration||
+           (sourceOrder&&sourceOrder()!=seenOrder)||!lastScan.isValid()||lastScan.elapsed()>=5000)refresh();
+    });
     timer->start();
     signalTimer=new QTimer(this);
     signalTimer->setInterval(160);
@@ -970,16 +974,32 @@ void AudioPatchbay::setSourceOrderProvider(SourceOrderProvider provider){
     sourceOrder=std::move(provider);
     refresh();
 }
+void AudioPatchbay::setChangeProvider(std::function<quint64()> provider){
+    changeProvider=std::move(provider);
+    timer->setInterval(changeProvider?200:950);
+    refresh();
+}
+void AudioPatchbay::hideEvent(QHideEvent *event){
+    timer->stop();signalTimer->stop();
+    QWidget::hideEvent(event);
+}
 void AudioPatchbay::showEvent(QShowEvent *event){
     QWidget::showEvent(event);
+    timer->start();signalTimer->start();
     refreshDevices();
     // Keep native routing state current when the live page is shown.
     refresh();
 }
 void AudioPatchbay::refresh(){
+    // Snapshot the generation before querying, so events arriving during
+    // enumeration remain pending for the next GUI tick.
+    seenGeneration=changeProvider?changeProvider():0;
+    lastScan.start();
+    if(query)setProperty("aftermarket-route-scan-count",QVariant::fromValue(++scanCount));
     auto latest=query?query():routes;
+    seenOrder=sourceOrder?sourceOrder():QStringList{};
     if(sourceOrder){
-        const auto order=sourceOrder();
+        const auto &order=seenOrder;
         if(!order.isEmpty()){
             QHash<QString,int> ranks;
             for(int i=0;i<order.size();++i)if(!ranks.contains(order[i]))ranks.insert(order[i],i);

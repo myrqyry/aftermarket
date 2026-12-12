@@ -620,6 +620,7 @@ static bool setAudioMixerBackside(bool enabled) {
     auto *dock=main->findChild<QDockWidget*>("mixerDock");
     if(!dock)return !enabled;
     if(!enabled) {
+        augment::ObsRouting::setWatchEnabled(false);
         frontAudio.reset(); // remove only our controls before restoring OBS front
         if(dockFaces->front(dock))dockFaces->detach(dock);
         if(dockTitleIcons)dockTitleIcons->refresh();
@@ -656,6 +657,8 @@ static bool setAudioMixerBackside(bool enabled) {
             return ok;
         });
     if(!dockFaces->attach(dock,patchbay)){delete patchbay;return false;}
+    augment::ObsRouting::setWatchEnabled(true);
+    patchbay->setChangeProvider(augment::ObsRouting::generation);
     const QString settingsFile=QDir(QFileInfo(stripConfigPath).absolutePath())
         .filePath("front-audio-controls.json");
     frontAudio=std::make_unique<augment::FrontAudioControls>(
@@ -777,6 +780,7 @@ static void stopCustomUi(){
     mixerRetry.reset();
     actionStrip.reset(); // preserve desired state, restore Settings corner
     menuSettings.reset(); // restore OBS-owned menu corner
+    augment::ObsRouting::setWatchEnabled(false);
     frontAudio.reset(); // remove pan/offset controls before original mixer is restored
     dockFaces.reset(); // unwrap original mixer widget before panel teardown
     dockTitleIcons.reset(); // remove only plugin-painted native title icons

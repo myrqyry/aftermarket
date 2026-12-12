@@ -7,7 +7,7 @@ echo "Evidence: $root"
 cfg="$root/home/.config/obs-studio"
 mkdir -p "$cfg/plugins/aftermarket/bin/64bit" "$cfg/plugins/routing-history-probe/bin/64bit" "$cfg/plugin_config/aftermarket"
 cp "$module" "$cfg/plugins/aftermarket/bin/64bit/aftermarket.so"
-count=15
+count=20
 device_env=()
 if [[ -n "${2:-}" ]]; then
   cp -a "$(realpath "$2")" "$cfg/plugins/audio-monitor"

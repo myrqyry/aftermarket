@@ -1,5 +1,6 @@
 #pragma once
 #include <QWidget>
+#include <QElapsedTimer>
 #include <QVector>
 #include <QHash>
 #include <QString>
@@ -75,6 +76,7 @@ public:
     int deviceDestinationCount() const;
     bool connectDevice(const QString &source,const QString &device);
     bool toggleDevice(const QString &device);
+    void setChangeProvider(std::function<quint64()> provider);
     void refresh();
     void refreshLevels();
     int routeCount() const;
@@ -97,6 +99,7 @@ public:
     ActivityState outputActivity(int target) const;
 protected:
     void showEvent(QShowEvent *event) override;
+    void hideEvent(QHideEvent *event) override;
 private:
     class Canvas;
     Query query;
@@ -106,6 +109,10 @@ private:
     SetTrack setTrack;
     SignalProvider levels;
     SourceOrderProvider sourceOrder;
+    std::function<quint64()> changeProvider;
+    quint64 seenGeneration=0,scanCount=0;
+    QElapsedTimer lastScan;
+    QStringList seenOrder;
     DeviceQuery deviceQuery;
     SetDeviceSend setDeviceSend;
     DeviceParameterWriter deviceParameterWriter;
