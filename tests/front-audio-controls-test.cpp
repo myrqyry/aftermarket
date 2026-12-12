@@ -93,9 +93,9 @@ int main(int argc,char **argv){
      {"uuid-tts","Live Latent: TTS",.5,120,true},
      {"uuid-media","Media Source",.25,-80,true}
  };
- int pans=0,offsets=0,savedProjects=0;
+ int pans=0,offsets=0,savedProjects=0,queries=0;
  augment::FrontAudioControls ui(file,
-     [&]{return current;},
+     [&]{++queries;return current;},
      [&](const QString &id,double balance){
          for(auto &s:current)if(s.id==id){s.balance=balance;++pans;return true;}
          return false;
@@ -108,6 +108,29 @@ int main(int argc,char **argv){
  native.resize(410,420);native.show();app.processEvents();
  REQUIRE(ui.attach(&native));
  REQUIRE(ui.rowCount()==2);
+ quint64 generation=1;
+ ui.setChangeProvider([&]{return generation;});
+ auto waitRefresh=[](int ms){QEventLoop loop;QTimer::singleShot(ms,&loop,&QEventLoop::quit);loop.exec();};
+ waitRefresh(350);
+ const auto idleQueries=queries;
+ waitRefresh(1200);REQUIRE(queries==idleQueries);
+ current[0].balance=.62;current[0].offsetMs=230;generation+=10;
+ waitRefresh(400);
+ REQUIRE(queries==idleQueries+1&&one->findChild<QSlider*>("aftermarket-pan-slider")->value()==62);
+ REQUIRE(one->findChild<QSpinBox*>("aftermarket-offset-ms")->value()==230);
+ native.hide();++generation;waitRefresh(400);REQUIRE(queries==idleQueries+1);
+ native.show();waitRefresh(400);REQUIRE(queries>idleQueries+1);
+ const auto beforeAdd=queries;
+ auto *extra=new QWidget(&native);extra->setObjectName("VolumeControl");
+ auto *extraLayout=new QVBoxLayout(extra);
+ auto *extraName=new QToolButton(extra);extraName->setObjectName("VolumeName");extraName->setText("Late native channel");
+ extraLayout->addWidget(extraName);layout->addWidget(extra);extra->show();
+ current.append({"uuid-late","Late native channel",.5,0,true});
+ waitRefresh(450);REQUIRE(ui.rowCount()==3&&queries>beforeAdd);
+ delete extra;current.removeLast();waitRefresh(450);REQUIRE(ui.rowCount()==2);
+ current[0].balance=.5;current[0].offsetMs=120;
+ ui.setChangeProvider({});
+
  REQUIRE(footer->isVisible()); // Keep native controls until a usable title overflow exists
  auto *more=new QToolButton(&native);
  more->setObjectName("aftermarket-mixer-more");

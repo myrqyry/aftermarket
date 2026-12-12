@@ -28,7 +28,7 @@ std::atomic<quint64> routeGeneration{1};
 bool watchingRoutes=false; // GUI thread only
 QSet<obs_weak_source_t*> watchedRoutes;
 constexpr const char *globalRouteSignals[]={"source_create","source_destroy","source_remove","source_rename","source_audio_activate","source_audio_deactivate","source_filter_add","source_filter_remove"};
-constexpr const char *localRouteSignals[]={"audio_mixers","audio_monitoring","mute","enable","update","audio_activate","audio_deactivate","filter_add","filter_remove"};
+constexpr const char *localRouteSignals[]={"audio_mixers","audio_monitoring","audio_balance","audio_sync","mute","enable","update","audio_activate","audio_deactivate","filter_add","filter_remove"};
 void routeChanged(void*,calldata_t*){routeGeneration.fetch_add(1,std::memory_order_relaxed);}
 void disconnectRoute(obs_weak_source_t *weak){
     if(auto *source=obs_weak_source_get_source(weak)){
@@ -343,6 +343,18 @@ void ObsRouting::setWatchEnabled(bool enabled){
     routeChanged(nullptr,nullptr);
 }
 quint64 ObsRouting::generation(){return routeGeneration.load(std::memory_order_relaxed);}
+void ObsRouting::syncWatch(const QList<obs_source*> &sources){
+    if(!watchingRoutes)return;
+    QList<OBSSource> all;
+    for(auto *source:sources){
+        if(!validSource(source))continue;
+        all.append(OBSSource(source));
+        obs_source_enum_filters(source,[](obs_source_t*,obs_source_t *filter,void *opaque){
+            static_cast<QList<OBSSource>*>(opaque)->append(OBSSource(filter));
+        },&all);
+    }
+    syncRouteWatch(all);
+}
 void ObsRouting::setHistoryEnabled(bool enabled){historyEnabled=enabled;}
 bool ObsRouting::deviceMonitoringAvailable(){
     const char *id=nullptr;

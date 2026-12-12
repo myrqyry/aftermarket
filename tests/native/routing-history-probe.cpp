@@ -11,6 +11,9 @@
 #include <QMenu>
 #include <QContextMenuEvent>
 #include <QSpinBox>
+#include <QSlider>
+#include <QDial>
+#include <QPointer>
 #include <cmath>
 #include <cstring>
 #include <QJsonDocument>
@@ -143,6 +146,51 @@ static void deviceProbe(QMainWindow*m,QDockWidget*d,QWidget*w,obs_source_t*s){
  if(right){obs_source_filter_remove(s,right);obs_source_release(right);}
  if(find())obs_source_filter_remove(s,find());
 }
+static void frontProbe(QDockWidget*d,QToolButton*flip,obs_source_t*scene,obs_source_t*s){
+ QWidget *front=nullptr;
+ for(auto*w:d->findChildren<QWidget*>())if(w->property("aftermarket-mixer-scan-count").isValid())front=w;
+ auto scans=[&](){return front?front->property("aftermarket-mixer-scan-count").toULongLong():0;};
+ auto controls=[&](obs_source_t*source)->QWidget*{
+  const auto id=QString::fromUtf8(obs_source_get_uuid(source));
+  if(front)for(auto*w:front->findChildren<QWidget*>("aftermarket-source-adjustments"))
+    if(w->property("aftermarket-source-uuid").toString()==id)return w;
+  return nullptr;
+ };
+ auto *row=controls(s);
+ QPointer<QWidget> original=row;
+ check("front_setup",front&&front->isVisible()&&row&&scans()>0);
+ if(!front||!row)return;
+ auto values=[&](int pan,int offset){
+  auto*r=controls(s);
+  auto*p=r?r->findChild<QSlider*>("aftermarket-pan-slider"):nullptr;
+  auto*o=r?r->findChild<QSpinBox*>("aftermarket-offset-ms"):nullptr;
+  return p&&o&&p->value()==pan&&o->value()==offset;
+ };
+ const auto before=scans();wait(2200);
+ blog(LOG_INFO,"ROUTEDETAIL front_idle_ms=2200 scans=%llu",static_cast<unsigned long long>(scans()-before));
+ check("front_idle",scans()==before);
+ auto start=scans();
+ obs_source_set_balance_value(s,.72f);obs_source_set_sync_offset(s,234000000);
+ wait(450);
+ check("front_external_values",values(72,234)&&scans()>start&&original&&original==controls(s));
+ start=scans();
+ for(int i=0;i<10;++i)obs_source_set_sync_offset(s,(300+i)*1000000LL);
+ wait(450);
+ blog(LOG_INFO,"ROUTEDETAIL front_burst_events=10 scans=%llu",static_cast<unsigned long long>(scans()-start));
+ check("front_coalesced",values(72,309)&&scans()>start&&scans()-start<=2);
+ auto*extra=obs_source_create("am_route_history","Late routing fixture",nullptr,nullptr);
+ auto*item=extra?obs_scene_add(obs_scene_from_source(scene),extra):nullptr;
+ wait(650);
+ check("front_added",item&&controls(extra)&&original&&original==controls(s));
+ if(item)obs_sceneitem_remove(item);
+ if(extra){obs_source_remove(extra);wait(650);check("front_removed",!controls(extra)&&original&&original==controls(s));obs_source_release(extra);}
+ else check("front_removed",false);
+ flip->click();wait(300);start=scans();
+ obs_source_set_sync_offset(s,456000000);wait(1000);
+ check("front_hidden",!front->isVisible()&&scans()==start);
+ flip->click();wait(450);
+ check("front_reopened",front->isVisible()&&scans()>start&&values(72,456));
+}
 static void probe(){
  auto*m=static_cast<QMainWindow*>(obs_frontend_get_main_window());
  auto*scene=obs_frontend_get_current_scene();
@@ -155,6 +203,7 @@ static void probe(){
  auto*f=d?d->findChild<QToolButton*>("aftermarket-audiobus-toggle"):nullptr;
  if(!d||!f){check("setup",false);finish();return;}
  d->setFloating(true);d->resize(410,500);d->show();wait(600);
+ if(qEnvironmentVariableIsSet("AM_FRONT_REFRESH")){frontProbe(d,f,scene,s);finish();return;}
  f->click();wait(650);
  auto*w=d->findChild<QWidget*>("aftermarket-route-canvas");
  check("setup",w&&w->isVisible());if(!w||!w->isVisible()){finish();return;}

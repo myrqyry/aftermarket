@@ -1,4 +1,6 @@
 #include "native-audio-settings.h"
+#include "obs-routing.h"
+#include <obs.hpp>
 #include <obs.h>
 #include <QtGlobal>
 #include <cmath>
@@ -19,6 +21,8 @@ obs_source_t *findSource(const QString &uuid){
 }
 QList<AudioPropertyState> NativeAudioSettings::list(){
     QList<AudioPropertyState> result;
+    struct Scan{QList<AudioPropertyState> &result;QList<OBSSource> sources;};
+    Scan scan{result,{}};
     obs_enum_sources([](void *data,obs_source_t *source){
         if(!audioSource(source))return true;
         const auto uuid=obs_source_get_uuid(source);
@@ -26,13 +30,17 @@ QList<AudioPropertyState> NativeAudioSettings::list(){
         if(!uuid||!*uuid||!name||!*name)return true;
         const auto offset=obs_source_get_sync_offset(source);
         const int ms=qBound(-999999,int(std::llround(double(offset)/1000000.0)),999999);
-        static_cast<QList<AudioPropertyState>*>(data)->append({
+        auto &scan=*static_cast<Scan*>(data);
+        scan.sources.append(OBSSource(source));
+        scan.result.append({
             QString::fromUtf8(uuid),QString::fromUtf8(name),
             qBound(0.0,double(obs_source_get_balance_value(source)),1.0),ms,
             obs_source_get_speaker_layout(source)!=SPEAKERS_MONO
         });
         return true;
-    },&result);
+    },&scan);
+    QList<obs_source_t*> sources;for(const auto &s:scan.sources)sources.append(s);
+    ObsRouting::syncWatch(sources);
     return result;
 }
 bool NativeAudioSettings::setPan(const QString &uuid,double balance){

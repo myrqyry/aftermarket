@@ -1311,6 +1311,14 @@ independent. Hidden views stop their timers, and showing the view or using
 Refresh audio routes performs an immediate scan. Playback-device discovery
 still occurs on show or explicit refresh.
 
+The native mixer front uses the same generation signal for external pan and
+sync changes, with native widget topology and scene/transition events also
+invalidating reconciliation. A lightweight saved-order check detects OBS
+reordering existing rows, without enumerating native sources while idle.
+The visible mixer checks for changes every 200 ms with a five-second
+fallback; hidden pages suspend polling and reconcile on reopening.
+Existing explicit edits and channel-settings menus still query native state.
+
 **Native routing history:** Track connections and monitoring-mode changes made
 through AudioBus are recorded in OBS's own Edit → Undo/Redo history. Repeated
 connections or unchanged modes do not create history entries. Replay resolves

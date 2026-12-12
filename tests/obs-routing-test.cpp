@@ -36,6 +36,18 @@ int main(int argc,char **argv) {
     obs_source_set_muted(source,true);
     REQUIRE(augment::ObsRouting::generation()!=generation);
     obs_source_set_muted(source,false);
+    // The front mixer query must subscribe sources even without AudioBus scans.
+    augment::ObsRouting::setWatchEnabled(false);
+    augment::ObsRouting::setWatchEnabled(true);
+    augment::NativeAudioSettings::list();
+    generation=augment::ObsRouting::generation();
+    obs_source_set_sync_offset(source,123000000);
+    REQUIRE(augment::ObsRouting::generation()!=generation);
+    generation=augment::ObsRouting::generation();
+    obs_source_set_balance_value(source,.65f);
+    REQUIRE(augment::ObsRouting::generation()!=generation);
+    obs_source_set_sync_offset(source,0);
+    obs_source_set_balance_value(source,.5f);
     augment::ObsRouting::setWatchEnabled(false);
     generation=augment::ObsRouting::generation();
     obs_source_set_muted(source,true);

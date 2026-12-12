@@ -25,6 +25,7 @@
 #include <QAbstractButton>
 #include <QWidgetAction>
 #include <QTimer>
+#include <QElapsedTimer>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonArray>
@@ -620,6 +621,25 @@ struct FrontAudioControls::State {
         for(auto *widget:orderedWidgets(box))
             if(!record->order.contains(widget))record->order.append(widget);
     }
+    bool orderNeedsRepair()const{
+        if(dragHandle)return false;
+        const auto order=effectiveOrder();
+        if(order.isEmpty())return false;
+        QSet<QBoxLayout*> boxes;
+        for(const auto &row:rows)if(auto *box=channelBox(row.volume))boxes.insert(box);
+        for(auto *box:boxes){
+            int previous=-1;
+            for(auto *widget:orderedWidgets(box)){
+                const auto id=idFor(widget);
+                if(id.isEmpty())continue;
+                const int index=order.indexOf(id);
+                const int rank=index<0?order.size():index;
+                if(rank<previous)return true;
+                previous=rank;
+            }
+        }
+        return false;
+    }
     void applyOrder(){
         for(int i=baselines.size()-1;i>=0;--i)if(!baselines[i].layout)baselines.removeAt(i);
         QSet<QBoxLayout*> boxes;
@@ -738,6 +758,20 @@ struct FrontAudioControls::State {
         namePolicies.clear();
     }
     QTimer poll;
+    std::function<quint64()> changeProvider;
+    quint64 seenGeneration=0,scanCount=0;
+    bool nativeDirty=true;
+    QElapsedTimer lastScan;
+    QList<QPointer<QWidget>> topologyWatch;
+    void watchTopology(QWidget *widget){
+        if(!widget||widget==native)return;
+        for(const auto &w:topologyWatch)if(w==widget)return;
+        topologyWatch.append(widget);widget->installEventFilter(owner);
+    }
+    void clearTopologyWatch(){
+        for(const auto &w:topologyWatch)if(w)w->removeEventFilter(owner);
+        topologyWatch.clear();
+    }
     bool useKnobs=false;
     bool busy=false;
     bool load(){
@@ -1388,24 +1422,33 @@ FrontAudioControls::FrontAudioControls(QString settingsFile,Query q,SetPan p,
     });
     state->poll.setInterval(900);
     connect(&state->poll,&QTimer::timeout,this,[this]{
-        if(state->native&&state->native->isVisible())refresh();
+        if(!state->native||!state->native->isVisible())return;
+        if(!state->changeProvider||state->nativeDirty||state->changeProvider()!=state->seenGeneration||state->orderNeedsRepair()||
+           !state->lastScan.isValid()||state->lastScan.elapsed()>=5000)refresh();
     });
 }
 FrontAudioControls::~FrontAudioControls(){detach();}
 void FrontAudioControls::setChannelMenuExtension(ChannelMenuExtension extension){state->channelMenuExtension=std::move(extension);}
 void FrontAudioControls::setAdjustmentHistory(AdjustmentHistory observer){state->history=std::move(observer);}
+void FrontAudioControls::setChangeProvider(std::function<quint64()> provider){
+    state->changeProvider=std::move(provider);
+    state->poll.setInterval(state->changeProvider?200:900);
+    state->nativeDirty=true;
+    if(state->native)refresh();
+}
 bool FrontAudioControls::attach(QWidget *nativeMixer){
     if(state->native||!nativeMixer)return false;
     state->native=nativeMixer;
     nativeMixer->installEventFilter(this);
     state->findAndHideFooter();
     refresh();
-    state->poll.start();
+    if(nativeMixer->isVisible())state->poll.start();
     return true;
 }
 void FrontAudioControls::detach(){
     state->poll.stop();
     state->gridDebounce.stop();
+    state->clearTopologyWatch();
     if(state->native)state->native->removeEventFilter(this);
     state->restoreGrid();
     state->orderingUnlocked=false;
@@ -1433,8 +1476,11 @@ bool FrontAudioControls::setKnobs(bool enabled){
 int FrontAudioControls::rowCount()const{return state->rows.size();}
 QStringList FrontAudioControls::channelOrder()const{return state->effectiveOrder();}
 void FrontAudioControls::setOrderScene(const QString &uuid){
+    state->nativeDirty=true;
     if(state->orderScene==uuid)return;
     state->orderScene=uuid;
+    // OBS can reorder surviving native mixer rows after the scene event
+    // without adding or removing widgets. Reconcile on the next GUI tick.
     if(state->sceneOrderEnabled&&state->native)state->reapplyOrder();
 }
 bool FrontAudioControls::setMenuButton(QToolButton *button){
@@ -1495,6 +1541,15 @@ bool FrontAudioControls::setFooterHost(QWidget *host){
     return true;
 }
 bool FrontAudioControls::eventFilter(QObject *watched,QEvent *event){
+    if(watched==state->native){
+        if(event->type()==QEvent::Show){state->nativeDirty=true;state->poll.start();}
+        else if(event->type()==QEvent::Hide){state->poll.stop();}
+    }
+    if(!state->busy&&(event->type()==QEvent::ChildAdded||event->type()==QEvent::ChildRemoved)){
+        bool topology=watched==state->native;
+        if(!topology)for(const auto &w:state->topologyWatch)if(w==watched){topology=true;break;}
+        if(topology)state->nativeDirty=true;
+    }
     if(event->type()==QEvent::Paint){
         for(const auto &row:state->rows)
             if(row.nameHandle==watched&&paintVolumeNameMenu(qobject_cast<QAbstractButton*>(watched)))return true;
@@ -1685,6 +1740,10 @@ void FrontAudioControls::refresh(){
     if(state->compactFooter)state->syncFooterVisibility();
     if(!state->query)return;
     state->busy=true;
+    state->nativeDirty=false;
+    state->seenGeneration=state->changeProvider?state->changeProvider():0;
+    state->lastScan.start();
+    state->native->setProperty("aftermarket-mixer-scan-count",QVariant::fromValue(++state->scanCount));
     const auto available=state->query();
     QMap<QString,AudioPropertyState> byName;
     QSet<QString> ambiguous;
@@ -1695,9 +1754,19 @@ void FrontAudioControls::refresh(){
     }
     for(const auto &name:ambiguous)byName.remove(name);
     QList<QWidget*> candidates;
-    for(auto *widget:state->native->findChildren<QWidget*>())
-        if(volumeControl(widget)&&!widget->property("aftermarket-foreign").toBool())
-            candidates.append(widget);
+    state->topologyWatch.erase(std::remove_if(state->topologyWatch.begin(),state->topologyWatch.end(),
+        [this](const auto &w){
+            if(!w)return true;
+            if(state->native->isAncestorOf(w))return false;
+            w->removeEventFilter(this);return true;
+        }),state->topologyWatch.end());
+    for(auto *widget:state->native->findChildren<QWidget*>()){
+        const bool channel=volumeControl(widget)&&!widget->property("aftermarket-foreign").toBool();
+        if(channel)candidates.append(widget);
+        if(channel||widget->objectName()=="hVolumeWidgets"||widget->objectName()=="vVolumeWidgets")
+            for(auto *ancestor=widget;ancestor&&ancestor!=state->native;ancestor=ancestor->parentWidget())
+                state->watchTopology(ancestor);
+    }
     QSet<QWidget*> seen;
     for(auto *widget:candidates){
         const QString name=sourceName(widget);
@@ -1845,7 +1914,10 @@ void FrontAudioControls::refresh(){
             connect(pan,&QSlider::sliderReleased,this,[this,id]{state->finish(id,true);});
             connect(panDial,&QDial::sliderReleased,this,[this,id]{state->finish(id,true);});
             connect(offsetDial,&QDial::sliderReleased,this,[this,id]{state->finish(id,false);});
+            connect(pan,&QSlider::sliderReleased,this,[this]{refresh();},Qt::QueuedConnection);
+            connect(panDial,&QDial::sliderReleased,this,[this]{refresh();},Qt::QueuedConnection);
             connect(offsetDial,&QDial::sliderReleased,this,[this]{refresh();},Qt::QueuedConnection);
+            connect(offset,&QSpinBox::editingFinished,this,[this]{state->nativeDirty=true;});
             connect(controls,&QObject::destroyed,this,[this,id]{state->finish(id,true);state->finish(id,false);});
             State::Row row;
             row.volume=widget;row.controls=controls;row.id=id;

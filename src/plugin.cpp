@@ -674,6 +674,7 @@ static bool setAudioMixerBackside(bool enabled) {
     });
     frontAudio->setAdjustmentHistory(augment::makeMixerAdjustmentHistory());
     frontAudio->setOrderScene(mixerOrderScene());
+    frontAudio->setChangeProvider(augment::ObsRouting::generation);
     frontAudio->attach(dockFaces->front(dock));
     auto *loudness=new augment::ObsMixerLoudness(QDir(QFileInfo(stripConfigPath).absolutePath()).filePath("mixer-loudness.ini"));
     if(!dockFaces->addFooterAccessory(dock,loudness))delete loudness;
@@ -1108,7 +1109,7 @@ static void frontendEvent(enum obs_frontend_event event, void *) {
     if(frontAudio){
         if(event==OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGING||event==OBS_FRONTEND_EVENT_SCENE_COLLECTION_CLEANUP)
             frontAudio->setOrderScene({});
-        else if(event==OBS_FRONTEND_EVENT_SCENE_CHANGED||event==OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGED||event==OBS_FRONTEND_EVENT_FINISHED_LOADING)
+        else if(event==OBS_FRONTEND_EVENT_SCENE_CHANGED||event==OBS_FRONTEND_EVENT_TRANSITION_STOPPED||event==OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGED||event==OBS_FRONTEND_EVENT_FINISHED_LOADING)
             frontAudio->setOrderScene(mixerOrderScene());
     }
 

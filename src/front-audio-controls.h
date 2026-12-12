@@ -29,6 +29,7 @@ public:
     ~FrontAudioControls() override;
     bool attach(QWidget *nativeMixer);
     void detach();
+    void setChangeProvider(std::function<quint64()> provider);
     void refresh();
     bool setKnobs(bool value);
     bool knobs()const;

@@ -9,7 +9,10 @@ mkdir -p "$cfg/plugins/aftermarket/bin/64bit" "$cfg/plugins/routing-history-prob
 cp "$module" "$cfg/plugins/aftermarket/bin/64bit/aftermarket.so"
 count=20
 device_env=()
-if [[ -n "${2:-}" ]]; then
+if [[ "${2:-}" == "--front-refresh" ]]; then
+  count=8
+  device_env=(AM_FRONT_REFRESH=1)
+elif [[ -n "${2:-}" ]]; then
   cp -a "$(realpath "$2")" "$cfg/plugins/audio-monitor"
   count=31
   device_env=(AM_DEVICE_TEST=1 "PULSE_SERVER=unix:/run/user/$(id -u)/pulse/native")
@@ -22,7 +25,7 @@ timeout 50s nice -n 10 xvfb-run -a -s '-screen 0 1600x1000x24' env HOME="$root/h
 rc=$?
 set -e
 echo "OBS_EXIT=$rc"
-grep -E "ROUTECHECK" "$root/obs.log" || true
+grep -E "ROUTECHECK|ROUTEDETAIL" "$root/obs.log" || true
 [[ "$rc" == 0 ]]
 [[ $(grep -c 'ROUTECHECK .*=[1]$' "$root/obs.log") == "$count" ]]
 ! grep -q 'ROUTECHECK .*=[0]$' "$root/obs.log"
