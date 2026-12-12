@@ -2,6 +2,7 @@
 #include "audio-patchbay.h"
 namespace augment {
 struct ObsRouting {
+    static void setHistoryEnabled(bool enabled);
     static QVector<RouteSource> list();
     static bool deviceMonitoringAvailable();
     static QVector<DeviceDestination> deviceDestinations();

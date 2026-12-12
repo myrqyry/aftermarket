@@ -1128,6 +1128,7 @@ static void frontendEvent(enum obs_frontend_event event, void *) {
     if(event==OBS_FRONTEND_EVENT_THEME_CHANGED&&controller)controller->refreshTextures();
     if(event==OBS_FRONTEND_EVENT_FINISHED_LOADING){
         frontendReady=true;
+        augment::ObsRouting::setHistoryEnabled(true);
         if(midiManager&&uiActive)midiManager->setContext(actionCollection(),true);
         if(toolsMenu)toolsMenu->setState(uiActive,frontendReady);
         if(cueImportEndpoint)cueImportEndpoint->setEnabled(uiActive&&frontendReady);
@@ -1144,6 +1145,7 @@ static void frontendEvent(enum obs_frontend_event event, void *) {
             return launched;
         });
         frontendReady=false;
+        augment::ObsRouting::setHistoryEnabled(false);
         rhythmTriggers.reset();
         cleanupUi();
         if(controller){controller->setMeterProvider({});controller->setAudioProvider({});}

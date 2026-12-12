@@ -1,5 +1,10 @@
 #include "obs-routing.h"
 #include <obs.h>
+#include <obs-frontend-api.h>
+#include <util/config-file.h>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <limits>
 #include <algorithm>
 #include <cstring>
 #include <cmath>
@@ -14,6 +19,77 @@ obs_source_t *sourceById(const QString &id) {
     if(id.isEmpty())return nullptr;
     const auto bytes=id.toUtf8();
     return obs_get_source_by_uuid(bytes.constData()); // owned ref
+}
+bool historyEnabled=false; // GUI thread, activated only after frontend loading
+QString collection(){
+    if(!historyEnabled)return {};
+    auto *cfg=obs_frontend_get_user_config();
+    auto *token=cfg?config_get_string(cfg,"Basic","SceneCollectionFile"):nullptr;
+    return token?QString::fromUtf8(token):QString{};
+}
+enum class RouteKind { TrackMask, Monitor };
+bool validSource(obs_source_t *source){
+    return isAudioSource(source)&&!obs_source_removed(source)&&!obs_obj_is_private(source);
+}
+uint32_t routeValue(obs_source_t *source,RouteKind kind){
+    if(kind==RouteKind::TrackMask)return obs_source_get_audio_mixers(source);
+#if LIBOBS_API_MAJOR_VER >= 33
+    return obs_source_get_monitoring_enabled(source)?2:0;
+#else
+    return static_cast<uint32_t>(obs_source_get_monitoring_type(source));
+#endif
+}
+bool validValue(RouteKind kind,uint32_t value){
+    return kind==RouteKind::TrackMask||(value<=2&&(value!=1||ObsRouting::monitorOnlyAvailable()));
+}
+bool writeRoute(obs_source_t *source,RouteKind kind,uint32_t expected,uint32_t desired){
+    if(!validSource(source)||!validValue(kind,desired)||routeValue(source,kind)!=expected)return false;
+    if(expected==desired)return true;
+    if(kind==RouteKind::TrackMask)obs_source_set_audio_mixers(source,desired);
+    else{
+#if LIBOBS_API_MAJOR_VER >= 33
+        obs_source_set_monitoring_enabled(source,desired!=0);
+#else
+        obs_source_set_monitoring_type(source,static_cast<obs_monitoring_type>(desired));
+#endif
+    }
+    return routeValue(source,kind)==desired;
+}
+bool maskValue(const QJsonValue &value,uint32_t &out){
+    const auto n=value.toDouble(-1);
+    if(!value.isDouble()||!std::isfinite(n)||n<0||n>std::numeric_limits<uint32_t>::max()||std::floor(n)!=n)return false;
+    out=static_cast<uint32_t>(n);return true;
+}
+void replayRoute(const char *data){
+    const auto payload=QJsonDocument::fromJson(QByteArray(data?data:"")).object();
+    const auto scope=payload.value("collection").toString(),kindName=payload.value("kind").toString();
+    uint32_t expected=0,desired=0;
+    bool ok=!scope.isEmpty()&&scope==collection()&&(kindName=="track_mask"||kindName=="monitor_mode")&&
+        maskValue(payload.value("expected"),expected)&&maskValue(payload.value("desired"),desired);
+    if(ok){
+        auto *source=sourceById(payload.value("uuid").toString());
+        ok=source&&writeRoute(source,kindName=="track_mask"?RouteKind::TrackMask:RouteKind::Monitor,expected,desired);
+        if(source)obs_source_release(source);
+    }
+    if(ok)obs_frontend_save();
+    else blog(LOG_WARNING,"[aftermarket] routing history skipped: collection, source or value changed");
+}
+bool changeRoute(obs_source_t *source,RouteKind kind,uint32_t expected,uint32_t desired){
+    const auto scope=collection();
+    if(historyEnabled&&scope.isEmpty())return false;
+    if(!writeRoute(source,kind,expected,desired))return false;
+    if(!historyEnabled||expected==desired)return true;
+    const auto id=QString::fromUtf8(obs_source_get_uuid(source));
+    auto payload=[&](uint32_t from,uint32_t to){
+        return QJsonDocument(QJsonObject{{"collection",scope},{"uuid",id},
+            {"kind",kind==RouteKind::TrackMask?"track_mask":"monitor_mode"},
+            {"expected",double(from)},{"desired",double(to)}}).toJson(QJsonDocument::Compact);
+    };
+    const auto undo=payload(desired,expected),redo=payload(expected,desired);
+    const auto label=(QString(kind==RouteKind::TrackMask?"AudioBus tracks: ":"AudioBus monitoring: ")+QString::fromUtf8(obs_source_get_name(source))).toUtf8();
+    obs_frontend_add_undo_redo_action(label.constData(),replayRoute,replayRoute,undo.constData(),redo.constData(),false);
+    obs_frontend_save();
+    return true;
 }
 bool isMonitorFilter(obs_source_t *filter){
     const char *id=obs_source_get_unversioned_id(filter);
@@ -47,6 +123,7 @@ QVector<DeviceSend> sends(obs_source_t *source){
     return result;
 }
 }
+void ObsRouting::setHistoryEnabled(bool enabled){historyEnabled=enabled;}
 bool ObsRouting::deviceMonitoringAvailable(){
     const char *id=nullptr;
     for(size_t i=0;obs_enum_filter_types(i,&id);++i)
@@ -214,38 +291,27 @@ QVector<RouteSource> ObsRouting::list(){
 bool ObsRouting::toggleTrack(const QString &uuid,int track){
     if(track<1||track>6)return false;
     auto *source=sourceById(uuid);
-    if(!source)return false;
-    if(!isAudioSource(source)){obs_source_release(source);return false;}
-    const uint32_t mask=obs_source_get_audio_mixers(source);
-    obs_source_set_audio_mixers(source,mask^(1u<<(track-1)));
+    if(!validSource(source)){if(source)obs_source_release(source);return false;}
+    const auto mask=routeValue(source,RouteKind::TrackMask);
+    const bool applied=changeRoute(source,RouteKind::TrackMask,mask,mask^(1u<<(track-1)));
     obs_source_release(source);
-    return true;
+    return applied;
 }
 bool ObsRouting::setTrack(const QString &uuid,int track,bool connected){
     if(track<1||track>6)return false;
     auto *source=sourceById(uuid);
-    if(!source)return false;
-    if(!isAudioSource(source)){obs_source_release(source);return false;}
-    const uint32_t mask=obs_source_get_audio_mixers(source);
-    const uint32_t bit=1u<<(track-1);
-    const uint32_t next=connected?(mask|bit):(mask&~bit);
-    // Connecting an already-present wire must never disconnect it.
-    if(next!=mask)obs_source_set_audio_mixers(source,next);
+    if(!validSource(source)){if(source)obs_source_release(source);return false;}
+    const auto mask=routeValue(source,RouteKind::TrackMask);
+    const auto bit=1u<<(track-1);
+    const bool applied=changeRoute(source,RouteKind::TrackMask,mask,connected?(mask|bit):(mask&~bit));
     obs_source_release(source);
-    return true;
+    return applied;
 }
 bool ObsRouting::setMonitoring(const QString &uuid,int mode){
     if(mode<0||mode>2||(mode==1&&!monitorOnlyAvailable()))return false;
     auto *source=sourceById(uuid);
-    if(!source)return false;
-    if(!isAudioSource(source)){obs_source_release(source);return false;}
-#if LIBOBS_API_MAJOR_VER >= 33
-    obs_source_set_monitoring_enabled(source,mode!=0);
-    const bool applied=obs_source_get_monitoring_enabled(source)==(mode!=0);
-#else
-    obs_source_set_monitoring_type(source,static_cast<obs_monitoring_type>(mode));
-    const bool applied=static_cast<int>(obs_source_get_monitoring_type(source))==mode;
-#endif
+    if(!validSource(source)){if(source)obs_source_release(source);return false;}
+    const bool applied=changeRoute(source,RouteKind::Monitor,routeValue(source,RouteKind::Monitor),uint32_t(mode));
     obs_source_release(source);
     return applied;
 }

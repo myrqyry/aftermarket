@@ -1,5 +1,12 @@
 # Active work
 
+## 2026-12-11 — E-53 AudioBus track and monitoring history
+
+- Added native OBS undo/redo for track mask and monitoring mode edits; exact before/after values, source UUID, collection filename token, valid public/nonremoved audio source and expected-state guards. No-op connections/modes do not add history. Verified native readback before recording; replay saves native scene state and logs skipped stale entries. Frontend history enabled after loading and disabled at exit; standalone libobs test retains headless behavior. OBS33 monitoring compatibility follows existing compile/runtime guards; Linux OBS32 runtime only qualified.
+- RED previous module failed all ten new history checks, while direct routing and monitoring edits worked. GREEN 61/61 CTests and 15/15 native routing checks through actual AudioBus canvas and OBS Edit undo/redo actions: toggle, drag connect, repeated-connect no-op, monitor and output, monitor only, external mask/mode mutation refusal. Native OBS exited 0; log confirmed both stale skips. Evidence /tmp/am-e53-{red,build,tests,green}.log; final root /tmp/am-routing-history.5K5fRQ. Cross-collection and removed-source replay guards implemented but not separately native-tested.
+- E-53 partial checkpoint: device-send filter membership, parameter history and optional real Audio Monitor backend qualification remain outstanding. Docs/backlog updated. No installation or push.
+
+
 ## 2026-12-11 — E-01 native Cue Deck actions
 
 - Implemented the ranked three-step MVP from the supplied E-01 specification: scene, source_mute (mute/unmute/toggle), mixer_group (existing mute/unmute/gain +/-3 dB commands), shared searchable + Scene / Audio picker, no dummy hotkeys. New native steps preserve the version-1 envelope and add a required collection filename token; existing three-field steps remain readable. Native UUID and main-canvas scene-list validation, public audio input validation, and shared mixer-group member/headroom validation before any step dispatch and again at dispatch. Studio Mode selects preview; normal mode selects program. Collection change cancels pending cue steps and refreshes labels; issued steps not rolled back. Native counts do not claim finished transitions. Scene-item visibility outside ranked three-step MVP.

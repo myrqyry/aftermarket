@@ -1295,6 +1295,14 @@ In the side-by-side (vertical-fader) orientation, **Pan and sync as knobs** with
 
 ![Right-click the headphones for the native OBS monitoring modes](screenshots/readme/audiohub-monitor-menu.webp)
 
+**Native routing history:** Track connections and monitoring-mode changes made
+through AudioBus are recorded in OBS's own Edit → Undo/Redo history. Repeated
+connections or unchanged modes do not create history entries. Replay resolves
+the original source UUID and collection filename token, and refuses to overwrite
+a routing mask or monitoring mode that differs from its expected value. A
+skipped replay logs a warning; prior unrelated edits are not rolled back.
+Independent device-send changes are not yet covered by this history.
+
 ### Independent device sends (optional Audio Monitor integration)
 
 Install [Exeldro's Audio Monitor](https://obsproject.com/forum/resources/audio-monitor.1186/) and restart OBS. When its real `audio_monitor` filter type is registered, AudioBus discovers playback devices through OBS. They appear as named destinations below the six track circles; the native headphones destination remains separate. Refresh audio routes or reopen AudioBus to discover device changes. Without the optional plugin, no device nodes or substitute playback engine appear. In the routing title menu, **Device destinations** shows a checkable list of available playback devices. Uncheck a device to hide its node and wires without interrupting playback or removing filters; visibility is saved by device ID in audio-device-visibility.json and restored across restarts.
