@@ -9,5 +9,6 @@ namespace augment {
 void populateMixerGroups(QMenu *menu, QWidget *parent, const QString &file);
 FrontAudioControls::AdjustmentHistory makeMixerAdjustmentHistory();
 QList<CommandChoice> mixerGroupCommands(const QString &file);
+bool validateMixerGroupCommand(const QString &file,const QString &id);
 bool runMixerGroupCommand(const QString &file,const QString &id);
 }

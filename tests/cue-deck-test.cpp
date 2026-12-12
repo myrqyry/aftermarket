@@ -185,6 +185,34 @@ int main(int argc,char **argv) {
  REQUIRE(restored.reload()&&restored.cues().size()==1&&restored.cues()[0].steps[0].target==recipe);
  REQUIRE(restored.removeCue(typed));
  REQUIRE(restored.addCue("Invalid",{{"soma_recipe_v1","{}",0}}).isEmpty());
+ // Native steps are scoped, validated before any dispatch and revalidated after waits.
+ const QString scene="11111111-1111-4111-8111-111111111111",mic="22222222-2222-4222-8222-222222222222";
+ const QString group="mixer-group:"+QString(64,'a')+":gain-up";
+ QString scope="Fixture";bool micPresent=true;QStringList nativeCalls;
+ restored.setNativeActions([&]{
+    QList<NativeCueChoice> choices{{{"scene",scene,0,scope},"Switch scene","Scenes"},
+        {{"mixer_group",group,0,scope},"Raise group 3 dB","Mixer groups"}};
+    if(micPresent)choices.append({{"source_mute",mic+":unmute",0,scope},"Unmute mic","Audio"});
+    return choices;
+ },[&](const CueStep &step,bool apply)->QString{
+    if(step.collection!=scope)return "Wrong collection";
+    if(step.type=="source_mute"&&!micPresent)return "Missing audio source";
+    if(apply)nativeCalls.append(step.type);
+    return {};
+ });
+ REQUIRE(restored.addCue("Invalid scene",{{"scene","wrong",0,"Fixture"}}).isEmpty());
+ REQUIRE(restored.addCue("Unscoped",{{"scene",scene,0}}).isEmpty());
+ REQUIRE(restored.addCue("Invalid mute",{{"source_mute",mic+":bad",0,"Fixture"}}).isEmpty());
+ const auto native=restored.addCue("Native",{{"scene",scene,0,"Fixture"},{"wait",{},20},
+      {"source_mute",mic+":unmute",0,"Fixture"},{"mixer_group",group,0,"Fixture"}});
+ REQUIRE(!native.isEmpty()&&restored.reload()&&restored.cues().first().steps.first().collection=="Fixture");
+ micPresent=false;REQUIRE(!restored.run(native)&&nativeCalls.isEmpty());
+ micPresent=true;scope="Other";REQUIRE(!restored.run(native)&&nativeCalls.isEmpty());
+ scope="Fixture";REQUIRE(restored.run(native)&&restored.running()&&nativeCalls==QStringList{"scene"});
+ micPresent=false;waitMs(85);REQUIRE(!restored.running()&&nativeCalls.size()==1&&restored.status().contains("Missing audio source"));
+ micPresent=true;nativeCalls.clear();REQUIRE(restored.run(native));waitMs(85);
+ REQUIRE(!restored.running()&&nativeCalls==QStringList({"scene","source_mute","mixer_group"}));
+ REQUIRE(restored.removeCue(native));
  // Invalid disk JSON and oversized files may not replace already-loaded data.
  const auto savedId=restored.addCue("Saved");
  REQUIRE(restored.save());

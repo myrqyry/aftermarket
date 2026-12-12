@@ -660,6 +660,10 @@ third-party animation engine. Use **New cue**, enter a name, then add steps:
 - **+ Hotkey:** pick a registered **native OBS or plugin hotkey** by group
   and readable name. This can include Exeldro Move's per-source start/hold
   actions *when OBS has registered them*.
+- **+ Scene / Audio:** choose a main-canvas scene, mute/unmute/toggle a public
+  audio input, or run a saved Mixer Group command (mute, unmute, raise/lower
+  gain 3 dB). Scene actions select preview in Studio Mode rather than cutting
+  program; outside Studio Mode they switch the current program scene.
 - **+ Wait:** insert a delay (1–30,000 ms) between actions.
 - Move steps **Up**, **Down**, or **Remove** to arrange the sequence.
 
@@ -678,6 +682,18 @@ and ambiguous identities fail preflight before any action executes. If an
 action disappears **during** a sequence, dispatch stops at that step; earlier
 steps are not rolled back. Cue definitions remain stored so temporarily
 unavailable plugins do not erase your work.
+
+Native scene/audio/group steps store the collection filename identity alongside
+their UUID or group command ID. A collection rename does not inherently
+invalidate the token; a copied collection with a different token does. All
+native steps are checked before any action runs, then checked again at their
+own dispatch. A missing audio source, deleted scene, stale group membership,
+missing group member or out-of-range group gain blocks playback. Changing
+collections cancels a running cue. Stop and failure do not roll back earlier
+steps. Native action counts describe issued actions, not completed transitions.
+Existing version-1 cue files remain readable; older Aftermarket builds do not
+understand the new native step types. Scene-item visibility is not part of
+this three-step MVP.
 
 To add one-click playback, use **Tools → Aftermarket → Workspace → Action strip → Edit buttons and status readouts… → Add…
 → Cue Deck sequence…**, select the saved cue, and enable the Action Strip if necessary.

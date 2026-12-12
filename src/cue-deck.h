@@ -17,6 +17,11 @@ struct CueChoice {
 struct CueStep {
     QString type, target;
     int delayMs=0;
+    QString collection;
+};
+struct NativeCueChoice {
+    CueStep step;
+    QString name,group;
 };
 struct Cue {
     QString id, name;
@@ -37,6 +42,9 @@ public:
     // Empty result means validation or verified application succeeded.
     using RecipeDispatch=std::function<QString(const QString&,bool)>;
     void setRecipeDispatch(RecipeDispatch dispatch){recipeDispatch_=std::move(dispatch);}
+    using NativeChoices=std::function<QList<NativeCueChoice>()>;
+    using NativeDispatch=std::function<QString(const CueStep&,bool)>;
+    void setNativeActions(NativeChoices choices,NativeDispatch dispatch){nativeChoices_=std::move(choices);nativeDispatch_=std::move(dispatch);}
     bool selectCue(const QString &id);
     bool updateCue(const QString &id,const QString &name,const QList<CueStep> &steps,QString *error=nullptr);
     bool removeCue(const QString &id);
@@ -58,10 +66,12 @@ private:
     Choices layouts_,hotkeys_;
     Dispatch applyLayout_,triggerHotkey_;
     RecipeDispatch recipeDispatch_;
+    NativeChoices nativeChoices_;
+    NativeDispatch nativeDispatch_;
     QList<Cue> cues_;
     QTimer timer_;
     QList<CueStep> activeSteps_;
-    int cursor_=0, dispatched_=0, verified_=0;
+    int cursor_=0, dispatched_=0, verified_=0,nativeCompleted_=0;
     bool running_=false;
     QString status_="Ready";
     QPointer<QWidget> manager_;

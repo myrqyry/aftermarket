@@ -146,7 +146,7 @@ void replay(const char *data){
     if(!apply(QJsonDocument::fromJson(QByteArray(data?data:"")).object()))
         blog(LOG_WARNING,"[aftermarket] mixer history skipped: source or value changed");
 }
-bool change(const Group &g,const QString &scope,const QString &kind,double value){
+bool change(const Group &g,const QString &scope,const QString &kind,double value,bool execute=true){
     if(scope!=collection()||scope.isEmpty())return false;
     QJsonArray before,after;
     // Resolve all sources before mutating any. Missing group members are
@@ -167,7 +167,7 @@ bool change(const Group &g,const QString &scope,const QString &kind,double value
         before.append(QJsonObject{{"uuid",id},{"expected",next},{"desired",old}});
         after.append(QJsonObject{{"uuid",id},{"expected",old},{"desired",next}});
     }
-    if(after.isEmpty())return true;
+    if(!execute||after.isEmpty())return true;
     const QJsonObject undo{{"collection",scope},{"kind",kind},{"rows",before}};
     const QJsonObject redo{{"collection",scope},{"kind",kind},{"rows",after}};
     if(!apply(redo))return false;
@@ -261,6 +261,13 @@ QList<CommandChoice> mixerGroupCommands(const QString &file){
     for(const auto &g:groups)for(const auto &action:groupActions)
         result.append({commandId(scope,g,action),QString(action.label)+" · "+g.name,"Mixer groups",true});
     return result;
+}
+bool validateMixerGroupCommand(const QString &file,const QString &id){
+    const auto scope=collection();QJsonObject root;Groups groups;
+    if(!id.startsWith("mixer-group:")||!readGroups(file,scope,root,groups))return false;
+    for(const auto &g:groups)for(const auto &action:groupActions)
+        if(commandId(scope,g,action)==id)return change(g,scope,action.kind,action.value,false);
+    return false;
 }
 bool runMixerGroupCommand(const QString &file,const QString &id){
     const auto scope=collection();QJsonObject root;Groups groups;

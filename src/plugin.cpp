@@ -1091,6 +1091,7 @@ static void frontendEvent(enum obs_frontend_event event, void *) {
     }
     if(event==OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGING||
        event==OBS_FRONTEND_EVENT_SCENE_COLLECTION_CLEANUP){
+        if(cueDeck)cueDeck->cancel();
         delete diagnosticsDashboard.data();
         delete historicalReview.data();
     }
@@ -1104,6 +1105,7 @@ static void frontendEvent(enum obs_frontend_event event, void *) {
     }
     if(quickFind&&(event==OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGING||event==OBS_FRONTEND_EVENT_SCENE_COLLECTION_CLEANUP))
         quickFind->invalidateCollection();
+    if(cueDeck&&event==OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGED)cueDeck->refreshPage();
     switch(event){
       case OBS_FRONTEND_EVENT_STREAMING_STARTING:case OBS_FRONTEND_EVENT_STREAMING_STOPPING:restartingOutputs|=1;break;
       case OBS_FRONTEND_EVENT_STREAMING_STARTED:case OBS_FRONTEND_EVENT_STREAMING_STOPPED:restartingOutputs&=~1u;break;
@@ -1152,6 +1154,88 @@ static void frontendEvent(enum obs_frontend_event event, void *) {
 }
 MODULE_EXPORT const char *obs_module_name(void) { return "Aftermarket"; }
 MODULE_EXPORT const char *obs_module_description(void) { return "Native OBS interface customization, workspace controls and audio routing"; }
+// Use the same native collection filename identity as mixer groups. A
+// display-name change is not a new collection; copies have separate tokens.
+static QString cueCollection(){
+    auto *cfg=obs_frontend_get_user_config();
+    const auto *token=cfg?config_get_string(cfg,"Basic","SceneCollectionFile"):nullptr;
+    return token?QString::fromUtf8(token):QString{};
+}
+static bool cueAudio(obs_source_t *source){
+    return source&&!obs_source_removed(source)&&!obs_obj_is_private(source)&&
+        obs_source_get_type(source)==OBS_SOURCE_TYPE_INPUT&&
+        (obs_source_get_output_flags(source)&OBS_SOURCE_AUDIO);
+}
+static bool cueScene(obs_source_t *source){
+    if(!source||obs_source_removed(source)||obs_source_get_type(source)!=OBS_SOURCE_TYPE_SCENE)return false;
+    auto *canvas=obs_source_get_canvas(source);
+    if(!canvas)return false;
+    const bool main=bool(obs_canvas_get_flags(canvas)&MAIN);
+    obs_canvas_release(canvas);
+    return main;
+}
+static QList<augment::NativeCueChoice> nativeCueChoices(const QString &groupFile){
+    QList<augment::NativeCueChoice> out;
+    const auto scope=cueCollection();if(scope.isEmpty())return out;
+    obs_frontend_source_list scenes{};obs_frontend_get_scenes(&scenes);
+    for(size_t i=0;i<scenes.sources.num;++i){
+        auto *source=scenes.sources.array[i];if(!cueScene(source))continue;
+        const auto id=QString::fromUtf8(obs_source_get_uuid(source)),name=QString::fromUtf8(obs_source_get_name(source));
+        if(!id.isEmpty())out.append({{"scene",id,0,scope},"Switch to "+name,"Scenes (preview in Studio Mode)"});
+    }
+    obs_frontend_source_list_free(&scenes);
+    struct AudioChoices{QList<augment::NativeCueChoice> &out;QString scope;};
+    AudioChoices data{out,scope};
+    obs_enum_sources([](void *opaque,obs_source_t *source){
+        if(!cueAudio(source))return true;
+        auto &data=*static_cast<AudioChoices*>(opaque);
+        const auto id=QString::fromUtf8(obs_source_get_uuid(source)),name=QString::fromUtf8(obs_source_get_name(source));
+        if(id.isEmpty())return true;
+        for(const auto &action:QList<QPair<QString,QString>>{{"mute","Mute "},{"unmute","Unmute "},{"toggle","Toggle mute: "}})
+            data.out.append({{"source_mute",id+":"+action.first,0,data.scope},action.second+name,"Audio sources"});
+        return true;
+    },&data);
+    for(const auto &command:augment::mixerGroupCommands(groupFile))
+        out.append({{"mixer_group",command.id,0,scope},command.label,command.group});
+    return out;
+}
+static QString nativeCueDispatch(const QString &groupFile,const augment::CueStep &step,bool apply){
+    if(!frontendReady||!uiActive)return "Aftermarket unavailable";
+    if(step.collection.isEmpty()||cueCollection()!=step.collection)return "Action unavailable in current scene collection";
+    if(step.type=="mixer_group"){
+        if(!augment::validateMixerGroupCommand(groupFile,step.target))return "Mixer group unavailable, member missing or gain limit exceeded";
+        if(apply&&!augment::runMixerGroupCommand(groupFile,step.target))return "Mixer group dispatch failed";
+        return {};
+    }
+    if(step.type=="scene"){
+        OBSSourceAutoRelease source=obs_get_source_by_uuid(step.target.toUtf8().constData());
+        if(!cueScene(source))return "Scene unavailable in current collection";
+        obs_frontend_source_list scenes{};obs_frontend_get_scenes(&scenes);
+        bool present=false;for(size_t i=0;i<scenes.sources.num;++i)if(scenes.sources.array[i]==source)present=true;
+        obs_frontend_source_list_free(&scenes);
+        if(!present)return "Scene unavailable in current collection";
+        if(apply){
+            if(obs_frontend_preview_program_mode_active())obs_frontend_set_current_preview_scene(source);
+            else obs_frontend_set_current_scene(source);
+        }
+        return {};
+    }
+    if(step.type=="source_mute"){
+        const auto parts=step.target.split(':');
+        if(parts.size()!=2)return "Invalid source mute action";
+        OBSSourceAutoRelease source=obs_get_source_by_uuid(parts[0].toUtf8().constData());
+        if(!cueAudio(source))return "Missing audio source";
+        if(parts[1]!="mute"&&parts[1]!="unmute"&&parts[1]!="toggle")return "Invalid source mute action";
+        if(apply){
+            const bool desired=parts[1]=="toggle"?!obs_source_muted(source):parts[1]=="mute";
+            obs_source_set_muted(source,desired);
+            if(obs_source_muted(source)!=desired)return "Source mute readback failed";
+            obs_frontend_save();
+        }
+        return {};
+    }
+    return "Unsupported native action";
+}
 MODULE_EXPORT bool obs_module_load(void) {
     auto *app = qobject_cast<QApplication *>(QCoreApplication::instance());
     if (!app || app->thread() != QThread::currentThread()) return false;
@@ -1198,6 +1282,10 @@ MODULE_EXPORT bool obs_module_load(void) {
             return list;
         },
         [](const QString &id){return frontendReady&&nativeActions&&nativeActions->triggerHotkey(id);});
+    const auto cueGroupFile=QDir(folder).filePath("mixer-groups.json");
+    cueDeck->setNativeActions([cueGroupFile]{
+        return frontendReady&&uiActive?nativeCueChoices(cueGroupFile):QList<augment::NativeCueChoice>{};
+    },[cueGroupFile](const augment::CueStep &step,bool apply){return nativeCueDispatch(cueGroupFile,step,apply);});
     cueDeck->setRecipeDispatch([](const QString &payload,bool apply)->QString{
         if(!frontendReady||!uiActive)return "Aftermarket unavailable";
         auto *main=static_cast<QWidget*>(obs_frontend_get_main_window());

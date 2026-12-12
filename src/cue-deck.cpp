@@ -45,12 +45,27 @@ bool validId(const QString &id){
     return pattern.match(id).hasMatch();
 }
 QString newId(){return QUuid::createUuid().toString(QUuid::WithoutBraces);}
+bool nativeType(const QString &type){return type=="scene"||type=="source_mute"||type=="mixer_group";}
+bool nativeTarget(const CueStep &step){
+    if(step.type=="scene")return validId(step.target);
+    if(step.type=="source_mute"){
+        const auto parts=step.target.split(':');
+        return parts.size()==2&&validId(parts[0])&&(parts[1]=="mute"||parts[1]=="unmute"||parts[1]=="toggle");
+    }
+    static const QRegularExpression group("^mixer-group:[a-f0-9]{64}:(mute|unmute|gain-up|gain-down)$");
+    return step.type=="mixer_group"&&group.match(step.target).hasMatch();
+}
+QString nativeName(const QString &type){return type=="scene"?"Scene":type=="source_mute"?"Source mute":"Mixer group";}
 QString stepsError(const QList<CueStep> &steps){
     if(steps.size()>kMaxSteps)return "A cue can contain at most 48 steps.";
     int wait=0,index=0;
     for(const auto &step:steps){
         const auto prefix=QString("Step %1: ").arg(++index);
-        if(step.type=="wait"){
+        if(nativeType(step.type)){
+            if(step.delayMs!=0||step.collection.trimmed().isEmpty()||step.collection.size()>1024||!nativeTarget(step))
+                return prefix+"Choose a valid collection-scoped "+nativeName(step.type)+" action.";
+        }else if(!step.collection.isEmpty())return prefix+"Unexpected collection scope.";
+        else if(step.type=="wait"){
             if(!step.target.isEmpty()||step.delayMs<1||step.delayMs>kMaxWaitMs)return prefix+"Wait must be between 1 and 30,000 milliseconds, without an action target.";
             wait+=step.delayMs;
             if(wait>kMaxTotalWait)return "Total wait time cannot exceed 120 seconds.";
@@ -66,7 +81,12 @@ QString stepsError(const QList<CueStep> &steps){
 }
 bool validStepsData(const QList<CueStep> &steps){return stepsError(steps).isEmpty();}
 QString stepLabel(const CueStep &step,const QList<CueChoice> &layouts,
-                  const QList<CueChoice> &hotkeys){
+                  const QList<CueChoice> &hotkeys,const QList<NativeCueChoice> &native){
+    if(nativeType(step.type)){
+        for(const auto &choice:native)if(choice.step.type==step.type&&choice.step.target==step.target&&choice.step.collection==step.collection)
+            return choice.group+" · "+choice.name;
+        return nativeName(step.type)+" unavailable in current collection · "+step.target.left(96);
+    }
     if(step.type=="wait")return QString("Wait %1 ms").arg(step.delayMs);
     if(step.type=="soma_recipe_v1"){
         const auto recipe=synapse::cue_v1::decode(step.target);
@@ -138,7 +158,8 @@ bool CueDeck::reload(){
             if(!std::isfinite(delay)||delay<0||delay>kMaxWaitMs||
                std::floor(delay)!=delay)return false;
             cue.steps.append({step.value("type").toString(),
-                    step.value("target").toString(),int(delay)});
+                    step.value("target").toString(),int(delay),step.value("collection").toString()});
+            if(step.contains("collection")&&!step.value("collection").isString())return false;
         }
         if(!validSteps(cue.steps))return false;
         parsed.append(cue);
@@ -151,9 +172,11 @@ bool CueDeck::save() const{
     QJsonArray array;
     for(const auto &cue:cues_){
         QJsonArray steps;
-        for(const auto &item:cue.steps)
-            steps.append(QJsonObject{{"type",item.type},{"target",item.target},
-                                     {"delayMs",item.delayMs}});
+        for(const auto &item:cue.steps){
+            QJsonObject row{{"type",item.type},{"target",item.target},{"delayMs",item.delayMs}};
+            if(!item.collection.isEmpty())row["collection"]=item.collection;
+            steps.append(row);
+        }
         array.append(QJsonObject{{"id",cue.id},{"name",cue.name},{"steps",steps}});
     }
     QSaveFile f(path_);
@@ -211,6 +234,11 @@ bool CueDeck::preflight(const Cue &cue,bool manual){
     const auto keys=hotkeys_?hotkeys_():QList<CueChoice>{};
     for(const auto &step:cue.steps){
         if(step.type=="wait")continue;
+        if(nativeType(step.type)){
+            const auto error=nativeDispatch_?nativeDispatch_(step,false):QString("Native action provider unavailable");
+            if(!error.isEmpty()){announce("Native action preflight failed · "+error);return false;}
+            continue;
+        }
         if(step.type=="soma_recipe_v1"){
             if(!manual){announce("Soma recipe cues require explicit manual playback");return false;}
             if(!recipeDispatch_){announce("Soma recipe provider unavailable");return false;}
@@ -233,7 +261,7 @@ bool CueDeck::run(const QString &id,bool manual){
     for(const auto &cue:cues_)if(cue.id==id){
         if(!preflight(cue,manual))return false;
         activeSteps_=cue.steps;
-        cursor_=0;dispatched_=0;verified_=0;running_=true;
+        cursor_=0;dispatched_=0;verified_=0;nativeCompleted_=0;running_=true;
         announce("Running · "+cue.name);
         advance();
         return true;
@@ -244,6 +272,15 @@ void CueDeck::advance(){
     while(running_&&cursor_<activeSteps_.size()){
         const auto step=activeSteps_[cursor_++];
         if(step.type=="wait"){timer_.start(step.delayMs);return;}
+        if(nativeType(step.type)){
+            const auto error=nativeDispatch_?nativeDispatch_(step,true):QString("Native action provider unavailable");
+            if(!running_)return;
+            if(!error.isEmpty()){
+                timer_.stop();running_=false;activeSteps_.clear();
+                announce("Native action stopped · "+error);return;
+            }
+            ++nativeCompleted_;continue;
+        }
         if(step.type=="soma_recipe_v1"){
             const auto error=recipeDispatch_?recipeDispatch_(step.target,true):QString("Soma provider unavailable");
             if(!running_)return; // A synchronous frontend event may cancel the cue.
@@ -254,6 +291,7 @@ void CueDeck::advance(){
             ++verified_;continue;
         }
         const bool ok=step.type=="layout"?applyLayout_(step.target):triggerHotkey_(step.target);
+        if(!running_)return;
         if(!ok){
             timer_.stop();running_=false;activeSteps_.clear();
             announce("Dispatch failed · "+step.type+" "+step.target);
@@ -263,13 +301,13 @@ void CueDeck::advance(){
     }
     if(running_){
         running_=false;activeSteps_.clear();
-        announce(QString("Completed · %1 action(s) dispatched (effects not confirmed); %2 Soma recipe block(s) verified").arg(dispatched_).arg(verified_));
+        announce(QString("Completed · %1 action(s) dispatched (effects not confirmed); %2 Soma recipe block(s) verified; %3 native action(s) issued").arg(dispatched_).arg(verified_).arg(nativeCompleted_));
     }
 }
 void CueDeck::cancel(){
     if(!running_)return;
     timer_.stop();running_=false;activeSteps_.clear();
-    announce(QString("Stopped · %1 action(s) already dispatched; %2 Soma recipe block(s) verified").arg(dispatched_).arg(verified_));
+    announce(QString("Stopped · %1 action(s) already dispatched; %2 Soma recipe block(s) verified; %3 native action(s) issued").arg(dispatched_).arg(verified_).arg(nativeCompleted_));
 }
 void CueDeck::announce(const QString &status){status_=status;changed();}
 void CueDeck::changed(){if(refreshManager_)refreshManager_();}
@@ -296,17 +334,20 @@ bool CueDeck::editCue(QWidget *owner,const QString &id){
         const int old=list->currentRow();list->clear();
         const auto layouts=layouts_?layouts_():QList<CueChoice>{};
         const auto hotkeys=hotkeys_?hotkeys_():QList<CueChoice>{};
+        const auto native=nativeChoices_?nativeChoices_():QList<NativeCueChoice>{};
         for(int i=0;i<steps.size();++i)
-            list->addItem(QString("%1. ").arg(i+1)+stepLabel(steps[i],layouts,hotkeys));
+            list->addItem(QString("%1. ").arg(i+1)+stepLabel(steps[i],layouts,hotkeys,native));
         if(!steps.isEmpty())list->setCurrentRow(qBound(0,old,steps.size()-1));
     };
     auto *buttons=new QHBoxLayout();
     auto *addLayout=new QPushButton("+ Layout",&dialog);
     auto *addHotkey=new QPushButton("+ Hotkey",&dialog);
     auto *addWait=new QPushButton("+ Wait",&dialog);
+    auto *addNative=new QPushButton("+ Scene / Audio",&dialog);
+    addNative->setObjectName("aftermarket-cue-native");
     auto *up=new QPushButton("Up",&dialog),*down=new QPushButton("Down",&dialog);
     auto *remove=new QPushButton("Remove",&dialog);
-    for(auto *b:{addLayout,addHotkey,addWait,up,down,remove})buttons->addWidget(b);
+    for(auto *b:{addLayout,addHotkey,addNative,addWait,up,down,remove})buttons->addWidget(b);
     root->addLayout(buttons);
     QObject::connect(addLayout,&QPushButton::clicked,&dialog,[&]{
         const auto target=choose(&dialog,"Add layout action",layouts_);
@@ -315,6 +356,14 @@ bool CueDeck::editCue(QWidget *owner,const QString &id){
     QObject::connect(addHotkey,&QPushButton::clicked,&dialog,[&]{
         const auto target=choose(&dialog,"Add OBS or plugin hotkey",hotkeys_);
         if(!target.isEmpty()&&steps.size()<kMaxSteps){steps.append({"hotkey",target,0});rebuild();}
+    });
+    QObject::connect(addNative,&QPushButton::clicked,&dialog,[&]{
+        const auto native=nativeChoices_?nativeChoices_():QList<NativeCueChoice>{};
+        QList<ActionChoice> choices;
+        for(int i=0;i<native.size();++i)choices.append({QString::number(i),native[i].name,native[i].group});
+        const auto selected=chooseAction(&dialog,"Add scene or audio action",choices);
+        bool ok=false;const int index=selected.toInt(&ok);
+        if(ok&&index>=0&&index<native.size()&&steps.size()<kMaxSteps){steps.append(native[index].step);rebuild();}
     });
     QObject::connect(addWait,&QPushButton::clicked,&dialog,[&]{
         bool ok=false;
@@ -337,7 +386,7 @@ bool CueDeck::editCue(QWidget *owner,const QString &id){
         if(i>=0&&i<steps.size()){steps.removeAt(i);rebuild();}
     });
     auto *hint=new QLabel("A hotkey dispatch can start an OBS effect or change what's on air. "
-                          "Cue completion means actions were issued—not that an effect finished.",&dialog);
+                          "Cue completion means actions were issued—not that a transition or effect finished.",&dialog);
     hint->setWordWrap(true);root->addWidget(hint);
     auto *bottom=new QDialogButtonBox(QDialogButtonBox::Save|QDialogButtonBox::Cancel,&dialog);
     root->addWidget(bottom);
@@ -414,7 +463,8 @@ QWidget *CueDeck::createPage(QWidget *parent){
         if(it!=cues_.end()){
             const auto layouts=layouts_?layouts_():QList<CueChoice>{};
             const auto hotkeys=hotkeys_?hotkeys_():QList<CueChoice>{};
-            for(const auto &step:it->steps)labels<<stepLabel(step,layouts,hotkeys);
+            const auto native=nativeChoices_?nativeChoices_():QList<NativeCueChoice>{};
+            for(const auto &step:it->steps)labels<<stepLabel(step,layouts,hotkeys,native);
         }
         detail->clear();
         for(int i=0;i<labels.size();++i){

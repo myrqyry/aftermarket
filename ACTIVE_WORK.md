@@ -1,5 +1,13 @@
 # Active work
 
+## 2026-12-11 — E-01 native Cue Deck actions
+
+- Implemented the ranked three-step MVP from the supplied E-01 specification: scene, source_mute (mute/unmute/toggle), mixer_group (existing mute/unmute/gain +/-3 dB commands), shared searchable + Scene / Audio picker, no dummy hotkeys. New native steps preserve the version-1 envelope and add a required collection filename token; existing three-field steps remain readable. Native UUID and main-canvas scene-list validation, public audio input validation, and shared mixer-group member/headroom validation before any step dispatch and again at dispatch. Studio Mode selects preview; normal mode selects program. Collection change cancels pending cue steps and refreshes labels; issued steps not rolled back. Native counts do not claim finished transitions. Scene-item visibility outside ranked three-step MVP.
+- RED missing typed model/collection API; GREEN persistence, invalid IDs/scope, missing audio, wrong collection, and target removal after delay. Final full build and 61/61 CTests. Native isolated OBS 8/8 (actual picker creates scene -> 500 ms wait -> mic unmute -> mixer group +3 dB; checks authoring inert, wait ordering, actual scene/mute/gain, Studio preview-only, missing member/source preflight blocks scene). Logs /tmp/am-e01-{red,model-build,build,tests,native,final-build,final-tests,final-native}.log; final root /tmp/am-cue-deck.vEYKaB. Collection-change cancellation and mute/toggle variants not separately exercised in native fixture; Linux X11 only.
+- Existing native mixer-group regression: both current binary and preserved pre-E01 module from /tmp/am-filter-graph.QTQCLA passed first 21 checks (group operations, gain, sync, pan, native undo/redo) then command_field=0; remaining four Command Center checks skipped. Reproduced baseline; no claim that full group probe passed, no unrelated production or fixture change. Evidence /tmp/am-e01-group-{regression,baseline}.log. New cue probe exercised actual existing group gain path successfully.
+- E-01 ranked MVP complete. Docs/backlog updated. Next ranked E-53 native AudioBus undo/redo. Local checkpoint only, no install or push.
+
+
 ## 2026-12-11 — E-21 geometry reuse and measured qualification
 
 - Incremental reflow retains graphics items by semantic keys: native and auxiliary socket tags, directed cable endpoint/media identities and node drag grips/lines. Recompute paths, rects, styles and metadata, remove unmatched old items; full reload remains scene clear. RED previous module failed reflow_socket_reused, reflow_edge_reused and reflow_grip_reused; GREEN all three marker-based identity checks and geometry positions passed.
