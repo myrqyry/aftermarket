@@ -109,7 +109,9 @@ private:
  void cancelDrag();
  void rebuild(bool retainCards=false,const QSet<QString>&discard={});
  QWidget *makePropertyForm(QWidget *parent,const QString &id,const FilterGraphSettings &model);
- void queueRebuild();
+ void queueRebuild(const QSet<QString>&discard={});
+ QSet<QString> queuedDiscard_;
+ bool queuedFull_=false;
  void syncSettings(const QString &force={});
  void queueSettingsSync(const QString &id);
 };

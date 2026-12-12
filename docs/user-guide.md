@@ -907,9 +907,10 @@ and reflows the graph geometry. Adding, removing or reordering filters on
 the same source also retains unchanged non-auxiliary cards by native filter
 UUID; cards whose metadata or automatic expansion policy changes are
 recreated. Auxiliary cards are refreshed conservatively when the chain
-changes, and auxiliary-port changes still use the full rebuild path.
-Color, file, font and multiline dialogs retain the settings revision
-captured when opened.
+changes. A changed auxiliary binding, source eligibility, shader or route
+invalidates only the affected filter card; unchanged neighboring cards are
+retained while ports and wires are recalculated. Color, file, font and
+multiline dialogs retain the settings revision captured when opened.
 
 Alternatively, open **Docks → Source Inspector** and click Graph next to
 Search filters. This uses the same canvas and saves positions in the same

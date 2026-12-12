@@ -1,5 +1,12 @@
 # Active work
 
+## 2026-12-11 — E-21 targeted auxiliary card invalidation
+
+- Coalesce selective card invalidations; explicit full reload takes precedence. Auxiliary revision changes, binding/disconnection and source eligibility changes replace only affected filter cards via common snapshot/reflow path, preserving unrelated card/widget identities. Native binding validation and undo semantics unchanged.
+- RED old HyperShader module path: original 12 native checks passed, new neighbor identity failed. Initial expanded test fixture missed the wire because disabled neighbor increased canvas height; corrected gesture framing to fit endpoints, then reproduced isolated identity loss. GREEN 61/61 CTests, 100/100 general native graph, 13/13 HyperShader texture checks (real pixels), 11/11 HyperDSP dynamics and 12/12 graph builder sidechain checks (real audio RMS dry 0.282843, wet 0.141419 and 0.141756 respectively). All three companion tests preserve neighboring card through binding, history, disconnect and stale route/source/schema changes. Companion binaries copied from current installed directories into disposable OBS profiles. Evidence /tmp/am-e21-aux-red2.log, /tmp/am-e21-aux-{build,tests,green,general}.log, /tmp/am-e21-{sidechain,builder-sidechain}-green.log.
+- Remaining E-21: affected auxiliary card still reconstructed; finer form reuse, in-place modal value changes, geometry decoration reuse and performance benchmarks remain. Linux X11 qualification only. Docs updated; local checkpoint, no installation or push.
+
+
 ## 2026-12-11 — E-21 incremental filter chain reconciliation
 
 - Same-source filter add/remove/reorder reconciles existing non-auxiliary cards by native UUID and unchanged row metadata. Remove obsolete card/revision/model/auxiliary entries, preserve unchanged widget/proxy identities and selection, create only missing cards and rerun the common geometry pass. Source identity/media changes and pending full rebuild retain conservative reset. Auxiliary cards are reconstructed on topology changes, and crossing the 12-filter automatic expansion threshold invalidates affected cards; threshold logic inspected but not separately exercised by native fixture.

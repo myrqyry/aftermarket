@@ -308,9 +308,18 @@ void FilterGraphView::setSelected(const QString&id){
  }
  if(minimap_&&minimap_->isVisible())minimap_->update();
 }
-void FilterGraphView::queueRebuild(){
- if(queued_)return;queued_=true;
- QTimer::singleShot(0,this,[this]{queued_=false;if(isVisible())rebuild();});
+void FilterGraphView::queueRebuild(const QSet<QString>&discard){
+ // An explicit full reload supersedes any coalesced card invalidations.
+ if(discard.isEmpty()){queuedFull_=true;queuedDiscard_.clear();}
+ else if(!queuedFull_)queuedDiscard_.unite(discard);
+ if(queued_)return;
+ queued_=true;
+ QTimer::singleShot(0,this,[this]{
+  const auto discard=queuedDiscard_;
+  const bool full=queuedFull_;
+  queued_=false;queuedFull_=false;queuedDiscard_.clear();
+  if(isVisible())rebuild(!full,discard);
+ });
 }
 void FilterGraphView::refreshSettings(){
  if(!isVisible()||!wireTag_.isEmpty()||!dragId_.isEmpty())return;
@@ -325,9 +334,11 @@ void FilterGraphView::refreshSettings(){
  if(!auxRefresh_.isValid()||auxRefresh_.elapsed()>=1500){
   auxRefresh_.restart();
   const auto colors=readNodeColors();if(colors!=nodeColors_){nodeColors_=colors;for(auto it=cards_.begin();it!=cards_.end();++it)static_cast<NodeCard*>(it.value())->setAccent(colors.value(it.key()));updateMinimap();}
+  QSet<QString> invalid;
   for(const auto&r:rows_)if(filterGraphAuxSupported(r.type)){
-   if(readFilterGraphAux(owner_,r.id)!=auxiliary_.value(r.id)){queueRebuild();return;}
+   if(readFilterGraphAux(owner_,r.id)!=auxiliary_.value(r.id))invalid.insert(r.id);
   }
+  if(!invalid.isEmpty()){queueRebuild(invalid);return;}
  }
  if(!filterGraphRevisionsMatch(owner_,revisions_))syncSettings();
 }
@@ -341,16 +352,18 @@ void FilterGraphView::syncSettings(const QString &force){
  if(rebuilding_||queued_||!isVisible())return;
  if(!wireTag_.isEmpty()||!dragId_.isEmpty()){if(!force.isEmpty())queueRebuild();return;}
  QHash<QString,FilterGraphSettings> changed;
- QSet<QString> replaceForms;
+ QSet<QString> replaceForms,replaceCards;
  // Validate all affected snapshots before updating any visible controls.
  for(const auto &row:rows_){
   const auto &id=row.id;
   if(!revisions_.contains(id))continue;
   const auto current=filterGraphRevision(owner_,id);
   if(current==revisions_.value(id)&&id!=force)continue;
-  if(current.isEmpty()||!models_.contains(id)||!cards_.contains(id)||filterGraphAuxSupported(row.type)){
-   queueRebuild();return;
-  }
+  if(current.isEmpty()||!cards_.contains(id)){queueRebuild();return;}
+  // Auxiliary schema and source eligibility are read together by the
+  // shared snapshot builder. Replace this card only, never its neighbors.
+  if(filterGraphAuxSupported(row.type)){replaceCards.insert(id);continue;}
+  if(!models_.contains(id)){queueRebuild();return;}
   auto model=readFilterGraphSettings(owner_,id);
   const auto &old=models_[id];
   if(model.revision.isEmpty()||model.revision!=current){queueRebuild();return;}
@@ -399,7 +412,7 @@ void FilterGraphView::syncSettings(const QString &force){
   }
   revisions_.insert(id,model.revision);models_.insert(id,model);
  }
- if(!replaceForms.isEmpty())rebuild(true);
+ if(!replaceForms.isEmpty()||!replaceCards.isEmpty())rebuild(true,replaceCards);
 }
 QWidget *FilterGraphView::makePropertyForm(QWidget *parent,const QString &id,const FilterGraphSettings &model){
  const auto owner=owner_;
@@ -686,7 +699,7 @@ void FilterGraphView::rebuild(bool retainCards,const QSet<QString>&discard){
      auto*desc=plain(slot.label+" · "+binding,line);row->addWidget(desc,1);
      if(slot.mode==2){
       auto*clear=new QPushButton("×",line);clear->setObjectName(controlName(id,"aux-clear-"+QString::number(slot.index)));clear->setToolTip(slot.removesRoute?"Remove this sidechain route (undo restores it)":slot.media==OBS_SOURCE_AUDIO?"Disconnect sidechain source":"Disconnect texture source");clear->setFixedWidth(24);row->addWidget(clear);
-      connect(clear,&QPushButton::clicked,this,[this,owner,id,i=slot.index,rev]{if(owner_==owner&&bindAux)bindAux(owner,id,i,{},rev);queueRebuild();});
+      connect(clear,&QPushButton::clicked,this,[this,owner,id,i=slot.index,rev]{if(owner_==owner&&bindAux){bindAux(owner,id,i,{},rev);queueRebuild({id});}});
      }
      l->addWidget(line);
     }
@@ -1126,7 +1139,7 @@ void FilterGraphView::mouseReleaseEvent(QMouseEvent*e){
   const auto auxRevision=revisions_.value(auxFilter);
   const auto owner=dragOwner_;const auto expected=dragOrder_;
   cancelDrag();if(valid&&reorder)reorder(owner,id,expected,target);
-  else if(auxValid&&bindAux){bindAux(owner,auxFilter,auxSlot,auxSource,auxRevision);queueRebuild();}
+  else if(auxValid&&bindAux){bindAux(owner,auxFilter,auxSlot,auxSource,auxRevision);queueRebuild({auxFilter});}
   e->accept();return;
  }
  if(dragId_.isEmpty()){QGraphicsView::mouseReleaseEvent(e);return;}

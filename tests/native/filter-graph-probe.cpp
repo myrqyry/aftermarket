@@ -153,10 +153,12 @@ static void auxiliaryProbe(){
  obs_data_set_string(settings,"shader_file","shaders/root/filter.spatial_studio.effect");
  obs_data_set_int(settings,"param_environment_mode",1);obs_data_set_double(settings,"param_panel_opacity",0);
  auto*filter=obs_source_create_private("hypershader_filter","Spatial aux",settings);obs_data_release(settings);
- auto finish=[&]{if(filter)obs_source_release(filter);if(parent)obs_source_release(parent);if(texture)obs_source_release(texture);if(scene)obs_source_release(scene);if(m)m->close();};
+ auto *neighbor=obs_source_create_private("color_filter_v2","Unchanged graph neighbor",nullptr);
+ auto finish=[&]{if(neighbor)obs_source_release(neighbor);if(filter)obs_source_release(filter);if(parent)obs_source_release(parent);if(texture)obs_source_release(texture);if(scene)obs_source_release(scene);if(m)m->close();};
  if(!d||!sc||!parent||!texture||!filter){check("aux_setup",false);finish();return;}
  auto*item=obs_scene_add(sc,parent);auto*textureItem=obs_scene_add(sc,texture);
  obs_sceneitem_select(textureItem,false);obs_sceneitem_select(item,true);obs_source_filter_add(parent,filter);
+ if(neighbor){obs_source_set_enabled(neighbor,false);obs_source_filter_add(parent,neighbor);obs_source_filter_set_index(parent,filter,0);}
  obs_source_inc_showing(texture);wait(2000);
  d->show();d->setFloating(true);d->resize(1300,800);wait(950);
  auto*t=d->findChild<QPushButton*>("aftermarket-inspect-filter-graph-toggle");
@@ -164,12 +166,22 @@ static void auxiliaryProbe(){
  auto*v=d->findChild<QGraphicsView*>("aftermarket-filter-graph");
  auto uid=[](obs_source_t*f){return QString::fromUtf8(obs_source_get_uuid(f));};
  auto port=[&](const QString&tag){if(v)for(auto*item:v->scene()->items())if(item->data(0).toString()==tag)return item;return static_cast<QGraphicsItem*>(nullptr);};
+ auto neighborControl=[&]()->QWidget*{
+  if(v&&neighbor)for(auto*item:v->scene()->items())if(auto*p=qgraphicsitem_cast<QGraphicsProxyWidget*>(item))
+   if(auto*w=p->widget()->findChild<QWidget*>("aftermarket-graph-"+uid(neighbor)+"-select"))return w;
+  return nullptr;
+ };
+ QPointer<QWidget> neighborIdentity=neighborControl();
  const auto input="am-aux-in:"+uid(filter)+":0",output="am-aux-out:"+uid(texture);
  check("aux_dynamic_slots",port(input)&&port("am-aux-in:"+uid(filter)+":3")&&!port("am-aux-in:"+uid(filter)+":4"));
  check("aux_safe_source",port(output)&&!port("am-aux-out:"+uid(parent)));
  auto wire=[&](const QString&from,const QString&to,std::function<void()> concurrent={}){
   auto*g=port(from),*h=port(to);if(!g||!h)return false;
-  v->centerOn((g->sceneBoundingRect().center()+h->sceneBoundingRect().center())/2);
+  const auto a=g->sceneBoundingRect().center(),b=h->sceneBoundingRect().center();
+  const auto delta=b-a;
+  const qreal scale=std::min({1.,(v->viewport()->width()-40.)/std::max(1.,std::abs(delta.x())),(v->viewport()->height()-40.)/std::max(1.,std::abs(delta.y()))});
+  v->resetTransform();v->scale(scale,scale);
+  v->centerOn((a+b)/2);
   auto start=v->mapFromScene(g->sceneBoundingRect().center()),end=v->mapFromScene(h->sceneBoundingRect().center());
   if(!v->viewport()->rect().contains(start)||!v->viewport()->rect().contains(end))return false;
   auto send=[&](QEvent::Type type,QPoint pos,Qt::MouseButton button,Qt::MouseButtons buttons){QMouseEvent e(type,QPointF(pos),QPointF(v->viewport()->mapToGlobal(pos)),button,buttons,Qt::NoModifier);QApplication::sendEvent(v->viewport(),&e);};
@@ -218,7 +230,8 @@ static void auxiliaryProbe(){
  obs_data_set_string(newSettings,"shader_file","shaders/root/filter.hue_correct.effect");obs_source_update(filter,newSettings);obs_data_release(newSettings);
  wait(2500);
  check("aux_shader_switch",!port(input)&&!port(output));
- obs_source_dec_showing(texture);finish();
+ obs_source_dec_showing(texture);check("aux_neighbor_identity",neighborIdentity&&neighborIdentity==neighborControl());
+ finish();
 }
 static void sidechainProbe(){
  auto*m=static_cast<QMainWindow*>(obs_frontend_get_main_window());
@@ -231,22 +244,34 @@ static void sidechainProbe(){
  auto*settings=obs_data_create();obs_data_set_int(settings,"mode",1);obs_data_set_double(settings,"threshold",0);
  obs_data_set_int(settings,"route1_source",11);obs_data_set_int(settings,"route1_target",5);obs_data_set_double(settings,"route1_amount",-1);
  auto*filter=obs_source_create_private("hyperdsp_dynamics_filter","Sidechain dynamics",settings);obs_data_release(settings);
- auto finish=[&]{if(filter)obs_source_release(filter);if(parent)obs_source_release(parent);if(voice)obs_source_release(voice);if(scene)obs_source_release(scene);if(m)m->close();};
+ auto *neighbor=obs_source_create_private("gain_filter","Unchanged graph neighbor",nullptr);
+ auto finish=[&]{if(neighbor)obs_source_release(neighbor);if(filter)obs_source_release(filter);if(parent)obs_source_release(parent);if(voice)obs_source_release(voice);if(scene)obs_source_release(scene);if(m)m->close();};
  if(!d||!sc||!parent||!voice||!filter){check("side_setup",false);finish();return;}
  auto*item=obs_scene_add(sc,parent);auto*voiceItem=obs_scene_add(sc,voice);obs_sceneitem_select(voiceItem,false);obs_sceneitem_select(item,true);
  obs_source_filter_add(parent,filter);
+ if(neighbor){obs_source_set_enabled(neighbor,false);obs_source_filter_add(parent,neighbor);obs_source_filter_set_index(parent,filter,0);}
  obs_source_set_audio_active(parent,true);obs_source_set_audio_active(voice,true);
  d->show();d->setFloating(true);d->resize(1300,800);wait(950);
  auto*t=d->findChild<QPushButton*>("aftermarket-inspect-filter-graph-toggle");if(t&&!t->isChecked())t->click();wait(350);
  auto*v=d->findChild<QGraphicsView*>("aftermarket-filter-graph");
  auto uid=[](obs_source_t*f){return QString::fromUtf8(obs_source_get_uuid(f));};
  auto port=[&](const QString&tag){if(v)for(auto*item:v->scene()->items())if(item->data(0).toString()==tag)return item;return static_cast<QGraphicsItem*>(nullptr);};
+ auto neighborControl=[&]()->QWidget*{
+  if(v&&neighbor)for(auto*item:v->scene()->items())if(auto*p=qgraphicsitem_cast<QGraphicsProxyWidget*>(item))
+   if(auto*w=p->widget()->findChild<QWidget*>("aftermarket-graph-"+uid(neighbor)+"-select"))return w;
+  return nullptr;
+ };
+ QPointer<QWidget> neighborIdentity=neighborControl();
  const auto input="am-aux-in:"+uid(filter)+":0",output="am-aux-out:"+uid(voice)+":audio";
  check("side_dynamic",port(input)&&port(input)->data(1).toUInt()==OBS_SOURCE_AUDIO&&!port("am-aux-in:"+uid(filter)+":1"));
  check("side_source",port(output)&&!port("am-aux-out:"+uid(parent)+":audio"));
  auto wire=[&](const QString&from,const QString&to,std::function<void()> concurrent={}){
   auto*g=port(from),*h=port(to);if(!g||!h)return false;
-  v->centerOn((g->sceneBoundingRect().center()+h->sceneBoundingRect().center())/2);
+  const auto a=g->sceneBoundingRect().center(),b=h->sceneBoundingRect().center();
+  const auto delta=b-a;
+  const qreal scale=std::min({1.,(v->viewport()->width()-40.)/std::max(1.,std::abs(delta.x())),(v->viewport()->height()-40.)/std::max(1.,std::abs(delta.y()))});
+  v->resetTransform();v->scale(scale,scale);
+  v->centerOn((a+b)/2);
   auto start=v->mapFromScene(g->sceneBoundingRect().center()),end=v->mapFromScene(h->sceneBoundingRect().center());
   if(!v->viewport()->rect().contains(start)||!v->viewport()->rect().contains(end))return false;
   auto send=[&](QEvent::Type type,QPoint pos,Qt::MouseButton button,Qt::MouseButtons buttons){QMouseEvent e(type,QPointF(pos),QPointF(v->viewport()->mapToGlobal(pos)),button,buttons,Qt::NoModifier);QApplication::sendEvent(v->viewport(),&e);};
@@ -284,6 +309,7 @@ static void sidechainProbe(){
  auto*current=obs_source_get_settings(filter);check("side_disconnect",clear&&!bound()&&obs_data_get_int(current,"route1_source")==11&&obs_data_get_int(current,"route1_target")==5&&obs_data_get_double(current,"route1_amount")==-1);obs_data_release(current);
  bool stale=wire(output,input,[&]{auto*s=obs_source_get_settings(filter);obs_data_set_int(s,"route1_source",0);obs_source_update(filter,s);obs_data_release(s);});wait(2200);
  check("side_stale_route",stale&&!bound()&&!port(input)&&!port(output));
+ check("side_neighbor_identity",neighborIdentity&&neighborIdentity==neighborControl());
  finish();
 }
 static void builderSidechainProbe(){
@@ -298,22 +324,34 @@ static void builderSidechainProbe(){
  const QString base=QString::fromUtf8(R"JSON({"schema":1,"nodes":[{"effect":"gain","inputs":[{"source":-1,"weight":1}]}],"output":0,"controls":[{"id":"level","name":"Output level","default":1,"bindings":[{"node":0,"parameter":"gain_db","low":-12,"high":0}]}],"routes":[{"control":"level","source":11,"amount":-1,"channel":"%1"}]})JSON").arg(QString::fromUtf8(obs_source_get_uuid(quiet)));
  auto*settings=obs_data_create();obs_data_set_string(settings,"graph_json",base.toUtf8().constData());
  auto*filter=obs_source_create_private("hyperdsp_graph_filter","Sidechain graph",settings);obs_data_release(settings);
- auto finish=[&]{if(quiet)obs_source_release(quiet);if(filter)obs_source_release(filter);if(parent)obs_source_release(parent);if(voice)obs_source_release(voice);if(scene)obs_source_release(scene);if(m)m->close();};
+ auto *neighbor=obs_source_create_private("gain_filter","Unchanged graph neighbor",nullptr);
+ auto finish=[&]{if(neighbor)obs_source_release(neighbor);if(quiet)obs_source_release(quiet);if(filter)obs_source_release(filter);if(parent)obs_source_release(parent);if(voice)obs_source_release(voice);if(scene)obs_source_release(scene);if(m)m->close();};
  if(!d||!sc||!parent||!voice||!filter){check("builder_side_setup",false);finish();return;}
  auto*item=obs_scene_add(sc,parent);auto*voiceItem=obs_scene_add(sc,voice);obs_sceneitem_select(voiceItem,false);obs_sceneitem_select(item,true);
  obs_source_filter_add(parent,filter);
+ if(neighbor){obs_source_set_enabled(neighbor,false);obs_source_filter_add(parent,neighbor);obs_source_filter_set_index(parent,filter,0);}
  obs_source_set_audio_active(parent,true);obs_source_set_audio_active(voice,true);
  d->show();d->setFloating(true);d->resize(1300,800);wait(950);
  auto*t=d->findChild<QPushButton*>("aftermarket-inspect-filter-graph-toggle");if(t&&!t->isChecked())t->click();wait(350);
  auto*v=d->findChild<QGraphicsView*>("aftermarket-filter-graph");
  auto uid=[](obs_source_t*f){return QString::fromUtf8(obs_source_get_uuid(f));};
  auto port=[&](const QString&tag){if(v)for(auto*item:v->scene()->items())if(item->data(0).toString()==tag)return item;return static_cast<QGraphicsItem*>(nullptr);};
+ auto neighborControl=[&]()->QWidget*{
+  if(v&&neighbor)for(auto*item:v->scene()->items())if(auto*p=qgraphicsitem_cast<QGraphicsProxyWidget*>(item))
+   if(auto*w=p->widget()->findChild<QWidget*>("aftermarket-graph-"+uid(neighbor)+"-select"))return w;
+  return nullptr;
+ };
+ QPointer<QWidget> neighborIdentity=neighborControl();
  const auto input="am-aux-in:"+uid(filter)+":0",output="am-aux-out:"+uid(voice)+":audio";
  check("builder_side_dynamic",port(input)&&port(input)->data(1).toUInt()==OBS_SOURCE_AUDIO&&!port("am-aux-in:"+uid(filter)+":1"));
  check("builder_side_source",port(output)&&!port("am-aux-out:"+uid(parent)+":audio"));
  auto wire=[&](const QString&from,const QString&to,std::function<void()> concurrent={}){
   auto*g=port(from),*h=port(to);if(!g||!h)return false;
-  v->centerOn((g->sceneBoundingRect().center()+h->sceneBoundingRect().center())/2);
+  const auto a=g->sceneBoundingRect().center(),b=h->sceneBoundingRect().center();
+  const auto delta=b-a;
+  const qreal scale=std::min({1.,(v->viewport()->width()-40.)/std::max(1.,std::abs(delta.x())),(v->viewport()->height()-40.)/std::max(1.,std::abs(delta.y()))});
+  v->resetTransform();v->scale(scale,scale);
+  v->centerOn((a+b)/2);
   auto start=v->mapFromScene(g->sceneBoundingRect().center()),end=v->mapFromScene(h->sceneBoundingRect().center());
   if(!v->viewport()->rect().contains(start)||!v->viewport()->rect().contains(end))return false;
   auto send=[&](QEvent::Type type,QPoint pos,Qt::MouseButton button,Qt::MouseButtons buttons){QMouseEvent e(type,QPointF(pos),QPointF(v->viewport()->mapToGlobal(pos)),button,buttons,Qt::NoModifier);QApplication::sendEvent(v->viewport(),&e);};
@@ -355,6 +393,7 @@ static void builderSidechainProbe(){
  check("builder_side_disconnect_undo",clear&&history(m,true)&&bound());wait(950);
  bool stale=wire("am-aux-out:"+uid(quiet)+":audio",input,[&]{auto*s=obs_source_get_settings(filter);obs_data_set_string(s,"graph_json","invalid draft");obs_source_update(filter,s);obs_data_release(s);});wait(2200);
  check("builder_side_stale_route",stale&&raw()=="invalid draft"&&!port(input)&&!port(output));
+ check("builder_side_neighbor_identity",neighborIdentity&&neighborIdentity==neighborControl());
  finish();
 }
 static void nativeWindowProbe(){
