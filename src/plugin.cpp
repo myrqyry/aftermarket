@@ -821,7 +821,13 @@ static void restoreEmergencyUi(){
 static bool startCustomUi(){
     if(uiActive)return true;
     if(!controller)return false;
-    propertySections=std::make_unique<augment::PropertySections>();
+    propertySections=std::make_unique<augment::PropertySections>(
+        QFileInfo(stripConfigPath).dir().filePath("property-sections.ini"),[](QWidget *view){
+            if(!frontendReady)return QString{};
+            const auto collection=healthCollection(),target=augment::nativePropertyTargetScope(view);
+            if(collection.isEmpty()||target.isEmpty())return QString{};
+            return QString::number(collection.size())+":"+collection+":"+target;
+        });
     propertySections->setEnabled(controller->collapsiblePropertyGroups());
     propertyColumns=std::make_unique<augment::PropertyColumns>();
     propertyColumns->setMode(controller->propertyColumns());

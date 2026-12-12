@@ -162,6 +162,27 @@ struct PropertyPresetFooter::State{
     QList<QPointer<Footer>> footers;
     bool queued=false;
 };
+QString nativePropertyTargetScope(QWidget *view){
+    if(!view)return {};
+    auto *dialog=qobject_cast<QDialog*>(view->window());
+    if(!dialog||visibleView(dialog)!=view)return {};
+    const bool filters=dialog->inherits("OBSBasicFilters");
+    if(!filters&&!dialog->inherits("OBSBasicProperties"))return {};
+    OBSSource target=titleTarget(dialog,filters);
+    if(!target)return {};
+    if(filters){
+        const auto a=listTarget(dialog->findChild<QListWidget*>("asyncFilters"));
+        const auto b=listTarget(dialog->findChild<QListWidget*>("effectFilters"));
+        if(a&&b)return {}; // do not guess between two current selections
+        const auto selected=a?a:b;
+        if(!selected||obs_source_removed(selected)||obs_filter_get_parent(selected)!=target)return {};
+        target=selected;
+    }
+    const auto uuid=utf8(obs_source_get_uuid(target));
+    const auto type=typeOf(target);
+    if(uuid.isEmpty()||type.isEmpty())return {};
+    return (filters?QStringLiteral("filter:"):QStringLiteral("properties:"))+uuid+":"+type;
+}
 PropertyPresetFooter::PropertyPresetFooter(QString path,QObject *parent):QObject(parent),state(new State(std::move(path))){
     qApp->installEventFilter(this);schedule();
 }

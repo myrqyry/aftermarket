@@ -10,6 +10,12 @@
 #include <QStyle>
 #include <QToolButton>
 #include <QVector>
+#include <QSettings>
+#include <QCryptographicHash>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QTimer>
+#include <QDebug>
 
 namespace augment {
 namespace {
@@ -59,12 +65,36 @@ struct PropertySections::State {
         QPointer<QToolButton> button;
         struct Visibility {QPointer<QWidget> widget;bool visible;};
         QVector<Visibility> visibility;
-        bool collapsed=false;
+        bool collapsed=false,touched=false;
+        QString key;
     };
     QHash<QGroupBox*,Entry> groups;
     bool enabled=false;
+    QString storage;
+    ScopeProvider scope;
+    bool remembered(const QString &key)const{
+        if(storage.isEmpty()||key.isEmpty())return false;
+        QSettings settings(storage,QSettings::IniFormat);
+        const auto value=settings.value("collapsed/"+key,false).toBool();
+        return settings.status()==QSettings::NoError&&value;
+    }
+    void remember(const QString &key,bool value){
+        if(storage.isEmpty()||key.isEmpty())return;
+        QSettings settings(storage,QSettings::IniFormat);
+        settings.beginGroup("collapsed");
+        const auto keys=settings.childKeys();
+        if(settings.status()!=QSettings::NoError)return;
+        if(value&&!keys.contains(key)&&keys.size()>=4096){
+            qWarning("Aftermarket: property section preference limit reached");return;
+        }
+        if(value)settings.setValue(key,true);else settings.remove(key);
+        settings.endGroup();settings.sync();
+        if(settings.status()!=QSettings::NoError)qWarning("Aftermarket: could not save property section preference");
+    }
 };
-PropertySections::PropertySections(QObject *parent):QObject(parent),state(new State) {
+PropertySections::PropertySections(QObject *parent):PropertySections({}, {}, parent) {}
+PropertySections::PropertySections(QString storage,ScopeProvider scope,QObject *parent):QObject(parent),state(new State) {
+    state->storage=std::move(storage);state->scope=std::move(scope);
     qApp->installEventFilter(this);
 }
 PropertySections::~PropertySections() {
@@ -107,6 +137,65 @@ void PropertySections::positionButton(QGroupBox *group) {
         b->raise();
     }
 }
+QString PropertySections::sectionKey(QGroupBox *group)const{
+    if(!group||!state->scope||state->storage.isEmpty())return {};
+    QWidget *container=nullptr,*view=nullptr;
+    for(auto *p=group->parentWidget();p;p=p->parentWidget()){
+        if(!container&&p->objectName()=="PropertiesContainer")container=p;
+        if(container&&p->inherits("OBSPropertiesView")){view=p;break;}
+    }
+    auto *scroll=qobject_cast<QScrollArea*>(view);
+    if(!scroll||scroll->widget()!=container)return {};
+    const auto scope=state->scope(view);
+    if(scope.isEmpty()||scope.size()>2048)return {};
+    auto path=[container](QGroupBox *g){
+        QStringList parts;
+        for(auto *p=static_cast<QWidget*>(g);p&&p!=container;p=p->parentWidget()){
+            if(auto *box=qobject_cast<QGroupBox*>(p)){
+                const auto title=box->title();
+                if(title.trimmed().isEmpty()||title.size()>256)return QStringList{};
+                parts.prepend(title);
+            }
+        }
+        return parts;
+    };
+    const auto titles=path(group);
+    if(titles.isEmpty()||titles.size()>16)return {};
+    int matches=0;
+    for(auto *other:container->findChildren<QGroupBox*>())if(path(other)==titles)++matches;
+    if(matches!=1)return {};
+    const QJsonArray payload{scope,QJsonArray::fromStringList(titles)};
+    return QString::fromLatin1(QCryptographicHash::hash(QJsonDocument(payload).toJson(QJsonDocument::Compact),QCryptographicHash::Sha256).toHex());
+}
+void PropertySections::setCollapsed(QGroupBox *group,bool value){
+    auto it=state->groups.find(group);
+    if(it==state->groups.end()||!it->form||it->collapsed==value)return;
+    it->collapsed=value;
+    if(value){
+        it->visibility.clear();
+        auto capture=[&](auto &&self,QLayout *layout)->void{
+            for(int i=0;i<layout->count();++i){
+                auto *item=layout->itemAt(i);
+                if(auto *w=item->widget())it->visibility.append({w,!w->isHidden()});
+                else if(auto *child=item->layout())self(self,child);
+            }
+        };
+        capture(capture,it->form);
+    }
+    // Showing child groups can attach new entries; do not retain a QHash
+    // iterator across show/hide events that can invalidate it.
+    const auto visibility=it->visibility;
+    if(!value)it->visibility.clear();
+    const auto button=it->button;
+    group->setProperty("aftermarket-section-collapsed",value);
+    for(const auto &item:visibility)if(item.widget)item.widget->setVisible(!value&&item.visible);
+    if(button){
+        button->setArrowType(value?Qt::RightArrow:Qt::DownArrow);
+        button->setToolTip(value?"Expand section":"Collapse section");
+        button->setAccessibleName((value?"Expand ":"Collapse ")+group->title());
+    }
+    group->updateGeometry();
+}
 void PropertySections::attach(QGroupBox *group) {
     if(!group||state->groups.contains(group)||group->isCheckable())return;
     auto *form=qobject_cast<QFormLayout*>(group->layout());
@@ -137,33 +226,22 @@ void PropertySections::attach(QGroupBox *group) {
     connect(button,&QToolButton::clicked,this,[this,group] {
         auto it=state->groups.find(group);
         if(it==state->groups.end()||!it->form)return;
-        it->collapsed=!it->collapsed;
-        if(it->collapsed){
-            // Row indices change under responsive reflow. Capture actual
-            // layout-owned widgets, including nested slider/spinbox pairs,
-            // without touching the contents of child group widgets.
-            it->visibility.clear();
-            auto capture=[&](auto &&self,QLayout *layout)->void{
-                for(int i=0;i<layout->count();++i){
-                    auto *item=layout->itemAt(i);
-                    if(auto *w=item->widget())it->visibility.append({w,!w->isHidden()});
-                    else if(auto *child=item->layout())self(self,child);
-                }
-            };
-            capture(capture,it->form);
-            group->setProperty("aftermarket-section-collapsed",true);
-            for(const auto &item:it->visibility)if(item.widget)item.widget->hide();
-        }else{
-            for(const auto &item:it->visibility)if(item.widget)item.widget->setVisible(item.visible);
-            it->visibility.clear();
-            group->setProperty("aftermarket-section-collapsed",false);
-        }
-        if(it->button){
-            it->button->setArrowType(it->collapsed?Qt::RightArrow:Qt::DownArrow);
-            it->button->setToolTip(it->collapsed?"Expand section":"Collapse section");
-            it->button->setAccessibleName((it->collapsed?"Expand ":"Collapse ")+group->title());
-        }
-        group->updateGeometry();
+        it->touched=true;
+        const bool value=!it->collapsed;
+        const auto key=sectionKey(group);
+        if(it->key.isEmpty())it->key=key;
+        const bool same=!key.isEmpty()&&key==it->key;
+        setCollapsed(group,value);
+        if(same)state->remember(key,value);
+    });
+    // Native containers are installed during RefreshProperties. Resolve
+    // only after that call returns, not while Qt is constructing children.
+    QTimer::singleShot(0,this,[this,safe=QPointer<QGroupBox>(group)]{
+        if(!safe||!state->enabled)return;
+        auto it=state->groups.find(safe.data());
+        if(it==state->groups.end()||it->touched)return;
+        it->key=sectionKey(safe);
+        if(state->remembered(it->key))setCollapsed(safe,true);
     });
     connect(group,&QObject::destroyed,this,[this,group] {state->groups.remove(group);});
     positionButton(group);

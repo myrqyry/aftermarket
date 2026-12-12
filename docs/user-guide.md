@@ -209,8 +209,18 @@ Property-group folding is off by default and saved as `collapsiblePropertyGroups
 only, not ungrouped filter controls or checkable enable/disable groups. Expanded
 content retains the original OBS controls. Collapse snapshots widget visibility
 by identity, so resizing or switching column preferences while collapsed
-restores the correct fields on expansion or disabling folding. The folded state is session-only; groups rebuilt by
-OBS begin expanded. No settings values are changed by folding.
+restores the correct fields on expansion or disabling folding. Recognized
+native source Properties and unambiguously selected filter dialogs remember
+collapsed sections across native editor rebuilds and reopening. Preferences
+are stored in `property-sections.ini`, keyed by a hash of the collection
+filename, resolved source/filter UUID and type, dialog kind and unique
+hierarchical section-title path. Expanding removes that preference; disabling
+folding restores native presentation without erasing saved preferences.
+Unidentified views, duplicate paths and ambiguous filter selections remain
+session-only. OBS does not expose a stable property-group ID on the public
+widget, so changed or translated group titles may not recover prior folding.
+No settings values are changed by folding. This new presentation store is not
+included in existing version-2 workspace checkpoint bundles.
 
 ### Named source and filter presets
 

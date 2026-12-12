@@ -9,6 +9,11 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <iostream>
+#include <QTemporaryDir>
+#include <QSettings>
+#include <QPointer>
+#include <QEventLoop>
+#include <QTimer>
 
 // Reproduce OBS's meta-object identity without linking its private frontend classes.
 class OBSPropertiesView : public QScrollArea {
@@ -82,6 +87,48 @@ int main(int argc,char **argv) {
     // Dropping native containers while enabled must not leave dangling group entries.
     view.takeWidget()->deleteLater();app.processEvents();app.sendPostedEvents(nullptr,QEvent::DeferredDelete);
     sections.setEnabled(false);
+    QTemporaryDir storage;REQUIRE(storage.isValid());
+    const auto file=storage.filePath("sections.ini");
+    QString scope="collection:source-a";
+    auto settle=[&]{QEventLoop loop;QTimer::singleShot(40,&loop,&QEventLoop::quit);loop.exec();};
+    auto rebuild=[&](bool duplicate=false){
+        if(auto *old=view.takeWidget())delete old;
+        auto *body=new QWidget;body->setObjectName("PropertiesContainer");
+        auto *layout=new QVBoxLayout(body);
+        auto add=[&]{
+            auto *g=new QGroupBox("Advanced",body);
+            auto *f=new QFormLayout(g);f->addRow("Visible",new QSpinBox(g));
+            f->addRow("Native hidden",new QLineEdit(g));f->setRowVisible(1,false);
+            layout->addWidget(g);return g;
+        };
+        auto *g=add();if(duplicate)add();
+        view.setWidget(body);view.show();settle();return g;
+    };
+    {
+        augment::PropertySections remembered(file,[&](QWidget *w){return w==&view?scope:QString{};});
+        remembered.setEnabled(true);
+        auto *g=rebuild();auto *b=g->findChild<QToolButton*>("aftermarket-group-toggle");
+        REQUIRE(b);b->click();REQUIRE(remembered.collapsed(g));
+        g=rebuild();REQUIRE(remembered.collapsed(g));
+        scope="collection:source-b";g=rebuild();REQUIRE(!remembered.collapsed(g));
+        scope="collection:source-a";g=rebuild(true);REQUIRE(!remembered.collapsed(g));
+        g=rebuild();REQUIRE(remembered.collapsed(g));
+        remembered.setEnabled(false);settle();
+        auto *f=qobject_cast<QFormLayout*>(g->layout());
+        REQUIRE(f->isRowVisible(0)&&!f->isRowVisible(1));
+    }
+    {
+        augment::PropertySections reopened(file,[&](QWidget *w){return w==&view?scope:QString{};});
+        reopened.setEnabled(true);settle();
+        auto *g=view.findChild<QGroupBox*>();
+        REQUIRE(g&&reopened.collapsed(g));
+        auto *b=g->findChild<QToolButton*>("aftermarket-group-toggle");REQUIRE(b);b->click();
+        auto *f=qobject_cast<QFormLayout*>(g->layout());
+        REQUIRE(f->isRowVisible(0)&&!f->isRowVisible(1));
+        g=rebuild();REQUIRE(!reopened.collapsed(g));
+        scope.clear();g=rebuild();b=g->findChild<QToolButton*>("aftermarket-group-toggle");REQUIRE(b);b->click();
+        g=rebuild();REQUIRE(!reopened.collapsed(g));
+    }
     std::cout<<"property group collapsing verified\n";
     return 0;
 }

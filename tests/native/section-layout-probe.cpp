@@ -17,6 +17,10 @@
 #include <QTimer>
 #include <QPointer>
 #include <QImage>
+#include <QEventLoop>
+#include <QSettings>
+#include <QFileInfo>
+#include <QListWidget>
 OBS_DECLARE_MODULE()
 static obs_source_t *source=nullptr;
 static QPointer<QDialog> dlg;
@@ -35,6 +39,61 @@ static obs_properties_t *properties(void*){
  auto *hidden=obs_properties_add_int(g,"hidden","Hidden",0,100,1);obs_property_set_visible(hidden,false);
  obs_properties_add_group(p,"camera","Camera Controls",OBS_GROUP_NORMAL,g);
  return p;
+}
+static void wait(int ms){QEventLoop loop;QTimer::singleShot(ms,&loop,&QEventLoop::quit);loop.exec();}
+static void findGroup(bool filters=false){
+ dlg=nullptr;group=nullptr;toggle=nullptr;
+ for(auto*w:QApplication::topLevelWidgets())
+  if(w->inherits(filters?"OBSBasicFilters":"OBSBasicProperties")&&w->isVisible())dlg=qobject_cast<QDialog*>(w);
+ if(dlg)for(auto*g:dlg->findChildren<QGroupBox*>())
+  if(g->title()=="Camera Controls"&&g->isVisible()){group=g;break;}
+ if(group)toggle=group->findChild<QToolButton*>("aftermarket-group-toggle");
+}
+static bool folded(){
+ if(!group||!toggle||toggle->arrowType()!=Qt::RightArrow)return false;
+ const auto spins=group->findChildren<QSpinBox*>();
+ if(spins.size()!=6)return false;
+ for(auto*s:spins)if(s->isVisible())return false;
+ return true;
+}
+static bool expanded(){
+ if(!group||!toggle||toggle->arrowType()!=Qt::DownArrow)return false;
+ const auto spins=group->findChildren<QSpinBox*>();
+ if(spins.size()!=6)return false;
+ for(auto*s:spins)if(!s->isVisible())return false;
+ return true;
+}
+static void persistence(){
+ auto finish=[]{
+  if(dlg)dlg->close();
+  obs_source_release(source);
+  static_cast<QMainWindow*>(obs_frontend_get_main_window())->close();
+ };
+ if(!toggle){check("remembered_collapse",false);finish();return;}
+ toggle->click();wait(150);
+ const auto path=qEnvironmentVariable("PRESET_ROOT")+"/home/.config/obs-studio/plugin_config/aftermarket/property-sections.ini";
+ QSettings settings(path,QSettings::IniFormat);settings.beginGroup("collapsed");
+ check("remembered_collapse",folded()&&settings.childKeys().size()==1);
+ const QPointer<QGroupBox> old=group;
+ obs_source_update_properties(source);wait(650);findGroup();
+ check("native_refresh_restores",group&&(!old||old!=group)&&folded());
+ if(dlg)dlg->close();wait(150);
+ obs_frontend_open_source_properties(source);wait(600);findGroup();
+ check("reopen_restores",folded());
+ if(dlg)dlg->close();wait(150);
+ auto*other=obs_source_create("am_section_probe","Second camera fixture",nullptr,nullptr);
+ if(other)obs_frontend_open_source_properties(other);
+ wait(600);findGroup();
+ check("source_isolation",other&&expanded());
+ if(dlg)dlg->close();if(other)obs_source_release(other);wait(150);
+ obs_frontend_open_source_properties(source);wait(600);findGroup();
+ const bool wasFolded=folded();
+ if(wasFolded&&toggle)toggle->click();wait(100);
+ settings.sync();
+ check("expand_clears_preference",wasFolded&&expanded()&&settings.childKeys().isEmpty());
+ obs_source_update_properties(source);wait(650);findGroup();
+ check("expanded_refresh",expanded());
+ finish();
 }
 static void wide(){
  dlg->resize(860,720);
@@ -103,10 +162,46 @@ static void wide(){
     check("narrow_expand_restores",narrow);
     check("narrow_dividers_removed",group->findChildren<QWidget*>("aftermarket-property-row-divider").isEmpty());
     dlg->grab().save(qEnvironmentVariable("PRESET_ROOT")+"/narrow.png");
-    dlg->close();obs_source_release(source);static_cast<QMainWindow*>(obs_frontend_get_main_window())->close();
+    persistence();
    });
   });
  });
+}
+static void filterPersistence(){
+ blog(LOG_INFO,"SECTIONDETAIL starting filter fixture");
+ obs_source_info filter{};filter.id="am_section_filter";filter.type=OBS_SOURCE_TYPE_FILTER;filter.output_flags=OBS_SOURCE_VIDEO;
+ filter.get_name=name;filter.create=[](obs_data_t*,obs_source_t*)->void*{return new int(0);};
+ filter.destroy=[](void*p){delete static_cast<int*>(p);};filter.get_properties=properties;
+ obs_register_source(&filter);
+ auto *owner=obs_source_create("color_source_v3","Filter section owner",nullptr,nullptr);
+ if(owner){auto*scene=obs_frontend_get_current_scene();if(scene){obs_scene_add(obs_scene_from_source(scene),owner);obs_source_release(scene);}}
+ blog(LOG_INFO,"SECTIONDETAIL filter owner created=%d",owner!=nullptr);
+ auto *first=obs_source_create_private("am_section_filter","Section filter A",nullptr);
+ auto *second=obs_source_create_private("am_section_filter","Section filter B",nullptr);
+ auto finish=[&]{
+  if(dlg)dlg->close();
+  if(first)obs_source_release(first);if(second)obs_source_release(second);
+  if(owner)obs_source_release(owner);
+  static_cast<QMainWindow*>(obs_frontend_get_main_window())->close();
+ };
+ if(!owner||!first||!second){check("filter_fixture",false);finish();return;}
+ obs_source_filter_add(owner,first);obs_source_filter_add(owner,second);
+ obs_frontend_open_source_filters(owner);wait(650);findGroup(true);
+ auto *list=dlg?dlg->findChild<QListWidget*>("effectFilters"):nullptr;
+ check("filter_fixture",list&&list->count()==2);
+ if(!list||list->count()!=2){finish();return;}
+ auto select=[&](int i){list->setCurrentRow(i);wait(400);findGroup(true);};
+ select(0);check("filter_initial",expanded());
+ if(toggle)toggle->click();wait(150);
+ const auto path=qEnvironmentVariable("PRESET_ROOT")+"/home/.config/obs-studio/plugin_config/aftermarket/property-sections.ini";
+ QSettings settings(path,QSettings::IniFormat);settings.beginGroup("collapsed");
+ check("filter_remembered",folded()&&settings.childKeys().size()==1);
+ select(1);check("filter_isolation",expanded());
+ select(0);check("filter_reselected",folded());
+ if(toggle)toggle->click();wait(150);settings.sync();
+ check("filter_expand_clears",expanded()&&settings.childKeys().isEmpty());
+ select(1);select(0);check("filter_expanded_reselected",expanded());
+ finish();
 }
 static void start(){
  source=obs_source_create("am_section_probe","Camera fixture",nullptr,nullptr);
@@ -132,6 +227,7 @@ static void start(){
   });
  });
 }
-static void event(enum obs_frontend_event e,void*){if(e==OBS_FRONTEND_EVENT_FINISHED_LOADING)QTimer::singleShot(900,qApp,start);}
-bool obs_module_load(){obs_source_info info={};info.id="am_section_probe";info.type=OBS_SOURCE_TYPE_INPUT;info.output_flags=OBS_SOURCE_VIDEO;info.get_name=name;info.create=create;info.destroy=destroy;info.get_properties=properties;info.get_width=width;info.get_height=height;obs_register_source(&info);obs_frontend_add_event_callback(event,nullptr);return true;}
+static void event(enum obs_frontend_event e,void*){if(e==OBS_FRONTEND_EVENT_FINISHED_LOADING){if(qEnvironmentVariableIsSet("AM_SECTION_FILTERS"))QTimer::singleShot(900,qApp,filterPersistence);else QTimer::singleShot(900,qApp,start);}}
+bool obs_module_load(){obs_source_info info={};info.id="am_section_probe";info.type=OBS_SOURCE_TYPE_INPUT;info.output_flags=OBS_SOURCE_VIDEO;info.get_name=name;info.create=create;info.destroy=destroy;info.get_properties=properties;info.get_width=width;info.get_height=height;obs_register_source(&info);
+ obs_frontend_add_event_callback(event,nullptr);return true;}
 void obs_module_unload(){obs_frontend_remove_event_callback(event,nullptr);}
