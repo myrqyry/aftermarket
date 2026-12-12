@@ -1305,8 +1305,13 @@ Managed independent device-send gain, pan, delay and mute/unmute edits
 also use OBS history. Full user-setting snapshots retain saved gain while
 muted. Replay requires the original collection, source, unique owned filter,
 enabled state and expected settings; linked or duplicate sends and externally
-changed settings are refused. Device-send creation and removal are not yet
-covered by this history.
+changed settings are refused. Creating and removing managed independent
+sends also records native history, including the complete filter snapshot,
+UUID, enabled state and position. Replay refuses changed filter chains,
+settings, external/duplicate/linked sends and identity collisions. Restoring
+a send requires an available destination and passes the original direct
+desktop-capture feedback guard. A missing destination is never replaced
+with the default playback device.
 
 ### Independent device sends (optional Audio Monitor integration)
 

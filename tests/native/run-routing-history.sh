@@ -11,7 +11,7 @@ count=15
 device_env=()
 if [[ -n "${2:-}" ]]; then
   cp -a "$(realpath "$2")" "$cfg/plugins/audio-monitor"
-  count=23
+  count=31
   device_env=(AM_DEVICE_TEST=1 "PULSE_SERVER=unix:/run/user/$(id -u)/pulse/native")
 fi
 printf '[General]\nFirstRun=true\n' >"$cfg/user.ini"

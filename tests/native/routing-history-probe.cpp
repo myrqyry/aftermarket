@@ -13,6 +13,9 @@
 #include <QSpinBox>
 #include <cmath>
 #include <cstring>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QStringList>
 OBS_DECLARE_MODULE()
 static void check(const char *n,bool ok){blog(ok?LOG_INFO:LOG_ERROR,"ROUTECHECK %s=%d",n,ok);}
 static void wait(int ms){QEventLoop loop;QTimer::singleShot(ms,&loop,&QEventLoop::quit);loop.exec();}
@@ -89,7 +92,56 @@ static void deviceProbe(QMainWindow*m,QDockWidget*d,QWidget*w,obs_source_t*s){
  auto*external=obs_data_create();obs_data_set_double(external,"balance",.25);obs_source_update(filter,external);obs_data_release(external);
  check("device_stale",history(m,true)&&eq(value("volume"),42)&&eq(value("balance"),.25));
  check("device_parent_unchanged",eq(obs_source_get_volume(s),nativeGain)&&obs_source_muted(s)==nativeMuted);
- obs_source_filter_remove(s,filter);obs_source_release(filter);
+ // A removed filter must be restored in its original chain position with
+ // the original UUID and complete settings, including disabled state.
+ auto *left=obs_source_create_private("gain_filter","Left neighbor",nullptr);
+ auto *right=obs_source_create_private("gain_filter","Right neighbor",nullptr);
+ if(left)obs_source_filter_add(s,left);if(right)obs_source_filter_add(s,right);
+ obs_source_filter_set_index(s,filter,1);obs_source_set_enabled(filter,false);
+ auto uuid=[](obs_source_t*f){return f?QString::fromUtf8(obs_source_get_uuid(f)):QString{};};
+ auto chain=[&]{QStringList out;obs_source_enum_filters(s,[](obs_source_t*,obs_source_t*f,void*p){
+  static_cast<QStringList*>(p)->append(QString::fromUtf8(obs_source_get_uuid(f)));
+ },&out);return out;};
+ const auto id=uuid(filter);const auto oldChain=chain();
+ auto snap=[](obs_source_t*f){QJsonObject o;if(f){auto*x=obs_source_get_settings(f);o=QJsonDocument::fromJson(obs_data_get_json(x)).object();obs_data_release(x);}return o;};
+ const auto before=snap(filter);
+ auto find=[&]()->obs_source_t*{obs_source_t*found=nullptr;obs_source_enum_filters(s,[](obs_source_t*,obs_source_t*f,void*p){
+  if(std::strcmp(obs_source_get_unversioned_id(f),"audio_monitor")==0)*static_cast<obs_source_t**>(p)=f;
+ },&found);return found;};
+ auto action=[&](const QString&label){
+  wait(1100);click(w,QPoint(30,43));
+  for(int y=244;y<qMin(w->height(),310);y+=4){
+   const QPoint pt(w->width()-35,y);
+   QContextMenuEvent event(QContextMenuEvent::Mouse,pt,w->mapToGlobal(pt));QApplication::sendEvent(w,&event);
+   for(auto*p:d->findChildren<QMenu*>("aftermarket-device-send-menu"))if(p->isVisible()){
+    for(auto*a:p->actions())if(a->text()==label&&a->isEnabled()){a->trigger();p->close();wait(100);return true;}
+    p->close();QApplication::processEvents();
+   }
+  }return false;
+ };
+ check("membership_fixture",left&&right&&oldChain.size()==3&&oldChain.at(1)==id);
+ check("membership_remove",action("Remove independent send")&&!find());
+ obs_source_release(filter);filter=nullptr;wait(250);
+ bool undone=history(m,true);wait(200);
+ auto*restored=find();
+ const bool exact=undone&&restored&&uuid(restored)==id&&snap(restored)==before&&!obs_source_enabled(restored)&&chain()==oldChain;
+ check("membership_remove_undo",exact);
+ bool redone=history(m,false);wait(200);
+ check("membership_remove_redo",exact&&redone&&!find()&&chain().size()==2);
+ if(find())obs_source_filter_remove(s,find());
+ check("membership_create",action("Connect independent send")&&find()&&obs_source_enabled(find()));
+ const auto created=uuid(find());const auto createdSettings=snap(find());const auto createdChain=chain();
+ undone=history(m,true);wait(200);
+ check("membership_create_undo",undone&&!find()&&chain().size()==2);
+ redone=history(m,false);wait(200);
+ check("membership_create_redo",redone&&find()&&!created.isEmpty()&&uuid(find())==created&&snap(find())==createdSettings&&chain()==createdChain);
+ if(find()){
+  auto*x=obs_data_create();obs_data_set_double(x,"volume",19);obs_source_update(find(),x);obs_data_release(x);
+ }
+ check("membership_stale",history(m,true)&&find()&&snap(find()).value("volume").toDouble()==19);
+ if(left){obs_source_filter_remove(s,left);obs_source_release(left);}
+ if(right){obs_source_filter_remove(s,right);obs_source_release(right);}
+ if(find())obs_source_filter_remove(s,find());
 }
 static void probe(){
  auto*m=static_cast<QMainWindow*>(obs_frontend_get_main_window());
