@@ -45,6 +45,7 @@
 #include "obs-settings-page.h"
 #include "source-picker.h"
 #include "health-stats.h"
+#include "health-microphone-obs.h"
 #include "output-monitor-obs.h"
 #include "media-health.h"
 #include "diagnostics-dashboard.h"
@@ -187,6 +188,23 @@ static void setHealthResources(bool enabled){
         healthResources.reset();healthCpu.reset();
     }
 }
+static QString healthCollection(){
+    auto *cfg=obs_frontend_get_user_config();
+    const auto *token=cfg?config_get_string(cfg,"Basic","SceneCollectionFile"):nullptr;
+    return token?QString::fromUtf8(token):QString{};
+}
+static bool unmuteHealthMicrophone(const augment::HealthMicrophone &target){
+    if(!frontendReady||!uiActive||!healthStats||!healthStats->enabled()||!healthStats->micWarnings()||
+       target.slot<3||target.slot>6||target.uuid.isEmpty()||target.collection.isEmpty()||
+       target.collection!=healthCollection())return false;
+    bool live=obs_frontend_recording_active()&&!obs_frontend_recording_paused();
+    if(auto *output=obs_frontend_get_streaming_output()){
+        live=live||obs_output_active(output)||obs_output_reconnecting(output);
+        obs_output_release(output);
+    }
+    if(!augment::unmuteGlobalMic(target,healthCollection(),live))return false;
+    obs_frontend_save();return true;
+}
 static augment::HealthSample sampleHealth(){
     augment::HealthSample s;
     if(!frontendReady||!uiActive){s.valid=false;return s;}
@@ -214,11 +232,12 @@ static augment::HealthSample sampleHealth(){
         // slots 1–2 and arbitrary scene sources are deliberately excluded.
         for(uint32_t slot=3;slot<=6;++slot){
             OBSSourceAutoRelease source=obs_get_output_source(slot);
-            if(source&&!obs_source_removed(source)&&obs_source_enabled(source)&&
-               (obs_source_get_output_flags(source)&OBS_SOURCE_AUDIO)&&
-               obs_source_get_audio_mixers(source)!=0&&obs_source_muted(source)){
+            if(augment::mutedGlobalMic(source)){
                 const auto name=QString::fromUtf8(obs_source_get_name(source));
+                const auto uuid=QString::fromUtf8(obs_source_get_uuid(source));
+                const auto scope=healthCollection();
                 if(!name.isEmpty()&&!s.mutedMicrophones.contains(name))s.mutedMicrophones.append(name);
+                if(!name.isEmpty()&&!uuid.isEmpty()&&!scope.isEmpty())s.microphoneTargets.append({slot,uuid,name,scope});
             }
         }
     }
@@ -906,6 +925,13 @@ static bool startCustomUi(){
     if(sourcePicker)sourcePicker->setThumbnailProvider(sharedPickerThumbnails);
     if(auto *main=qobject_cast<QMainWindow*>(static_cast<QWidget*>(obs_frontend_get_main_window()))){
         healthStats=std::make_unique<augment::HealthStats>(main,QDir(QFileInfo(stripConfigPath).absolutePath()).filePath("health-stats.ini"),sampleHealth);
+        healthStats->setTriageCallbacks({
+            []{if(frontendReady&&uiActive&&toolsMenu)
+                if(auto *a=toolsMenu->action(augment::ToolsMenu::Command::Diagnostics);a&&a->isEnabled())a->trigger();},
+            []{if(frontendReady&&uiActive)augment::showOutputMonitor(static_cast<QWidget*>(obs_frontend_get_main_window()));},
+            []{openHistoricalReview();},
+            unmuteHealthMicrophone
+        });
         setHealthResources(healthStats->enabled());
     }
     mixerRetry=std::make_unique<augment::DockAttachRetry>([]{return setAudioMixerBackside(true);});

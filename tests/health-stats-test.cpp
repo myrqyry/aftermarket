@@ -122,6 +122,34 @@ int main(int argc,char**argv){
  {
   HealthStats widget(&main,tmp.filePath("health.ini"),[&]{return sample;},false);
   auto*b=main.findChild<QToolButton*>("aftermarket-health-stats");CHECK(b&&b->isHidden()&&widget.enabled());
+  int diagnostics=0,output=0,storage=0,unmute=0;
+  HealthMicrophone requested;
+  widget.setTriageCallbacks({[&]{++diagnostics;},[&]{++output;},[&]{++storage;},
+     [&](const HealthMicrophone &target){++unmute;requested=target;sample.mutedMicrophones.clear();sample.microphoneTargets.clear();return true;}});
+  auto popup=[&](){b->click();app.processEvents();return b->findChild<QMenu*>("aftermarket-health-triage");};
+  auto action=[](QMenu *m,const QString &id)->QAction*{return m?m->findChild<QAction*>(id):nullptr;};
+  sample.stream=true;sample.streamId=42;sample.reconnecting=true;
+  sample.recordingFreeBytes=512ULL*1024*1024;
+  sample.gpu=99;widget.poll();widget.poll();widget.poll();
+  auto *triage=popup();
+  CHECK(triage&&action(triage,"aftermarket-health-output")&&action(triage,"aftermarket-health-diagnostics")&&action(triage,"aftermarket-health-storage"));
+  CHECK(diagnostics==0&&output==0&&storage==0&&unmute==0);
+  action(triage,"aftermarket-health-output")->trigger();triage->close();app.processEvents();CHECK(output==1);
+  triage=popup();CHECK(triage);action(triage,"aftermarket-health-diagnostics")->trigger();triage->close();app.processEvents();CHECK(diagnostics==1);
+  triage=popup();CHECK(triage);action(triage,"aftermarket-health-storage")->trigger();triage->close();app.processEvents();CHECK(storage==1);
+  CHECK(widget.setMicWarnings(true));
+  sample=HealthSample{};sample.recording=true;sample.mutedMicrophones={"Same name"};
+  sample.microphoneTargets={{3,"first-uuid","Same name","fixture-collection"}};
+  widget.setEnabled(false);widget.setEnabled(true);widget.poll();
+  triage=popup();CHECK(triage&&action(triage,"aftermarket-health-unmute-3")&&!action(triage,"aftermarket-health-storage"));
+  // A popup opened before a slot replacement must not dispatch its stale target.
+  sample.microphoneTargets={{3,"replacement-uuid","Same name","fixture-collection"}};
+  widget.poll();
+  action(triage,"aftermarket-health-unmute-3")->trigger();triage->close();app.processEvents();CHECK(unmute==0);
+  triage=popup();CHECK(triage&&action(triage,"aftermarket-health-unmute-3"));
+  action(triage,"aftermarket-health-unmute-3")->trigger();triage->close();app.processEvents();
+  CHECK(unmute==1&&requested.uuid=="replacement-uuid"&&b->isHidden());
+  CHECK(widget.setMicWarnings(false));sample=HealthSample{};
   sample.mediaIssues={"Camera feed — VOD clock stalled"};
   widget.poll();CHECK(!b->isHidden()&&b->text()=="Media playback"&&b->toolTip().contains("Camera feed — VOD clock stalled"));
   CHECK(b->property("alertSeverity").toString()=="warning");

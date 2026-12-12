@@ -13,6 +13,17 @@ class QMainWindow;
 class QToolButton;
 class QLineEdit;
 namespace augment {
+struct HealthMicrophone {
+    uint32_t slot=0;
+    QString uuid,name,collection;
+    bool operator==(const HealthMicrophone &other)const{
+        return slot==other.slot&&uuid==other.uuid&&name==other.name&&collection==other.collection;
+    }
+};
+struct TriageCallbacks {
+    std::function<void()> openDiagnostics,openOutputMonitor,openHistoricalStorage;
+    std::function<bool(const HealthMicrophone&)> unmuteMicrophone;
+};
 struct HealthSample {
     uint64_t rendered=0,renderMissed=0,encoded=0,encodeSkipped=0;
     bool valid=true,stream=false,reconnecting=false;
@@ -24,6 +35,7 @@ struct HealthSample {
     std::optional<uint64_t> recordingFreeBytes;
     bool recording=false;
     QStringList mutedMicrophones,mediaIssues;
+    QList<HealthMicrophone> microphoneTargets;
 };
 class HealthPolicy {
 public:
@@ -54,6 +66,7 @@ public:
     bool setDiskWarningGiB(int value);
     bool micWarnings()const{return policy_.micWarnings();}
     bool setMicWarnings(bool value);
+    void setTriageCallbacks(TriageCallbacks callbacks){callbacks_=std::move(callbacks);}
     void poll();
     void setCommandField(QLineEdit *);
 protected:
@@ -74,6 +87,9 @@ private:
     QString settingsPath_;
     Provider provider_;
     HealthPolicy policy_;
+    TriageCallbacks callbacks_;
+    HealthSample latestSample_;
+    QStringList activeReasons_;
     bool enabled_=true,automatic_=true;
 };
 }

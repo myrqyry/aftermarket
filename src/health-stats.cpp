@@ -121,6 +121,43 @@ QToolButton *HealthStats::makeButton(const QString &name){
         for(const auto &line:button->toolTip().split('\n')){
             auto*a=menu->addAction(line);a->setEnabled(false);
         }
+        menu->setObjectName("aftermarket-health-triage");
+        const auto hasAny=[this](const QStringList &names){
+            for(const auto &name:names)if(activeReasons_.contains(name))return true;
+            return false;
+        };
+        bool section=false;
+        auto add=[&](const QString &label,const QString &id,std::function<void()> callback){
+            if(!callback)return;
+            if(!section){menu->addSection("Quick triage");section=true;}
+            auto *a=menu->addAction(label);a->setObjectName(id);
+            // Dispatch after the menu closes, and cancel automatically if
+            // the health adapter is destroyed during UI teardown.
+            connect(a,&QAction::triggered,this,[this,callback]{
+                QTimer::singleShot(0,this,[this,callback]{if(enabled_)callback();});
+            });
+        };
+        if(hasAny({"Reconnecting","Network drops","Connection congestion","Encoding lag"}))
+            add("Open Production Output Monitor…","aftermarket-health-output",callbacks_.openOutputMonitor);
+        if(hasAny({"Rendering lag","Render budget","GPU load","VRAM occupancy","OBS CPU","System CPU","Media playback"}))
+            add("Open Plugin Diagnostics…","aftermarket-health-diagnostics",callbacks_.openDiagnostics);
+        if(hasAny({"Recording disk space"}))
+            add("Inspect Recording Storage Health…","aftermarket-health-storage",callbacks_.openHistoricalStorage);
+        if(hasAny({"Microphone muted"})&&callbacks_.unmuteMicrophone){
+            for(const auto &target:latestSample_.microphoneTargets){
+                if(target.slot<3||target.slot>6||target.uuid.isEmpty()||target.collection.isEmpty())continue;
+                add(QString("Unmute %1 (Mic/Aux slot %2)").arg(target.name).arg(target.slot),
+                    QString("aftermarket-health-unmute-%1").arg(target.slot),[this,target]{
+                    // Refresh before using a target captured by an older menu.
+                    poll();
+                    const bool ok=micWarnings()&&activeReasons_.contains("Microphone muted")&&
+                        latestSample_.microphoneTargets.contains(target)&&callbacks_.unmuteMicrophone&&callbacks_.unmuteMicrophone(target);
+                    if(main_)main_->statusBar()->showMessage(ok?"Microphone unmuted":"Microphone no longer matches this alert; no change made",5000);
+                    poll();
+                });
+            }
+        }
+        if(section)menu->addSeparator();
         auto *close=menu->addAction("Close");
         connect(close,&QAction::triggered,menu,&QMenu::close);
         connect(menu,&QMenu::aboutToHide,menu,&QObject::deleteLater);
@@ -277,12 +314,13 @@ bool HealthStats::setEnabled(bool enabled){
     }
     enabled_=enabled;policy_.reset();
     if(enabled_&&automatic_)timer_.start();else timer_.stop();
-    alert_=false;syncVisibility();
+    alert_=false;latestSample_={};activeReasons_.clear();syncVisibility();
     return true;
 }
 void HealthStats::poll(){
     if(!enabled_||!button_||!provider_)return;
     const auto s=provider_();auto reasons=policy_.update(s);
+    latestSample_=s;activeReasons_=reasons;
     if(!s.valid){alert_=false;syncVisibility();return;}
     const bool criticalDisk=reasons.contains("Recording disk space")&&s.recordingFreeBytes&&*s.recordingFreeBytes<1024ULL*1024*1024;
     // Actual output impairment outranks sustained resource pressure.

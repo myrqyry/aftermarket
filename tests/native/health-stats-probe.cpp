@@ -4,6 +4,11 @@
 #include <QMainWindow>
 #include <QStatusBar>
 #include <QMenuBar>
+#include <QMenu>
+#include <QEventLoop>
+#include <QPlainTextEdit>
+#include <QPointer>
+#include "health-microphone-obs.h"
 #include <QComboBox>
 #include <QLineEdit>
 #include <QToolButton>
@@ -22,6 +27,46 @@
 #include <util/bmem.h>
 OBS_DECLARE_MODULE()
 static void check(const char *key,bool ok){blog(ok?LOG_INFO:LOG_ERROR,"HEALTHCHECK %s=%d",key,ok);}
+static const char *micName(void*){return "Silent health fixture";}
+static void *micCreate(obs_data_t*,obs_source_t*s){return s;}
+static void micDestroy(void*){}
+// Test the same native guard compiled into plugin.cpp with actual global
+// slots. The output-active input is controlled here: no recording, device
+// capture or streaming is performed by this identity-only fixture.
+static void micGuardProbe(){
+ auto *main=static_cast<QMainWindow*>(obs_frontend_get_main_window());
+ auto *a=obs_source_create("am_health_mic","Health fixture A",nullptr,nullptr);
+ auto *b=obs_source_create("am_health_mic","Health fixture B",nullptr,nullptr);
+ auto finish=[&]{
+  obs_set_output_source(3,nullptr);
+  if(a)obs_source_release(a);if(b)obs_source_release(b);
+  if(main)main->close();
+ };
+ check("mic_setup",main&&a&&b);
+ if(!main||!a||!b){finish();return;}
+ obs_source_set_muted(a,true);obs_source_set_muted(b,true);
+ obs_source_set_audio_mixers(a,1);obs_source_set_audio_mixers(b,1);
+ obs_set_output_source(3,a);
+ const QString scope="fixture";
+ const augment::HealthMicrophone old{3,QString::fromUtf8(obs_source_get_uuid(a)),QString::fromUtf8(obs_source_get_name(a)),scope};
+ check("mic_idle_refused",!augment::unmuteGlobalMic(old,scope,false)&&obs_source_muted(a));
+ check("mic_collection_refused",!augment::unmuteGlobalMic(old,"other",true)&&obs_source_muted(a));
+ obs_set_output_source(3,b);
+ check("mic_replacement_refused",!augment::unmuteGlobalMic(old,scope,true)&&obs_source_muted(a)&&obs_source_muted(b));
+ const augment::HealthMicrophone next{3,QString::fromUtf8(obs_source_get_uuid(b)),QString::fromUtf8(obs_source_get_name(b)),scope};
+ obs_source_set_name(b,"Renamed fixture");
+ check("mic_rename_refused",!augment::unmuteGlobalMic(next,scope,true)&&obs_source_muted(b));
+ obs_source_set_name(b,next.name.toUtf8().constData());
+ obs_source_set_audio_mixers(b,0);
+ check("mic_unrouted_refused",!augment::unmuteGlobalMic(next,scope,true)&&obs_source_muted(b));
+ obs_source_set_audio_mixers(b,1);
+ obs_source_set_enabled(b,false);
+ check("mic_disabled_refused",!augment::unmuteGlobalMic(next,scope,true)&&obs_source_muted(b));
+ obs_source_set_enabled(b,true);
+ check("mic_correct_target",augment::unmuteGlobalMic(next,scope,true)&&!obs_source_muted(b)&&obs_source_muted(a));
+ check("mic_repeat_refused",!augment::unmuteGlobalMic(next,scope,true)&&!obs_source_muted(b));
+ finish();
+}
 static void probe(){
  auto *main=static_cast<QMainWindow*>(obs_frontend_get_main_window());
  main->resize(1450,820);qApp->processEvents();
@@ -57,6 +102,22 @@ static void probe(){
  check("colored_command_alert",colored);
 
  if(button&&button->isVisible())main->menuBar()->grab().save(qEnvironmentVariable("PRESET_ROOT")+"/alert.png");
+ auto wait=[](int ms){QEventLoop loop;QTimer::singleShot(ms,&loop,&QEventLoop::quit);loop.exec();};
+ auto trigger=[&](const QString &id){
+  if(!button||!button->isVisible())return false;
+  button->click();wait(60);
+  auto *menu=button->findChild<QMenu*>("aftermarket-health-triage");
+  auto *a=menu?menu->findChild<QAction*>(id):nullptr;
+  const bool available=a&&a->isEnabled();
+  if(available)a->trigger();
+  if(menu)menu->close();
+  wait(200);return available;
+ };
+ const bool storageAction=trigger("aftermarket-health-storage");
+ auto *history=main->findChild<QDialog*>("aftermarket-historical-diagnostics");
+ check("triage_storage",storageAction&&history&&history->isVisible());
+ if(history)history->close();
+ wait(100);
  auto *settings=main->findChild<QAction*>("action_Settings");
  if(!settings){check("settings",false);main->close();return;}
  QTimer::singleShot(700,qApp,[main,button]{
@@ -112,8 +173,17 @@ static void event(enum obs_frontend_event e,void*){
  if(cfg){
   config_set_string(cfg,"SimpleOutput","FilePath",path.constData());
   config_set_string(cfg,"AdvOut","RecFilePath",path.constData());
+
  }
- QTimer::singleShot(10000,qApp,probe);
+ if(qEnvironmentVariableIsSet("AM_HEALTH_MIC"))QTimer::singleShot(4000,qApp,micGuardProbe);
+ else QTimer::singleShot(10000,qApp,probe);
 }
-bool obs_module_load(){obs_frontend_add_event_callback(event,nullptr);return true;}
+bool obs_module_load(){
+ if(qEnvironmentVariableIsSet("AM_HEALTH_MIC")){
+  const auto root=qEnvironmentVariable("PRESET_ROOT");
+  if(!root.startsWith("/tmp/am-health-stats.")||qEnvironmentVariable("HOME")!=root+"/home"||qEnvironmentVariable("XDG_CONFIG_HOME")!=root+"/home/.config")return false;
+  obs_source_info info{};info.id="am_health_mic";info.type=OBS_SOURCE_TYPE_INPUT;info.output_flags=OBS_SOURCE_AUDIO;info.get_name=micName;info.create=micCreate;info.destroy=micDestroy;obs_register_source(&info);
+ }
+ obs_frontend_add_event_callback(event,nullptr);return true;
+}
 void obs_module_unload(){obs_frontend_remove_event_callback(event,nullptr);}
