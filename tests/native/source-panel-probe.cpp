@@ -10,6 +10,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QDialog>
+#include <QMessageBox>
 #include <QMenu>
 #include <QKeyEvent>
 #include <QLineEdit>
@@ -95,6 +96,47 @@ void checkDownload(){
         });poll->start(100);
     });timer->start(100);
 }
+void checkSlices(QComboBox* banks){
+    banks->setCurrentIndex(2);
+    auto* hit=panel()->findChild<QPushButton*>("hyperdspPad0");
+    if(!hit){check("slice_pad_present",false);checkDownload();return;}
+    auto slice=[&](bool save){
+        bool confirmed=false;
+        QTimer::singleShot(100,qApp,[&]{
+            auto* menu=qobject_cast<QMenu*>(QApplication::activePopupWidget());if(!menu)return;
+            for(auto* action:menu->actions())if(action->text().contains("Slice assigned sample")){
+                QTimer::singleShot(100,qApp,[&]{
+                    auto* box=qobject_cast<QMessageBox*>(QApplication::activeModalWidget());if(!box)return;
+                    auto* button=box->button(save?QMessageBox::Yes:QMessageBox::Cancel);
+                    confirmed=button&&box->text().contains("Found 3 slices");
+                    if(button)button->click();else box->close();
+                });
+                menu->setActiveAction(action);QKeyEvent key(QEvent::KeyPress,Qt::Key_Return,Qt::NoModifier);QApplication::sendEvent(menu,&key);return;
+            }
+            menu->close();
+        });
+        QMetaObject::invokeMethod(hit,"customContextMenuRequested",Qt::DirectConnection,Q_ARG(QPoint,QPoint(5,5)));
+        auto* data=obs_source_get_settings(pad);
+        bool ok=confirmed;
+        if(save){
+            for(int i=0;i<3;++i){auto key=std::to_string(32+i);
+                ok=ok&&QString::fromUtf8(obs_data_get_string(data,("pad_"+key).c_str())).endsWith("transients.wav")
+                    &&obs_data_get_int(data,("pad_start_"+key).c_str())==100+200*i
+                    &&obs_data_get_int(data,("pad_end_"+key).c_str())==(i==2?1000:300+200*i);}
+            ok=ok&&obs_data_get_int(data,"midi_note_33")==91&&obs_data_get_int(data,"pad_mode_33")==2;
+        }else ok=ok&&!obs_data_get_string(data,"pad_33")[0]&&obs_data_get_int(data,"pad_start_32")==0;
+        obs_data_release(data);return ok;
+    };
+    check("slice_cancel_preserves",slice(false));
+    check("slice_confirm_assigns",slice(true));
+    QTimer::singleShot(400,qApp,[banks]{
+        auto* hit=panel()->findChild<QPushButton*>("hyperdspPad1");auto before=audible.load();if(hit)hit->click();
+        QTimer::singleShot(450,qApp,[banks,before]{
+            check("slice_dock_audio",audible.load()-before==2400);
+            banks->setCurrentIndex(0);checkDownload();
+        });
+    });
+}
 void checkBanks(){
     auto* dock=panel();auto* banks=dock?dock->findChild<QComboBox*>("hyperdspPadBank"):nullptr;
     check("bank_selector",banks&&banks->count()==4);
@@ -113,6 +155,7 @@ void checkBanks(){
                 auto* start=dialog->findChild<QDoubleSpinBox*>("padTrimStart");
                 auto* end=dialog->findChild<QDoubleSpinBox*>("padTrimEnd");
                 auto* choke=dialog->findChild<QSpinBox*>("padChoke");
+                auto* mode=dialog->findChild<QComboBox*>("padMode");
                 auto* color=dialog->findChild<QLineEdit*>("padColor");
                 auto* icon=dialog->findChild<QComboBox*>("padIcon");
                 auto* import=dialog->findChild<QPushButton*>("padImportIcon");
@@ -144,8 +187,8 @@ void checkBanks(){
                     tint->setChecked(true);
                 }
                 if(appearance){color->setText("#D47842");}
-                edited=gain&&start&&end&&choke;
-                if(edited){gain->setValue(50);start->setValue(25);end->setValue(75);choke->setValue(2);dialog->accept();}
+                edited=gain&&start&&end&&choke&&mode&&mode->count()==4;
+                if(edited){gain->setValue(50);start->setValue(25);end->setValue(75);choke->setValue(2);mode->setCurrentIndex(2);dialog->accept();}
                 else dialog->reject();
             });
             menu->setActiveAction(action);QKeyEvent key(QEvent::KeyPress,Qt::Key_Return,Qt::NoModifier);QApplication::sendEvent(menu,&key);return;
@@ -155,6 +198,7 @@ void checkBanks(){
     QMetaObject::invokeMethod(hit,"customContextMenuRequested",Qt::DirectConnection,Q_ARG(QPoint,QPoint(5,5)));
     auto* data=obs_source_get_settings(pad);
     check("bank_settings",edited&&obs_data_get_int(data,"pad_bank")==1&&obs_data_get_double(data,"pad_gain_16")==.5&&obs_data_get_int(data,"pad_start_16")==250&&obs_data_get_int(data,"pad_end_16")==750&&obs_data_get_int(data,"pad_choke_16")==2&&obs_data_get_double(data,"pad_gain_0")==1);
+    check("playback_mode_saved",obs_data_get_int(data,"pad_mode_16")==2&&obs_data_get_int(data,"pad_mode_0")==0);
     check("appearance_saved",appearance&&QString::fromUtf8(obs_data_get_string(data,"pad_color_16")).compare("#d47842",Qt::CaseInsensitive)==0&&QString::fromUtf8(obs_data_get_string(data,"pad_icon_16"))=="custom"&&!obs_data_get_string(data,"pad_color_0")[0]);
     auto decoded=QByteArray::fromBase64(obs_data_get_string(data,"pad_icon_svg_16"));
     check("custom_svg_saved",decoded.contains("<svg")&&decoded.contains("#22bb88")&&decoded.contains("#ee3366")&&!obs_data_get_string(data,"pad_icon_png_16")[0]&&obs_data_get_bool(data,"pad_icon_tint_16"));
@@ -198,8 +242,7 @@ void checkBanks(){
         };
         check("custom_cancel_preserves",removeIcon(false)&&!hit->icon().isNull());
         check("custom_remove_clears",removeIcon(true)&&hit->icon().isNull());
-        banks->setCurrentIndex(0);
-        checkDownload();
+        checkSlices(banks);
     });
 }
 void run(){
@@ -211,6 +254,8 @@ void run(){
     auto* scene=obs_frontend_get_current_scene();
     auto* s=obs_data_create();obs_data_set_string(s,"pad_0",(evidence+"/fixture.wav").toUtf8().constData());
     obs_data_set_string(s,"pad_16",(evidence+"/fixture.wav").toUtf8().constData());
+    obs_data_set_string(s,"pad_32",(evidence+"/transients.wav").toUtf8().constData());
+    obs_data_set_int(s,"midi_note_33",91);obs_data_set_int(s,"pad_mode_33",2);
     pad=obs_source_create("hyperdsp_sound_pad","Pad integration fixture",s,nullptr);obs_data_release(s);
     auto* item=scene&&pad?obs_scene_add(obs_scene_from_source(scene),pad):nullptr;
     if(item)obs_sceneitem_select(item,true);

@@ -87,7 +87,18 @@ void run(){
  check("learned_label",b&&b->text().contains("61")&&b->text().contains("Ch 3"));
  send(1,61,127);send(0,36,127);QTest::qWait(200);check("old_mapping_rejected",audible==before);
  peak=0;send(2,61,127);QTest::qWait(250);check("learned_note_audio",audible>before&&std::abs(peak.load()-.25f)<.001f);
- enabled->setChecked(false);before=audible.load();send(2,61,127);QTest::qWait(200);check("disable_stops_route",audible==before);
+ auto mode=[&](int m){auto* d=obs_data_create();obs_data_set_int(d,"pad_mode_0",m);obs_source_update(pad,d);obs_data_release(d);};
+ mode(1);before=audible.load();send(2,61,127);QTest::qWait(40);
+ auto* bank=panel?panel->findChild<QComboBox*>("hyperdspPadBank"):nullptr;
+ if(bank)bank->setCurrentIndex(1);
+ send(2,61,0);QTest::qWait(200);
+ auto gateFrames=audible.load()-before;
+ check("gate_release_other_bank",bank&&gateFrames>0&&gateFrames<4800);
+ if(bank)bank->setCurrentIndex(0);
+ mode(3);before=audible.load();send(2,61,127);QTest::qWait(250);
+ check("loop_continues",audible.load()-before>=9600);
+ enabled->setChecked(false);QTest::qWait(80);before=audible.load();QTest::qWait(150);check("disable_stops_loop",audible.load()==before);
+  enabled->setChecked(false);before=audible.load();send(2,61,127);QTest::qWait(200);check("disable_stops_route",audible==before);
  obs_source_remove_audio_capture_callback(pad,capture,nullptr);
  finish();
 }

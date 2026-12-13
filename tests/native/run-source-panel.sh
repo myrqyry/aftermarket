@@ -11,11 +11,14 @@ mkdir -p "$work/modules" "$work/resources/aftermarket" "$work/resources/hyperdsp
 chmod 700 "$work/home/runtime"
 cp "$am" "$work/modules/aftermarket.so";cp "$dsp" "$work/modules/hyperdsp.so"
 g++ -std=c++20 -fPIC -shared -I/usr/include/obs "$repo/tests/native/source-panel-probe.cpp" $(pkg-config --cflags --libs Qt6Widgets) -lobs -lobs-frontend-api -o "$work/modules/source-panel-probe.so"
-python3 - "$work/fixture.wav" <<'PY'
+python3 - "$work/fixture.wav" "$work/transients.wav" <<'PY'
 import sys,wave,struct
 with wave.open(sys.argv[1],"wb") as f:
     f.setparams((1,2,48000,0,"NONE",""))
     f.writeframes(struct.pack("<h",8192)*4800)
+with wave.open(sys.argv[2],"wb") as f:
+    f.setparams((1,2,48000,0,"NONE",""))
+    f.writeframes(b"".join(struct.pack("<h",8192 if 4800 <= i < 7200 or 14400 <= i < 16800 or 24000 <= i < 26400 else 0) for i in range(48000)))
 PY
 bundled=/usr/lib/x86_64-linux-gnu/obs-plugins
 for m in obs-ffmpeg obs-x264 obs-outputs rtmp-services obs-transitions image-source obs-filters text-freetype2; do cp "$bundled/$m.so" "$work/bundled/"; done
