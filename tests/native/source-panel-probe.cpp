@@ -17,6 +17,7 @@
 #include <QFileDialog>
 #include <QImage>
 #include <QBuffer>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QSpinBox>
 #include <QDoubleSpinBox>
@@ -118,7 +119,10 @@ void checkBanks(){
                 auto* remove=dialog->findChild<QPushButton*>("padRemoveIcon");
                 QImage picture(96,48,QImage::Format_ARGB32);picture.fill(QColor("#22bb88"));
                 picture.save(evidence+"/custom-icon.png");
-                appearance=color&&icon&&icon->findData("drum")>=0&&import&&remove;
+                QFile svg(evidence+"/custom-icon.svg");
+                if(svg.open(QIODevice::WriteOnly)){svg.write(R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" rx="2" fill="#22bb88"/><circle cx="12" cy="12" r="4" fill="#ee3366"/></svg>)");svg.close();}
+                auto* tint=dialog->findChild<QCheckBox*>("padIconTint");
+                appearance=color&&icon&&icon->findData("drum")>=0&&import&&remove&&tint;
                 if(appearance){
                     QTimer filePoll;filePoll.setInterval(100);
                     int tries=0;
@@ -127,8 +131,8 @@ void checkBanks(){
                         for(auto* w:QApplication::allWidgets())if(auto* files=qobject_cast<QFileDialog*>(w);files&&files->isVisible()){
                             files->setDirectory(evidence);
                             auto* entry=files->findChild<QLineEdit*>("fileNameEdit");
-                            if(entry)entry->setText("custom-icon.png");
-                            files->selectFile("custom-icon.png");
+                            if(entry)entry->setText("custom-icon.svg");
+                            files->selectFile("custom-icon.svg");
                             if(tries>20){files->reject();return;}
                             QMetaObject::invokeMethod(files,"accept",Qt::DirectConnection);
                             return;
@@ -137,6 +141,7 @@ void checkBanks(){
                     });
                     filePoll.start();
                     import->click();
+                    tint->setChecked(true);
                 }
                 if(appearance){color->setText("#D47842");}
                 edited=gain&&start&&end&&choke;
@@ -151,10 +156,12 @@ void checkBanks(){
     auto* data=obs_source_get_settings(pad);
     check("bank_settings",edited&&obs_data_get_int(data,"pad_bank")==1&&obs_data_get_double(data,"pad_gain_16")==.5&&obs_data_get_int(data,"pad_start_16")==250&&obs_data_get_int(data,"pad_end_16")==750&&obs_data_get_int(data,"pad_choke_16")==2&&obs_data_get_double(data,"pad_gain_0")==1);
     check("appearance_saved",appearance&&QString::fromUtf8(obs_data_get_string(data,"pad_color_16")).compare("#d47842",Qt::CaseInsensitive)==0&&QString::fromUtf8(obs_data_get_string(data,"pad_icon_16"))=="custom"&&!obs_data_get_string(data,"pad_color_0")[0]);
-    auto decoded=QByteArray::fromBase64(obs_data_get_string(data,"pad_icon_png_16"));
-    auto image=QImage::fromData(decoded,"PNG");
-    check("custom_image_saved",!image.isNull()&&image.width()<=64&&image.height()<=64&&image.pixelColor(image.width()/2,image.height()/2)==QColor("#22bb88"));
-    check("custom_original_removed",QFile::remove(evidence+"/custom-icon.png"));
+    auto decoded=QByteArray::fromBase64(obs_data_get_string(data,"pad_icon_svg_16"));
+    check("custom_svg_saved",decoded.contains("<svg")&&decoded.contains("#22bb88")&&decoded.contains("#ee3366")&&!obs_data_get_string(data,"pad_icon_png_16")[0]&&obs_data_get_bool(data,"pad_icon_tint_16"));
+    check("custom_original_removed",QFile::remove(evidence+"/custom-icon.svg"));
+    QFile::remove(evidence+"/custom-icon.png");
+    auto small=hit->icon().pixmap(24,24).toImage();auto large=hit->icon().pixmap(96,96).toImage();
+    check("svg_scalable_tint",small.size()==QSize(24,24)&&large.size()==QSize(96,96)&&large.pixelColor(48,48)==QColor(Qt::black));
     obs_data_release(data);
     check("appearance_visible",hit->styleSheet().contains("#d47842",Qt::CaseInsensitive)&&!hit->icon().isNull());
     dock->grab().save(evidence+"/sound-pad.png");
@@ -185,7 +192,7 @@ void checkBanks(){
             });
             QMetaObject::invokeMethod(hit,"customContextMenuRequested",Qt::DirectConnection,Q_ARG(QPoint,QPoint(5,5)));
             auto* data=obs_source_get_settings(pad);
-            bool stored=obs_data_get_string(data,"pad_icon_png_16")[0];
+            bool stored=obs_data_get_string(data,"pad_icon_svg_16")[0];
             obs_data_release(data);
             return visited&&(save?!stored:stored);
         };
