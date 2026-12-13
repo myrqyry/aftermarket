@@ -156,6 +156,7 @@ void checkBanks(){
                 auto* end=dialog->findChild<QDoubleSpinBox*>("padTrimEnd");
                 auto* choke=dialog->findChild<QSpinBox*>("padChoke");
                 auto* mode=dialog->findChild<QComboBox*>("padMode");
+                auto* stretch=dialog->findChild<QSpinBox*>("padStretch");
                 auto* color=dialog->findChild<QLineEdit*>("padColor");
                 auto* icon=dialog->findChild<QComboBox*>("padIcon");
                 auto* import=dialog->findChild<QPushButton*>("padImportIcon");
@@ -187,7 +188,7 @@ void checkBanks(){
                     tint->setChecked(true);
                 }
                 if(appearance){color->setText("#D47842");}
-                edited=gain&&start&&end&&choke&&mode&&mode->count()==4;
+                edited=gain&&start&&end&&choke&&mode&&mode->count()==4&&stretch&&stretch->minimum()==50&&stretch->maximum()==200&&stretch->value()==100;
                 if(edited){gain->setValue(50);start->setValue(25);end->setValue(75);choke->setValue(2);mode->setCurrentIndex(2);dialog->accept();}
                 else dialog->reject();
             });
@@ -226,8 +227,9 @@ void checkBanks(){
                     QTimer::singleShot(100,qApp,[&]{
                         auto* dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());if(!dialog)return;
                         auto* remove=dialog->findChild<QPushButton*>("padRemoveIcon");
-                        visited=remove&&remove->isEnabled();
-                        if(visited)remove->click();
+                        auto* stretch=dialog->findChild<QSpinBox*>("padStretch");
+                        visited=remove&&remove->isEnabled()&&stretch;
+                        if(visited){remove->click();stretch->setValue(150);}
                         if(save)dialog->accept();else dialog->reject();
                     });
                     menu->setActiveAction(action);QKeyEvent key(QEvent::KeyPress,Qt::Key_Return,Qt::NoModifier);QApplication::sendEvent(menu,&key);return;
@@ -241,7 +243,10 @@ void checkBanks(){
             return visited&&(save?!stored:stored);
         };
         check("custom_cancel_preserves",removeIcon(false)&&!hit->icon().isNull());
+        auto duration=[&](int slot){auto* data=obs_source_get_settings(pad);auto value=obs_data_get_int(data,("pad_stretch_"+std::to_string(slot)).c_str());obs_data_release(data);return value;};
+        check("stretch_cancel_preserves",duration(16)==100);
         check("custom_remove_clears",removeIcon(true)&&hit->icon().isNull());
+        check("stretch_confirm_saved",duration(16)==150&&duration(0)==100);
         checkSlices(banks);
     });
 }
