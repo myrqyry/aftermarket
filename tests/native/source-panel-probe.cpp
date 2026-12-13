@@ -14,6 +14,9 @@
 #include <QKeyEvent>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QComboBox>
+#include <QSpinBox>
+#include <QDoubleSpinBox>
 #include <atomic>
 #include <cmath>
 #include <memory>
@@ -38,6 +41,9 @@ void finish(){
 }
 void checkDownload(){
     if(qgetenv("SOURCE_PANEL_LIVE")!="1"){finish();return;}
+    auto* banks=panel()->findChild<QComboBox*>("hyperdspPadBank");
+    if(!banks){finish();return;}
+    banks->setCurrentIndex(1);
     auto* target=panel()->findChild<QPushButton*>("hyperdspPad1");
     if(!target){check("download_pad_exists",false);finish();return;}
     QTimer::singleShot(150,qApp,[]{
@@ -56,6 +62,9 @@ void checkDownload(){
     auto* search=browser->findChild<QLineEdit*>();auto* list=browser->findChild<QListWidget*>();
     QPushButton* download=nullptr;for(auto* b:browser->findChildren<QPushButton*>())if(b->text()=="Download & assign")download=b;
     check("download_controls",search&&list&&download);if(!search||!list||!download){browser->close();finish();return;}
+    // The downloaded sample must be assigned to the original absolute slot,
+    // even when the user changes banks while the browser is open.
+    banks->setCurrentIndex(0);
     auto* timer=new QTimer(qApp);auto ticks=std::make_shared<int>(0);
     QObject::connect(timer,&QTimer::timeout,qApp,[timer,ticks,search,list,download,browser]{
         if(list->count()==0&&++*ticks<150)return;
@@ -66,19 +75,60 @@ void checkDownload(){
         browser->grab().save(evidence+"/soundcn.png");download->click();
         auto* poll=new QTimer(qApp);auto retries=std::make_shared<int>(0);
         QObject::connect(poll,&QTimer::timeout,qApp,[poll,retries]{
-            auto* settings=obs_source_get_settings(pad);QString path=QString::fromUtf8(obs_data_get_string(settings,"pad_1"));QString old=QString::fromUtf8(obs_data_get_string(settings,"pad_0"));obs_data_release(settings);
+            auto* settings=obs_source_get_settings(pad);QString path=QString::fromUtf8(obs_data_get_string(settings,"pad_17"));QString old=QString::fromUtf8(obs_data_get_string(settings,"pad_0"));const bool aUnchanged=!obs_data_get_string(settings,"pad_1")[0]&&obs_data_get_int(settings,"pad_bank")==0;obs_data_release(settings);
             if(path.isEmpty()&&++*retries<200)return;
             poll->stop();poll->deleteLater();
             check("download_assigned",path.endsWith("click-8bit.wav")&&QFileInfo::exists(path));
             check("old_pad_preserved",old.endsWith("fixture.wav"));
+            check("download_original_bank",aUnchanged);
             check("download_provenance",QFileInfo::exists(path.chopped(4)+".json"));
             if(path.isEmpty()){finish();return;}
             QTimer::singleShot(350,qApp,[]{
+                auto* banks=panel()->findChild<QComboBox*>("hyperdspPadBank");if(banks)banks->setCurrentIndex(1);
                 auto before=audible.load();auto* hit=panel()->findChild<QPushButton*>("hyperdspPad1");if(hit)hit->click();
                 QTimer::singleShot(500,qApp,[before]{check("downloaded_pad_audio",audible.load()>before);finish();});
             });
         });poll->start(100);
     });timer->start(100);
+}
+void checkBanks(){
+    auto* dock=panel();auto* banks=dock?dock->findChild<QComboBox*>("hyperdspPadBank"):nullptr;
+    check("bank_selector",banks&&banks->count()==4);
+    if(!banks){finish();return;}
+    banks->setCurrentIndex(1);
+    auto* hit=dock->findChild<QPushButton*>("hyperdspPad0");
+    check("bank_b_label",hit&&hit->text().contains("B01"));
+    if(!hit){finish();return;}
+    bool edited=false;
+    QTimer::singleShot(100,qApp,[&]{
+        auto* menu=qobject_cast<QMenu*>(QApplication::activePopupWidget());if(!menu)return;
+        for(auto* action:menu->actions())if(action->text().contains("Pad settings")){
+            QTimer::singleShot(100,qApp,[&]{
+                auto* dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());if(!dialog)return;
+                auto* gain=dialog->findChild<QDoubleSpinBox*>("padGain");
+                auto* start=dialog->findChild<QDoubleSpinBox*>("padTrimStart");
+                auto* end=dialog->findChild<QDoubleSpinBox*>("padTrimEnd");
+                auto* choke=dialog->findChild<QSpinBox*>("padChoke");
+                edited=gain&&start&&end&&choke;
+                if(edited){gain->setValue(50);start->setValue(25);end->setValue(75);choke->setValue(2);dialog->accept();}
+                else dialog->reject();
+            });
+            menu->setActiveAction(action);QKeyEvent key(QEvent::KeyPress,Qt::Key_Return,Qt::NoModifier);QApplication::sendEvent(menu,&key);return;
+        }
+        menu->close();
+    });
+    QMetaObject::invokeMethod(hit,"customContextMenuRequested",Qt::DirectConnection,Q_ARG(QPoint,QPoint(5,5)));
+    auto* data=obs_source_get_settings(pad);
+    check("bank_settings",edited&&obs_data_get_int(data,"pad_bank")==1&&obs_data_get_double(data,"pad_gain_16")==.5&&obs_data_get_int(data,"pad_start_16")==250&&obs_data_get_int(data,"pad_end_16")==750&&obs_data_get_int(data,"pad_choke_16")==2&&obs_data_get_double(data,"pad_gain_0")==1);
+    obs_data_release(data);
+    auto before=audible.load();hit->click();
+    QTimer::singleShot(350,qApp,[banks,before]{
+        check("bank_b_trim_audio",audible.load()-before==2400);
+        banks->setCurrentIndex(0);
+        auto* hit=panel()->findChild<QPushButton*>("hyperdspPad0");
+        check("bank_a_restored",hit&&hit->text().contains("A01"));
+        checkDownload();
+    });
 }
 void run(){
     evidence=QString::fromLocal8Bit(qgetenv("SOURCE_PANEL_EVIDENCE"));
@@ -88,6 +138,7 @@ void run(){
     check("native_dock_button",button&&button->isVisible());
     auto* scene=obs_frontend_get_current_scene();
     auto* s=obs_data_create();obs_data_set_string(s,"pad_0",(evidence+"/fixture.wav").toUtf8().constData());
+    obs_data_set_string(s,"pad_16",(evidence+"/fixture.wav").toUtf8().constData());
     pad=obs_source_create("hyperdsp_sound_pad","Pad integration fixture",s,nullptr);obs_data_release(s);
     auto* item=scene&&pad?obs_scene_add(obs_scene_from_source(scene),pad):nullptr;
     if(item)obs_sceneitem_select(item,true);
@@ -109,7 +160,7 @@ void run(){
             QTimer::singleShot(450,qApp,[]{
                 check("actual_pad_audio",audible.load()>=4000);
                 blog(LOG_INFO,"SOURCE_PANEL audible=%u",audible.load());
-                checkDownload();
+                checkBanks();
             });
         });
     });
