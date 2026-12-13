@@ -27,7 +27,9 @@ Source getSource(const QString &id){
     return s;
 }
 bool instrumentSource(obs_source_t *s){
-    return s&&QString::fromUtf8(obs_source_get_unversioned_id(s))=="hyperdsp_midi_instrument";
+    if(!s)return false;
+    const auto id=QString::fromUtf8(obs_source_get_unversioned_id(s));
+    return id=="hyperdsp_midi_instrument"||id=="hyperdsp_sound_pad";
 }
 struct Choice{QString uuid,name;bool audio,instrument;};
 QList<Choice> sources(){
@@ -174,7 +176,7 @@ void MidiManager::show(QWidget *parent){
     device_=new QComboBox(d);device_->setObjectName("midi-device");enabled_=new QCheckBox("Enable selected controller",d);enabled_->setObjectName("midi-enabled");
     status_=new QLabel(d);status_->setWordWrap(true);
     instrument_=new QComboBox(d);instrument_->setObjectName("midi-instrument");
-    form->addRow("MIDI input",device_);form->addRow("",enabled_);form->addRow("Unmapped MIDI → instrument",instrument_);
+    form->addRow("MIDI input",device_);form->addRow("",enabled_);form->addRow("Unmapped MIDI → instrument / pad",instrument_);
     layout->addLayout(form);layout->addWidget(status_);
     target_=new QComboBox(d);target_->setObjectName("midi-target");
     auto *learnButton=new QPushButton("Learn / replace mapping",d);learnButton->setObjectName("midi-learn");
@@ -182,7 +184,7 @@ void MidiManager::show(QWidget *parent){
     list_=new QListWidget(d);list_->setObjectName("midi-mappings");layout->addWidget(list_,1);
     auto *remove=new QPushButton("Remove selected mapping",d);auto *cancel=new QPushButton("Cancel learn",d);auto *close=new QPushButton("Close",d);
     line=new QHBoxLayout;line->addWidget(remove);line->addWidget(cancel);line->addStretch();line->addWidget(close);layout->addLayout(line);
-    auto *hint=new QLabel("Mappings are saved per scene collection. Mapped messages are consumed; other messages reach the selected instrument. Set the target before learning. Use CC for volume, notes or CC threshold crossings for buttons.",d);hint->setWordWrap(true);layout->addWidget(hint);
+    auto *hint=new QLabel("Mappings are saved per scene collection. Mapped messages are consumed; other messages reach the selected instrument or Sound Pad. Set the target before learning. Use CC for volume, notes or CC threshold crossings for buttons.",d);hint->setWordWrap(true);layout->addWidget(hint);
     QObject::connect(device_,&QComboBox::activated,d,[this](int){auto next=settings_;next.device=device_->currentData().toString();if(next.device!=settings_.device)next.enabled=false;apply(next);});
     QObject::connect(enabled_,&QCheckBox::toggled,d,[this](bool v){auto next=settings_;next.enabled=v;if(!apply(next))refreshUi(true);});
     QObject::connect(instrument_,&QComboBox::activated,d,[this](int){auto next=settings_;next.instrument=instrument_->currentData().toString();apply(next);});
@@ -221,7 +223,7 @@ void MidiManager::refreshUi(bool full){
         if(s.audio){target_->addItem(s.name+" · Volume",QStringList{"1",s.uuid,(s.name+" · Volume").left(256)});target_->addItem(s.name+" · Mute toggle",QStringList{"2",s.uuid,(s.name+" · Mute").left(256)});}
     }
     pos=instrument_->findData(settings_.instrument);
-    if(pos<0&&!settings_.instrument.isEmpty()){instrument_->addItem("Saved instrument (unavailable)",settings_.instrument);pos=instrument_->count()-1;}
+    if(pos<0&&!settings_.instrument.isEmpty()){instrument_->addItem("Saved instrument / pad (unavailable)",settings_.instrument);pos=instrument_->count()-1;}
     instrument_->setCurrentIndex(std::max(0,pos));
     for(int i=0;i<target_->count();++i)if(target_->itemData(i).toStringList().join("\n")==selectedTarget){target_->setCurrentIndex(i);break;}
     // Preserve selection; only repopulate if the rows have actually changed.

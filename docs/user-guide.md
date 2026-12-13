@@ -822,9 +822,9 @@ To map an OBS control:
    Learning a previously mapped channel/number/type explicitly replaces
    that mapping.
 
-The optional **Unmapped MIDI → instrument** selector routes note-on/off,
+The optional **Unmapped MIDI → instrument / pad** selector routes note-on/off,
 CC, pitch bend, program changes and pressure messages to an existing
-HyperDSP MIDI Instrument / Chip Lab source via its native MIDI procedure.
+HyperDSP MIDI Instrument / Chip Lab or Sound Pad source via its native MIDI procedure. For Sound Pad, right-click a pad in its control dock and choose Learn MIDI note; the note and channel are saved in that source. Existing Aftermarket mappings take precedence.
 The provider determines which messages it supports and whether it can
 admit them. Disable the instrument's separate ALSA input if you use
 Aftermarket routing, to avoid playing each note twice. Mapped messages

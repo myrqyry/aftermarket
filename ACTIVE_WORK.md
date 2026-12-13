@@ -5396,3 +5396,12 @@ Windows SSD under loam-experiments/sound-pad.EUOR4B. HyperDSP checkpoint
 9bde981. No production installation or push; concurrent neural-filter work
 remains separate. MIDI, banks, follow-selection and Unscene integration are
 outside this initial checkpoint.
+
+## 2026-12-12 — MIDI routing to Sound Pad
+
+Existing unmapped MIDI destination accepts HyperDSP Sound Pad alongside
+MIDI Instrument / Chip Lab. Existing action mappings consume messages
+first; no new controller subscription or saved settings schema change.
+Native virtual ALSA probe RED on missing destination; GREEN 13/13 with
+real velocity capture, right-click learn, hide cancellation, new mapping
+and disable. CTest 61/61. Physical hardware not exercised. No push.
