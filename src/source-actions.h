@@ -8,6 +8,9 @@
 namespace augment {
 struct SourceAction {QString id,label;QString nativeButton;};
 QList<SourceAction> parseSourceActions(const QByteArray &json);
+// Optional explicit provider action; never invoke other discovered actions.
+bool sourcePanelAvailable(obs_source_t *source);
+bool openSourcePanel(obs_source_t *source);
 
 // GUI-thread-only, transient catalog. A command token cannot outlive its
 // discovery snapshot, its source identity, or the active scene collection.

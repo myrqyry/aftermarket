@@ -1,0 +1,120 @@
+#include <obs-module.h>
+#include <obs-frontend-api.h>
+#include <QApplication>
+#include <QMainWindow>
+#include <QDockWidget>
+#include <QToolBar>
+#include <QToolButton>
+#include <QPushButton>
+#include <QTimer>
+#include <QFile>
+#include <QFileInfo>
+#include <QDialog>
+#include <QMenu>
+#include <QKeyEvent>
+#include <QLineEdit>
+#include <QListWidget>
+#include <atomic>
+#include <cmath>
+#include <memory>
+OBS_DECLARE_MODULE()
+namespace {
+obs_source_t* pad=nullptr;
+std::atomic<unsigned> audible{0};
+int failures=0;
+QString evidence;
+void check(const char* name,bool ok){blog(ok?LOG_INFO:LOG_ERROR,"SOURCE_PANEL %s=%d",name,int(ok));if(!ok)++failures;}
+void receive(void*,obs_source_t*,const audio_data* a,bool){
+    if(auto* x=reinterpret_cast<const float*>(a->data[0]))for(unsigned i=0;i<a->frames;++i)if(std::abs(x[i])>.05f)++audible;
+}
+QMainWindow* mainWindow(){return qobject_cast<QMainWindow*>(static_cast<QWidget*>(obs_frontend_get_main_window()));}
+QDockWidget* panel(){
+    return pad&&mainWindow()?mainWindow()->findChild<QDockWidget*>(QString("hyperdsp.sound_pad.")+QString::fromUtf8(obs_source_get_uuid(pad))):nullptr;
+}
+void finish(){
+    if(pad){obs_source_remove_audio_capture_callback(pad,receive,nullptr);obs_source_remove(pad);obs_source_release(pad);pad=nullptr;}
+    QFile receipt(evidence+"/receipt");if(receipt.open(QIODevice::WriteOnly))receipt.write(failures?"FAIL\n":"PASS\n");
+    if(auto* main=mainWindow())main->close();
+}
+void checkDownload(){
+    if(qgetenv("SOURCE_PANEL_LIVE")!="1"){finish();return;}
+    auto* target=panel()->findChild<QPushButton*>("hyperdspPad1");
+    if(!target){check("download_pad_exists",false);finish();return;}
+    QTimer::singleShot(150,qApp,[]{
+        auto* menu=qobject_cast<QMenu*>(QApplication::activePopupWidget());
+        if(!menu)return;
+        for(auto* action:menu->actions())if(action->text().contains("Browse Soundcn")){
+            menu->setActiveAction(action);QKeyEvent key(QEvent::KeyPress,Qt::Key_Return,Qt::NoModifier);QApplication::sendEvent(menu,&key);return;
+        }
+        menu->close();
+    });
+    QMetaObject::invokeMethod(target,"customContextMenuRequested",Qt::DirectConnection,Q_ARG(QPoint,QPoint(8,8)));
+    QDialog* browser=nullptr;
+    for(auto* w:QApplication::allWidgets())if(auto* dialog=qobject_cast<QDialog*>(w);dialog&&dialog->windowTitle()=="Soundcn · Sample Library")browser=dialog;
+    check("download_browser",browser!=nullptr);
+    if(!browser){finish();return;}
+    auto* search=browser->findChild<QLineEdit*>();auto* list=browser->findChild<QListWidget*>();
+    QPushButton* download=nullptr;for(auto* b:browser->findChildren<QPushButton*>())if(b->text()=="Download & assign")download=b;
+    check("download_controls",search&&list&&download);if(!search||!list||!download){browser->close();finish();return;}
+    auto* timer=new QTimer(qApp);auto ticks=std::make_shared<int>(0);
+    QObject::connect(timer,&QTimer::timeout,qApp,[timer,ticks,search,list,download,browser]{
+        if(list->count()==0&&++*ticks<150)return;
+        timer->stop();timer->deleteLater();
+        check("live_catalog_loaded",list->count()>100);
+        search->setText("click-8bit");check("catalog_search",list->count()==1);
+        if(list->count()!=1){browser->close();finish();return;}
+        browser->grab().save(evidence+"/soundcn.png");download->click();
+        auto* poll=new QTimer(qApp);auto retries=std::make_shared<int>(0);
+        QObject::connect(poll,&QTimer::timeout,qApp,[poll,retries]{
+            auto* settings=obs_source_get_settings(pad);QString path=QString::fromUtf8(obs_data_get_string(settings,"pad_1"));QString old=QString::fromUtf8(obs_data_get_string(settings,"pad_0"));obs_data_release(settings);
+            if(path.isEmpty()&&++*retries<200)return;
+            poll->stop();poll->deleteLater();
+            check("download_assigned",path.endsWith("click-8bit.wav")&&QFileInfo::exists(path));
+            check("old_pad_preserved",old.endsWith("fixture.wav"));
+            check("download_provenance",QFileInfo::exists(path.chopped(4)+".json"));
+            if(path.isEmpty()){finish();return;}
+            QTimer::singleShot(350,qApp,[]{
+                auto before=audible.load();auto* hit=panel()->findChild<QPushButton*>("hyperdspPad1");if(hit)hit->click();
+                QTimer::singleShot(500,qApp,[before]{check("downloaded_pad_audio",audible.load()>before);finish();});
+            });
+        });poll->start(100);
+    });timer->start(100);
+}
+void run(){
+    evidence=QString::fromLocal8Bit(qgetenv("SOURCE_PANEL_EVIDENCE"));
+    auto* main=mainWindow();auto* bar=main?main->findChild<QToolBar*>("sourcesToolbar"):nullptr;
+    auto* action=bar?bar->findChild<QAction*>("aftermarket-source-dock-action"):nullptr;
+    auto* button=action?qobject_cast<QToolButton*>(bar->widgetForAction(action)):nullptr;
+    check("native_dock_button",button&&button->isVisible());
+    auto* scene=obs_frontend_get_current_scene();
+    auto* s=obs_data_create();obs_data_set_string(s,"pad_0",(evidence+"/fixture.wav").toUtf8().constData());
+    pad=obs_source_create("hyperdsp_sound_pad","Pad integration fixture",s,nullptr);obs_data_release(s);
+    auto* item=scene&&pad?obs_scene_add(obs_scene_from_source(scene),pad):nullptr;
+    if(item)obs_sceneitem_select(item,true);
+    if(scene)obs_source_release(scene);
+    check("source_created",item&&pad);
+    if(!item||!button){finish();return;}
+    obs_source_add_audio_capture_callback(pad,receive,nullptr);
+    QTimer::singleShot(600,qApp,[button]{
+        button->click();
+        QTimer::singleShot(400,qApp,[button]{
+            auto* first=panel();check("panel_opened",first&&first->isVisible());
+            if(!first){finish();return;}
+            button->click();
+            check("focus_same_panel",panel()==first);
+            auto* hit=first->findChild<QPushButton*>("hyperdspPad0");
+            check("native_pad_button",hit!=nullptr);
+            if(hit)hit->click();
+            first->grab().save(evidence+"/sound-pad.png");
+            QTimer::singleShot(450,qApp,[]{
+                check("actual_pad_audio",audible.load()>=4000);
+                blog(LOG_INFO,"SOURCE_PANEL audible=%u",audible.load());
+                checkDownload();
+            });
+        });
+    });
+}
+void event(enum obs_frontend_event e,void*){if(e==OBS_FRONTEND_EVENT_FINISHED_LOADING)QTimer::singleShot(1200,qApp,run);}
+}
+bool obs_module_load(){obs_frontend_add_event_callback(event,nullptr);return true;}
+void obs_module_unload(){obs_frontend_remove_event_callback(event,nullptr);}

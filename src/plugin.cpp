@@ -61,6 +61,8 @@
 #include "mixer-groups.h"
 #include "obs-signal-levels.h"
 #include <QToolButton>
+#include <QToolBar>
+#include <QStyle>
 #include <QMenu>
 #include <QAction>
 #include <QDockWidget>
@@ -98,6 +100,7 @@ static QPointer<augment::Inspector> inspector;
 static QPointer<augment::QuickFind> quickFind;
 static std::unique_ptr<augment::CommandCenter> commandCenter;
 static augment::SourceActionCatalog sourceActions;
+static QPointer<QAction> sourceDockAction;
 static QString actionCollection(){
     auto *name=obs_frontend_get_current_scene_collection();
     const auto result=QString::fromUtf8(name);
@@ -442,6 +445,49 @@ static bool pinSourceDock(const augment::QuickFindEntry &hit){
         "The native Source Dock creation form could not be verified or the dock was not created. Use the Source Dock manager directly.");
     return ok;
 }
+// Resolve the selected native scene item from libobs, not row text or an
+// inferred Qt model index. Multi-selection is intentionally ambiguous.
+struct SelectedDockSource {obs_source_t *source=nullptr;unsigned count=0;};
+static bool collectDockSelection(obs_scene_t*,obs_sceneitem_t *item,void *opaque){
+    auto &result=*static_cast<SelectedDockSource*>(opaque);
+    if(obs_sceneitem_selected(item)){
+        ++result.count;
+        if(result.count==1)result.source=obs_source_get_ref(obs_sceneitem_get_source(item));
+    }
+    if(obs_sceneitem_is_group(item)&&result.count<2)
+        obs_scene_enum_items(obs_sceneitem_group_get_scene(item),collectDockSelection,opaque);
+    return result.count<2;
+}
+static void installSourceDockAction(QMainWindow *main){
+    auto *dock=main?main->findChild<QDockWidget*>("sourcesDock"):nullptr;
+    auto *toolbar=dock?dock->findChild<QToolBar*>("sourcesToolbar"):nullptr;
+    if(!toolbar||sourceDockAction)return;
+    auto *action=new QAction(main->style()->standardIcon(QStyle::SP_TitleBarNormalButton),"Dock",toolbar);
+    action->setObjectName("aftermarket-source-dock-action");
+    action->setToolTip("Dock selected source controls");
+    toolbar->addAction(action);sourceDockAction=action;
+    if(auto *button=qobject_cast<QToolButton*>(toolbar->widgetForAction(action)))button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    QObject::connect(action,&QAction::triggered,action,[]{
+        if(!frontendReady||!uiActive)return;
+        auto *root=obs_frontend_preview_program_mode_active()?obs_frontend_get_current_preview_scene():obs_frontend_get_current_scene();
+        SelectedDockSource selected;
+        if(root){if(auto *scene=obs_scene_from_source(root))obs_scene_enum_items(scene,collectDockSelection,&selected);obs_source_release(root);}
+        std::unique_ptr<obs_source_t,decltype(&obs_source_release)> source(selected.source,obs_source_release);
+        auto *parent=static_cast<QWidget*>(obs_frontend_get_main_window());
+        if(selected.count!=1||!source||obs_source_removed(source.get())){
+            QMessageBox::information(parent,"Dock source","Select exactly one source first.");return;
+        }
+        if(augment::sourcePanelAvailable(source.get())){
+            if(!augment::openSourcePanel(source.get()))QMessageBox::information(parent,"Dock source","The source did not open its control panel.");
+            return;
+        }
+        augment::QuickFindEntry hit;hit.id=QString::fromUtf8(obs_source_get_uuid(source.get()));
+        if(!nativeSourceDockPin()&&!sourceDockManagerAction()){
+            QMessageBox::information(parent,"Dock source","This source has no custom panel. Install Source Dock to pin standard source controls.");return;
+        }
+        pinSourceDock(hit);
+    });
+}
 static bool configureSourcePerformance(const augment::QuickFindEntry &hit){
     if(!frontendReady||!uiActive||hit.kind!=augment::QuickFindEntry::Source)return false;
     auto state=augment::SourcePerformance::inspect(hit.id);
@@ -762,6 +808,7 @@ static void stopCustomUi(){
     if(healthStats)healthStats->setCommandField(nullptr);
     commandCenter.reset();
     sourceActions.clear();
+    delete sourceDockAction.data();
     if(auto *main=static_cast<QWidget*>(obs_frontend_get_main_window())){
         for(auto *editor:main->findChildren<QDialog*>("aftermarket-note-editor"))delete editor;
         for(auto *editor:main->findChildren<QDialog*>("aftermarket-property-schema"))delete editor;
@@ -936,6 +983,7 @@ static bool startCustomUi(){
             main,QDir(QFileInfo(stripConfigPath).absolutePath())
                 .filePath("source-picker.ini"));
     if(sourcePicker)sourcePicker->setThumbnailProvider(sharedPickerThumbnails);
+    installSourceDockAction(qobject_cast<QMainWindow*>(static_cast<QWidget*>(obs_frontend_get_main_window())));
     if(auto *main=qobject_cast<QMainWindow*>(static_cast<QWidget*>(obs_frontend_get_main_window()))){
         healthStats=std::make_unique<augment::HealthStats>(main,QDir(QFileInfo(stripConfigPath).absolutePath()).filePath("health-stats.ini"),sampleHealth);
         healthStats->setTriageCallbacks({

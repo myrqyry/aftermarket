@@ -86,6 +86,17 @@ QList<SourceAction> parseSourceActions(const QByteArray &json){
     }
     return result;
 }
+bool sourcePanelAvailable(obs_source_t *source){
+    const auto actions=actionsFor(source);
+    return std::any_of(actions.cbegin(),actions.cend(),[](const auto &a){return a.id=="open_panel";});
+}
+bool openSourcePanel(obs_source_t *source){
+    if(!sourcePanelAvailable(source))return false;
+    calldata_t call;calldata_init(&call);
+    calldata_set_string(&call,"id","open_panel");
+    bool ok=proc_handler_call(obs_source_get_proc_handler(source),"mqr_source_action_v1",&call)&&calldata_bool(&call,"accepted");
+    calldata_free(&call);return ok;
+}
 QList<CommandChoice> SourceActionCatalog::discover(const QString &collection){
     clear();
     if(collection.isEmpty())return {};

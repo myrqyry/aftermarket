@@ -9,7 +9,8 @@ static const char *manifest = R"([{"id":"next","label":"Next item"},{"id":"toggl
 static int calls = 0;
 static void discover(void *,calldata_t *c){calldata_set_string(c,"json",manifest);}
 static void invoke(void *,calldata_t *c){
-    const bool ok=QString::fromUtf8(calldata_string(c,"id"))=="next";
+    const auto id=QString::fromUtf8(calldata_string(c,"id"));
+    const bool ok=id=="next"||id=="open_panel";
     if(ok)++calls;
     calldata_set_bool(c,"accepted",ok);
 }
@@ -66,6 +67,13 @@ int main(int argc,char **argv){
     manifest=R"([{"id":"next","label":"Next item"}])";
     auto next=catalog.discover("collection-A");
     CHECK(next.size()==1&&!catalog.run(token,"collection-A"));
+    CHECK(!sourcePanelAvailable(source)&&!openSourcePanel(source));
+    manifest=R"([{"id":"open_panel","label":"Open panel"}])";
+    CHECK(sourcePanelAvailable(source)&&!sourcePanelAvailable(priv));
+    CHECK(openSourcePanel(source)&&calls==2);
+    manifest=R"([{"id":"next","label":"Next item"}])";
+    CHECK(!openSourcePanel(source)&&calls==2);
+    calls=1;
     obs_source_remove(source);
     CHECK(!catalog.run(next[0].id,"collection-A")&&calls==1);
     catalog.clear();

@@ -5381,3 +5381,18 @@ attachment, reversal, single overlay, original widget identity
 and narrow layout. This probe does not simulate late mixer creation
 followed by disable; that cancellation is covered at retry-unit level.
 No installation or push.
+
+## 2026-12-12 — Native source panel docking
+
+Sources toolbar Dock action resolves the selected scene item, opens an
+explicitly advertised open_panel source action, or uses the existing
+optional Source Dock integration for ordinary sources. Ambiguous selection
+is rejected. HyperDSP owns its own UUID-bound panel and remains independent.
+Aftermarket suite 61/61; actual isolated OBS probe 14/14 with live Soundcn:
+source creation, toolbar button, focus reuse, local pad audio (4800 frames),
+catalog/search, download/assignment, existing pad preservation, provenance
+and downloaded pad audio. HyperDSP targeted tests 2/2. Evidence retained on
+Windows SSD under loam-experiments/sound-pad.EUOR4B. HyperDSP checkpoint
+9bde981. No production installation or push; concurrent neural-filter work
+remains separate. MIDI, banks, follow-selection and Unscene integration are
+outside this initial checkpoint.
