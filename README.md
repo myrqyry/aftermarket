@@ -242,7 +242,7 @@ remains available in Settings.
 Open **Tools → Aftermarket → MIDI Control…** to select an ALSA sequencer
 controller, learn native OBS hotkeys and mixer volume/mute controls, and
 optionally route unmapped musical MIDI to a HyperDSP MIDI Instrument /
-Chip Lab source. No separate MIDI patchbay or MIDI-NG installation is
+Chip Lab or Sound Pad source. No separate MIDI patchbay or MIDI-NG installation is
 required. Device connections recover by unique client/port names;
 mappings are saved per scene collection. See the
 [MIDI control guide](docs/user-guide.md#obs-wide-midi-control).
