@@ -99,7 +99,7 @@ void checkBanks(){
     auto* hit=dock->findChild<QPushButton*>("hyperdspPad0");
     check("bank_b_label",hit&&hit->text().contains("B01"));
     if(!hit){finish();return;}
-    bool edited=false;
+    bool edited=false,appearance=false;
     QTimer::singleShot(100,qApp,[&]{
         auto* menu=qobject_cast<QMenu*>(QApplication::activePopupWidget());if(!menu)return;
         for(auto* action:menu->actions())if(action->text().contains("Pad settings")){
@@ -109,6 +109,10 @@ void checkBanks(){
                 auto* start=dialog->findChild<QDoubleSpinBox*>("padTrimStart");
                 auto* end=dialog->findChild<QDoubleSpinBox*>("padTrimEnd");
                 auto* choke=dialog->findChild<QSpinBox*>("padChoke");
+                auto* color=dialog->findChild<QLineEdit*>("padColor");
+                auto* icon=dialog->findChild<QComboBox*>("padIcon");
+                appearance=color&&icon&&icon->findData("drum")>=0;
+                if(appearance){color->setText("#D47842");icon->setCurrentIndex(icon->findData("drum"));}
                 edited=gain&&start&&end&&choke;
                 if(edited){gain->setValue(50);start->setValue(25);end->setValue(75);choke->setValue(2);dialog->accept();}
                 else dialog->reject();
@@ -120,13 +124,20 @@ void checkBanks(){
     QMetaObject::invokeMethod(hit,"customContextMenuRequested",Qt::DirectConnection,Q_ARG(QPoint,QPoint(5,5)));
     auto* data=obs_source_get_settings(pad);
     check("bank_settings",edited&&obs_data_get_int(data,"pad_bank")==1&&obs_data_get_double(data,"pad_gain_16")==.5&&obs_data_get_int(data,"pad_start_16")==250&&obs_data_get_int(data,"pad_end_16")==750&&obs_data_get_int(data,"pad_choke_16")==2&&obs_data_get_double(data,"pad_gain_0")==1);
+    check("appearance_saved",appearance&&QString::fromUtf8(obs_data_get_string(data,"pad_color_16")).compare("#d47842",Qt::CaseInsensitive)==0&&QString::fromUtf8(obs_data_get_string(data,"pad_icon_16"))=="drum"&&!obs_data_get_string(data,"pad_color_0")[0]);
     obs_data_release(data);
+    check("appearance_visible",hit->styleSheet().contains("#d47842",Qt::CaseInsensitive)&&!hit->icon().isNull());
+    dock->grab().save(evidence+"/sound-pad.png");
     auto before=audible.load();hit->click();
     QTimer::singleShot(350,qApp,[banks,before]{
         check("bank_b_trim_audio",audible.load()-before==2400);
         banks->setCurrentIndex(0);
         auto* hit=panel()->findChild<QPushButton*>("hyperdspPad0");
         check("bank_a_restored",hit&&hit->text().contains("A01"));
+        check("appearance_default",hit&&hit->styleSheet().isEmpty()&&hit->icon().isNull());
+        banks->setCurrentIndex(1);
+        check("appearance_bank_persisted",hit&&!hit->icon().isNull()&&hit->styleSheet().contains("#d47842",Qt::CaseInsensitive));
+        banks->setCurrentIndex(0);
         checkDownload();
     });
 }
