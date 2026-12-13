@@ -155,6 +155,7 @@ void run(){
             check("focus_same_panel",panel()==first);
             auto* hit=first->findChild<QPushButton*>("hyperdspPad0");
             check("native_pad_button",hit!=nullptr);
+            check("pad_text_fits",hit&&hit->height()>=3*hit->fontMetrics().lineSpacing()+12);
             if(hit)hit->click();
             first->grab().save(evidence+"/sound-pad.png");
             QTimer::singleShot(450,qApp,[]{

@@ -5412,5 +5412,5 @@ Extended native source-panel probe for HyperDSP's four-bank selector,
 per-pad settings dialog, trimmed audio, and on-demand Soundcn assignment
 to the original bank while the user changes banks. Tested installed
 HyperDSP with unchanged Aftermarket binary: 20/20, no reported leaks.
-No Aftermarket runtime change; this probe requires the bank-capable
+Added pad text height regression: RED on compact layout; GREEN installed final 21/21. No Aftermarket runtime change; this probe requires the bank-capable
 HyperDSP module. No push.
