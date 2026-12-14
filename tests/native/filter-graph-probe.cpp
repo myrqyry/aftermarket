@@ -524,6 +524,42 @@ static void nativeWindowProbe(){
   }return nullptr;
  };
  check("window_owner",control(first,"select")&&control(last,"select"));
+ // The Output monitor must display the selected source after its filters,
+ // not the scene or OBS program texture. Use deliberately distinct colors.
+ auto outputControl=[&](const QString&name)->QWidget*{
+  if(v)for(auto*i:v->scene()->items())if(auto*p=qgraphicsitem_cast<QGraphicsProxyWidget*>(i))
+   if(auto*w=p->widget()->findChild<QWidget*>(name))return w;
+  return nullptr;
+ };
+ auto *sourceSettings=obs_source_get_settings(source);
+ obs_data_set_int(sourceSettings,"color",0xff0000ff);obs_source_update(source,sourceSettings);obs_data_release(sourceSettings);
+ auto *previewToggle=qobject_cast<QToolButton*>(outputControl("aftermarket-graph-output-preview-toggle"));
+ check("window_output_preview_toggle",previewToggle&&!previewToggle->isChecked()&&!outputControl("aftermarket-graph-output-preview"));
+ if(previewToggle)previewToggle->click();wait(900);
+ auto previewPixel=[&]{
+  auto*l=qobject_cast<QLabel*>(outputControl("aftermarket-graph-output-preview"));
+  auto pix=l?l->pixmap():QPixmap{};
+  if(pix.isNull())return QColor();
+  auto image=pix.toImage();return image.pixelColor(image.width()/2,image.height()/2);
+ };
+ // Keep the output endpoint on screen.
+ auto revealOutput=[&]{if(auto*w=outputControl("aftermarket-graph-output-preview"))
+  for(auto*i:v->scene()->items())if(auto*p=qgraphicsitem_cast<QGraphicsProxyWidget*>(i);p&&p->widget()->isAncestorOf(w)){v->centerOn(p->sceneBoundingRect().center());break;}};
+ revealOutput();wait(850);
+ auto red=previewPixel();
+ auto *filterSettings=obs_source_get_settings(first);
+ obs_data_set_double(filterSettings,"hue_shift",120.);obs_source_update(first,filterSettings);obs_data_release(filterSettings);
+ wait(850);auto shifted=previewPixel();
+ check("window_output_preview_filtered",red.isValid()&&red.red()>180&&red.green()<70&&red.blue()<70&&shifted.isValid()&&shifted.red()<100&&(shifted.green()>150||shifted.blue()>150));
+ obs_source_set_enabled(first,false);wait(850);
+ auto bypassed=previewPixel();
+ check("window_output_preview_bypass",bypassed.isValid()&&bypassed.red()>180&&bypassed.green()<70&&bypassed.blue()<70);
+ obs_source_set_enabled(first,true);
+ filterSettings=obs_source_get_settings(first);obs_data_set_double(filterSettings,"hue_shift",0.);obs_source_update(first,filterSettings);obs_data_release(filterSettings);
+ wait(350);
+ previewToggle=qobject_cast<QToolButton*>(outputControl("aftermarket-graph-output-preview-toggle"));if(previewToggle)previewToggle->click();wait(300);
+ check("window_output_preview_off",previewToggle&&!outputControl("aftermarket-graph-output-preview"));
+
  auto*initialFree=dlg->findChild<QPushButton*>("aftermarket-native-filter-graph-free");
  check("window_free_default",initialFree&&initialFree->isChecked());
  // Native reorder assertions below deliberately exercise the automatic mode.

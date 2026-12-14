@@ -1,5 +1,9 @@
 # Active work
 
+## 2026-12-14 — Optional post-filter Output node preview
+
+User requested video preview in Output node. Shared graph adds video-only Preview toggle and context action, session-local off by default; bounded 256x144 aspect-preserving RGBA capture at 4 Hz, GUI-thread reuse of texrender/stage workspace, filtered source UUID (not Program), no new showing/active refs. Skip hidden/offscreen/drag, pause on active OBS outputs and stream/record/replay transition events. RED four missing-monitor tests; GREEN 65/65 native Filters checks including actual red source pixels, hue-shifted output, bypass restoration and toggle removal. Prior low-zoom Source Inspector regression completed 112/112. Live-output pause and non-Linux backend not separately exercised; extra render/readback can still cost GPU time while idle. Logs /tmp/am-output-preview-{red,build,green,ctest}.log. No install/push.
+
 ## 2026-12-14 — Graph manipulation at overview zoom
 
 User reported nodes would not drag when zoomed out. Removed blanket sub-50% left-click/port cutoff; below 50%, body/title/grip drag and typed wires remain active, embedded property editors protected, double-click focus retained, context actions available. Port hit radius scales down with zoom and exact ties do not choose arbitrarily. RED both native low-zoom tests failed; GREEN real wheel zoom to 32.7% and free node move (147 scene pixels), unchanged native order/gamma, low-zoom wire at 35%, native window 61/61 and CTests 61/61. Logs /tmp/am-lowzoom-{red,green2,ctest,dock}.log. Separate Source Inspector run started; check log for final result. No install/push.

@@ -1022,6 +1022,17 @@ graph mode; apply or discard a pending transform draft before switching.
 | Right-click node title | Focus, open native properties, choose/reset node accent color, or confirm removal. |
 | Drag node title or grip | Reorder in automatic layout, move visually in Free mode. Below 50% zoom, the entire node body is a drag handle. |
 | Native Filters… | Return to List and open the selected node's complete native editor. |
+| Output → Preview | Toggle a small live monitor of the selected source after its complete native filter chain. Also available from the canvas context menu. |
+
+The Output monitor is optional and off by default. It samples the already
+showing video source at up to four frames per second, within 256 × 144
+pixels and preserving aspect ratio. It is not the OBS Program feed.
+Capture stops when the graph is hidden or the monitor is disabled, and
+skips offscreen monitors and active drag gestures. Streaming, recording,
+replay buffer and virtual camera activity pause the preview rather than
+adding an extra source render during output. A source that is not showing
+is not activated just to generate a preview. The toggle is session-local.
+
 
 Overview is a presentation-only mode in both graph hosts. Its per-node
 expansion state is independent of normal detail mode and resets when the

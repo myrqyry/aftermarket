@@ -1,5 +1,13 @@
 #include "filter-graph-view.h"
 #include "inspector-edits.h"
+#include <obs-frontend-api.h>
+#include <obs.hpp>
+#include <graphics/graphics.h>
+#include <graphics/vec4.h>
+#include <QShowEvent>
+#include <QImage>
+#include <QPixmap>
+#include <atomic>
 #include <QContextMenuEvent>
 #include <QDialogButtonBox>
 #include <QListWidget>
@@ -405,7 +413,102 @@ void FilterGraphView::updateMinimap(){
  minimap_->move(std::max(0,viewport()->width()-minimap_->width()-10),std::max(0,viewport()->height()-minimap_->height()-10));
  minimap_->setVisible(show);if(show){minimap_->raise();minimap_->update();}
 }
+// Optional source-local, post-filter monitor. No additional showing/active
+// reference, no capture on audio-only sources or while OBS outputs run.
+// Reuse one small graphics workspace; GUI polling owns all resource lifetime.
+class FilterGraphView::OutputPreview {
+public:
+ explicit OutputPreview(FilterGraphView *view):view_(view){
+  timer_.setInterval(250);
+  QObject::connect(&timer_,&QTimer::timeout,view_,[this]{tick();});
+  obs_frontend_add_event_callback(frontend,this);
+ }
+ ~OutputPreview(){
+  obs_frontend_remove_event_callback(frontend,this);stop();
+ }
+ bool enabled=false;
+ QPointer<QLabel> label;
+ void start(){if(enabled&&label&&view_->isVisible()&&!timer_.isActive())timer_.start();}
+ void stop(){
+  timer_.stop();
+  if(render_||stage_){
+   obs_enter_graphics();
+   if(stage_)gs_stagesurface_destroy(stage_);
+   if(render_)gs_texrender_destroy(render_);
+   obs_leave_graphics();
+   stage_=nullptr;render_=nullptr;stageSize_={};
+  }
+ }
+private:
+ FilterGraphView *view_;
+ QTimer timer_;
+ gs_texrender_t *render_=nullptr;
+ gs_stagesurf_t *stage_=nullptr;
+ QSize stageSize_;
+ std::atomic<unsigned> transitions_{0};
+ std::atomic<bool> exiting_{false};
+ static void frontend(enum obs_frontend_event event,void *opaque){
+  auto &self=*static_cast<OutputPreview*>(opaque);
+  switch(event){
+   case OBS_FRONTEND_EVENT_STREAMING_STARTING:case OBS_FRONTEND_EVENT_STREAMING_STOPPING:self.transitions_.fetch_or(1);break;
+   case OBS_FRONTEND_EVENT_STREAMING_STARTED:case OBS_FRONTEND_EVENT_STREAMING_STOPPED:self.transitions_.fetch_and(~1u);break;
+   case OBS_FRONTEND_EVENT_RECORDING_STARTING:case OBS_FRONTEND_EVENT_RECORDING_STOPPING:self.transitions_.fetch_or(2);break;
+   case OBS_FRONTEND_EVENT_RECORDING_STARTED:case OBS_FRONTEND_EVENT_RECORDING_STOPPED:self.transitions_.fetch_and(~2u);break;
+   case OBS_FRONTEND_EVENT_REPLAY_BUFFER_STARTING:case OBS_FRONTEND_EVENT_REPLAY_BUFFER_STOPPING:self.transitions_.fetch_or(4);break;
+   case OBS_FRONTEND_EVENT_REPLAY_BUFFER_STARTED:case OBS_FRONTEND_EVENT_REPLAY_BUFFER_STOPPED:self.transitions_.fetch_and(~4u);break;
+   case OBS_FRONTEND_EVENT_EXIT:self.exiting_.store(true);break;
+   default:break;
+  }
+ }
+ void status(const QString &message){if(label&&label->text()!=message)label->setText(message);}
+ void tick(){
+  if(!enabled||!label||!view_->isVisible()||exiting_.load())return;
+  if(transitions_.load()||obs_frontend_streaming_active()||obs_frontend_recording_active()||
+     obs_frontend_replay_buffer_active()||obs_frontend_virtualcam_active()){
+   status("Preview paused · OBS output active");return;
+  }
+  if(view_->rebuilding_||view_->middlePanning_||!view_->dragId_.isEmpty()||!view_->wireTag_.isEmpty())return;
+  auto *proxy=label->window()->graphicsProxyWidget();
+  if(!proxy||!view_->viewport()->rect().intersects(view_->mapFromScene(proxy->mapToScene(proxy->subWidgetRect(label))).boundingRect()))return;
+  OBSSourceAutoRelease source=obs_get_source_by_uuid(view_->owner_.toUtf8().constData());
+  if(!source||obs_source_removed(source)||!obs_source_showing(source)||!(obs_source_get_output_flags(source)&OBS_SOURCE_VIDEO)){
+   status("Source not showing");return;
+  }
+  const auto sw=obs_source_get_width(source),sh=obs_source_get_height(source);
+  if(!sw||!sh||sw>32768||sh>32768){status("Video unavailable");return;}
+  const QSize size=QSize(int(sw),int(sh)).scaled(QSize(256,144),Qt::KeepAspectRatio).expandedTo(QSize(1,1));
+  QImage image;
+  obs_enter_graphics();
+  if(!render_)render_=gs_texrender_create(GS_RGBA,GS_ZS_NONE);
+  if(stage_&&stageSize_!=size){gs_stagesurface_destroy(stage_);stage_=nullptr;}
+  if(!stage_){stage_=gs_stagesurface_create(size.width(),size.height(),GS_RGBA);stageSize_=size;}
+  if(render_&&stage_){
+   gs_texrender_reset(render_);
+   if(gs_texrender_begin(render_,size.width(),size.height())){
+    gs_blend_state_push();gs_blend_function(GS_BLEND_ONE,GS_BLEND_ZERO);
+    gs_projection_push();gs_matrix_push();gs_matrix_identity();
+    vec4 clear;vec4_zero(&clear);gs_clear(GS_CLEAR_COLOR,&clear,0,0);
+    gs_ortho(0,float(sw),0,float(sh),-100,100);
+    obs_source_video_render(source);
+    gs_matrix_pop();gs_projection_pop();gs_blend_state_pop();gs_texrender_end(render_);
+    if(auto *texture=gs_texrender_get_texture(render_)){
+     gs_stage_texture(stage_,texture);
+     uint8_t *data=nullptr;uint32_t stride=0;
+     if(gs_stagesurface_map(stage_,&data,&stride)){
+      if(data&&stride>=unsigned(size.width()*4))
+       image=QImage(data,size.width(),size.height(),int(stride),QImage::Format_RGBA8888).copy();
+      gs_stagesurface_unmap(stage_);
+     }
+    }
+   }
+  }
+  obs_leave_graphics();
+  if(image.isNull()){status("Video unavailable");return;}
+  label->setPixmap(QPixmap::fromImage(image));
+ }
+};
 FilterGraphView::FilterGraphView(QWidget*parent,QString layoutFile):QGraphicsView(parent),layouts_(std::move(layoutFile)){
+ outputPreview_=std::make_unique<OutputPreview>(this);
  setObjectName("aftermarket-filter-graph");setAccessibleName("Native OBS filter graph");
  setScene(new QGraphicsScene(this));setRenderHints(QPainter::Antialiasing|QPainter::TextAntialiasing|QPainter::SmoothPixmapTransform);
  setDragMode(QGraphicsView::ScrollHandDrag);setTransformationAnchor(AnchorUnderMouse);
@@ -417,7 +520,7 @@ FilterGraphView::FilterGraphView(QWidget*parent,QString layoutFile):QGraphicsVie
  setToolTip("Drag matching ports to insert filters. Middle-drag anywhere to pan; middle-click a node header to fold; wheel to zoom. Double-click a node in overview to focus it.");
 }
 FilterGraphView::~FilterGraphView(){
- rebuilding_=true;delete minimap_;minimap_=nullptr;scene()->clear();
+ rebuilding_=true;outputPreview_.reset();delete minimap_;minimap_=nullptr;scene()->clear();
 }
 bool FilterGraphView::showsSettings(const QString&id,int count)const{
  return overview_?overviewExpanded_.contains(id):!collapsed_.contains(id)&&(count<=12||expanded_.contains(id));
@@ -430,6 +533,13 @@ void FilterGraphView::setNodeExpanded(const QString&id,bool checked){
  if(overview_){if(checked)overviewExpanded_.insert(id);else overviewExpanded_.remove(id);}
  else if(checked){collapsed_.remove(id);expanded_.insert(id);}else{collapsed_.insert(id);expanded_.remove(id);}
  queueRebuild({id});
+}
+void FilterGraphView::setOutputPreview(bool enabled){
+ if(outputPreview_->enabled==enabled)return;
+ outputPreview_->enabled=enabled;
+ if(!enabled)outputPreview_->stop();
+ // Defer deleting the endpoint that emitted the clicked signal.
+ QTimer::singleShot(0,this,[this]{rebuild(true);});
 }
 void FilterGraphView::setOverview(bool enabled){
  if(overview_==enabled)return;
@@ -954,9 +1064,29 @@ void FilterGraphView::rebuild(bool retainCards,const QSet<QString>&discard){
   auto*w=card(sourceMedia_);auto*l=new QVBoxLayout(w);l->setContentsMargins(1,1,1,1);l->setSpacing(2);
   auto*header=nodeHeader(w,l);auto*head=new QHBoxLayout(header);head->setContentsMargins(10,4,10,4);
   auto*heading=plain(title,header);auto font=heading->font();font.setBold(true);heading->setFont(font);head->addWidget(heading);
+  const bool videoOutput=input&&!output&&(sourceMedia_&OBS_SOURCE_VIDEO);
+  if(videoOutput){
+   auto *preview=new QToolButton(header);
+   preview->setObjectName("aftermarket-graph-output-preview-toggle");
+   preview->setText("Preview");preview->setCheckable(true);preview->setChecked(outputPreview_->enabled);
+   preview->setToolTip("Show filtered source video (4 fps, idle outputs only)");
+   head->addWidget(preview);
+   connect(preview,&QToolButton::toggled,this,[this](bool checked){setOutputPreview(checked);});
+  }
+
   auto*body=new QWidget(w);auto*inner=new QVBoxLayout(body);inner->setContentsMargins(9,4,9,8);inner->setSpacing(3);
   if(!detail.isEmpty())inner->addWidget(plain(detail,body));
-  addIoRows(body,inner,sourceMedia_,input,output,horizontal_);l->addWidget(body);
+  addIoRows(body,inner,sourceMedia_,input,output,horizontal_);
+  if(videoOutput&&outputPreview_->enabled){
+   auto *monitor=new QLabel("Waiting for video",body);
+   monitor->setObjectName("aftermarket-graph-output-preview");
+   monitor->setAccessibleName("Filtered source output preview");
+   monitor->setAlignment(Qt::AlignCenter);monitor->setWordWrap(true);
+   monitor->setFixedSize(256,144);
+   monitor->setStyleSheet("QLabel { background: #161616; color: #d0d0d0; border-radius: 3px; }");
+   inner->addWidget(monitor,0,Qt::AlignHCenter);outputPreview_->label=monitor;
+  }
+  l->addWidget(body);
   add(w,input,output,true,{},sourceMedia_);
  };
  if(owner_.isEmpty()){
@@ -1053,6 +1183,7 @@ void FilterGraphView::rebuild(bool retainCards,const QSet<QString>&discard){
  if(autoFit_)fitWidth();
  if(navigationExpanded_)centerCanvas(oldCenter);
  else{verticalScrollBar()->setValue(oldScroll);horizontalScrollBar()->setValue(oldX);}
+ if(outputPreview_->label)outputPreview_->start();else outputPreview_->stop();
  updateMinimap();
 }
 void FilterGraphView::fitWidth(){
@@ -1291,7 +1422,8 @@ void FilterGraphView::updatePortHighlights(){
   item->setPen(QPen(active&&!wireTag_.isEmpty()?palette().color(QPalette::Text):mix(palette().color(QPalette::Base),palette().color(QPalette::Text),.3),active&&!wireTag_.isEmpty()?2:1.3));
  }
 }
-void FilterGraphView::hideEvent(QHideEvent*e){cancelDrag();QGraphicsView::hideEvent(e);}
+void FilterGraphView::hideEvent(QHideEvent*e){cancelDrag();outputPreview_->stop();QGraphicsView::hideEvent(e);}
+void FilterGraphView::showEvent(QShowEvent*e){QGraphicsView::showEvent(e);outputPreview_->start();}
 void FilterGraphView::cancelDrag(){
  if(dragId_.isEmpty()&&wireTag_.isEmpty()&&!middlePanning_)return;
  middlePanning_=false;middleMoved_=false;middleHeader_.clear();
@@ -1399,6 +1531,10 @@ void FilterGraphView::contextMenuEvent(QContextMenuEvent*e){
   menu->addSeparator();
  }
  action("Fit entire graph","fit",[this]{fitAll();});
+ if(sourceMedia_&OBS_SOURCE_VIDEO){
+  auto *preview=action("Show output preview","output-preview",[this]{setOutputPreview(!outputPreview_->enabled);});
+  preview->setCheckable(true);preview->setChecked(outputPreview_->enabled);
+ }
  auto*mapAction=action("Show minimap","map",[this]{toggleMinimap();});mapAction->setCheckable(true);mapAction->setChecked(minimapEnabled_);
  if(freeLayout_)action("Tidy overlapping nodes","tidy",[this]{tidyLayout();});
  menu->popup(e->globalPos());e->accept();

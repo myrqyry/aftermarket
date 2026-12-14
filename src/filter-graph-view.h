@@ -9,6 +9,7 @@
 #include <QElapsedTimer>
 #include <QColor>
 #include <functional>
+#include <memory>
 namespace augment {
 struct FilterGraphRow {
  QString id,name,type;
@@ -59,7 +60,11 @@ protected:
  void keyPressEvent(QKeyEvent*)override;
  void drawForeground(QPainter*,const QRectF&)override;
  void hideEvent(QHideEvent*)override;
+ void showEvent(QShowEvent*)override;
 private:
+ class OutputPreview;
+ std::unique_ptr<OutputPreview> outputPreview_;
+ void setOutputPreview(bool enabled);
  class MiniMap;
  MiniMap*minimap_=nullptr;
  bool minimapEnabled_=false;
