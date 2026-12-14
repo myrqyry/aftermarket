@@ -21,7 +21,7 @@ public:
     // One shared native action for title menus and the mixer overflow.
     QAction *addCollapseAction(QMenu *menu,QDockWidget *dock);
     void restoreAll();
-    enum class StudioViewMode {Auto,Both,Program,Preview};
+    enum class StudioViewMode {Auto,Both,Program,Preview,PictureInPicture};
     bool setStudioViewMode(QMainWindow *,StudioViewMode);
     StudioViewMode studioViewMode(QMainWindow *) const;
     // Native OBS canvasEditor, including Preview/Program widgets, moved to
@@ -48,5 +48,7 @@ private:
                            std::function<void()> completed);
     void updatePreviewLayout();
     void restoreStudioControlStrip();
+    void restorePictureInPicture();
+    void updatePictureInPicture();
 };
 }

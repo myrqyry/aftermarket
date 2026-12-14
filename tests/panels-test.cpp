@@ -29,7 +29,8 @@ int main(int argc,char **argv) {
  auto *b=new QDockWidget("Scenes",&main);b->setWidget(new QLabel("Scenes",b));
  main.addDockWidget(Qt::LeftDockWidgetArea,a);main.splitDockWidget(a,b,Qt::Vertical);
  main.resize(640,480);main.show();app.processEvents();
- augment::Panels panels;
+ bool pipMotionEnabled=false;
+ augment::Panels panels(nullptr,[&]{return pipMotionEnabled;});
  const int height=a->height(),max=a->maximumHeight(),min=a->minimumHeight(),width=a->width(),minWidth=a->minimumWidth();
  REQUIRE(panels.canCollapse(a));
  QMenu stateMenu;
@@ -387,8 +388,30 @@ int main(int argc,char **argv) {
 
  REQUIRE(panels.setStudioViewMode(&responsive,augment::Panels::StudioViewMode::Program));app.processEvents();
  REQUIRE(!previewPane->isVisible()&&programPane->isVisible()&&strip->isVisible());
+ auto *pipButton=toolbar->findChild<QToolButton*>("aftermarket-studio-pip");
+ REQUIRE(pipButton);
+ const auto fullProgram=programPane->geometry();
+ pipMotionEnabled=true;
+ pipButton->click();
+ auto *pipAnimation=panels.findChild<QVariantAnimation*>("aftermarket-studio-pip-motion");
+ REQUIRE(pipAnimation&&pipAnimation->state()==QAbstractAnimation::Running);
+ REQUIRE(programPane->geometry()==fullProgram);
+ pipAnimation->setCurrentTime(110);
+ REQUIRE(programPane->width()<fullProgram.width()&&programPane->width()>fullProgram.width()*.30);
+ pipAnimation->setCurrentTime(pipAnimation->duration());
+ app.processEvents();app.processEvents();
+ pipMotionEnabled=false;
+ REQUIRE(panels.studioViewMode(&responsive)==augment::Panels::StudioViewMode::PictureInPicture);
+ REQUIRE(previewPane->isVisible()&&programPane->isVisible());
+ REQUIRE(programPane->parentWidget()==editor&&previewPane->parentWidget()==editor);
+ REQUIRE(editorLayout->indexOf(programPane)<0&&editorLayout->indexOf(previewPane)>=0);
+ REQUIRE(previewPane->width()>editor->width()*.85&&programPane->width()<previewPane->width()*.5);
+ REQUIRE(previewPane->geometry().contains(programPane->geometry()));
+ REQUIRE(strip->isVisible()&&nativeFader->value()==250);
+
  REQUIRE(panels.setStudioViewMode(&responsive,augment::Panels::StudioViewMode::Both));app.processEvents();
  REQUIRE(previewPane->isVisible()&&programPane->isVisible());
+ REQUIRE(editorLayout->indexOf(programPane)>=0);
  responsiveDock->resize(430,580);app.processEvents();
  REQUIRE(editorLayout->direction()==QBoxLayout::BottomToTop);
  REQUIRE(optionsLayout->direction()==QBoxLayout::LeftToRight);
@@ -419,6 +442,8 @@ int main(int argc,char **argv) {
  QPointer<QScrollArea> oldStrip=workspace->findChild<QScrollArea*>("aftermarket-studio-transition-strip");
  REQUIRE(workspaceLayout->indexOf(oldStrip)>=0);
  REQUIRE(oldStrip);
+ REQUIRE(panels.setStudioViewMode(&responsive,augment::Panels::StudioViewMode::PictureInPicture));app.processEvents();
+ REQUIRE(editorLayout->indexOf(programPane)<0);
  delete options;
  delete programPane;
  app.processEvents();

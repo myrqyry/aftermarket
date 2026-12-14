@@ -435,7 +435,7 @@ native OBS docks.
 ### Responsive Studio Mode
 
 Once the preview is docked, a small **Studio** toolbar appears whenever
-OBS Studio Mode is active. It provides four session-only display choices:
+OBS Studio Mode is active. It provides five display choices:
 
 - **Auto:** side-by-side Preview/Program in wide docks (at least ~900 logical
   pixels), stacked in medium docks, and Program focus in very small docks
@@ -444,6 +444,14 @@ OBS Studio Mode is active. It provides four session-only display choices:
   dock, Program receives slightly more of the available height.
 - **Program / Preview:** focus that one original OBS display without replacing
   its renderer. Switch back to Both or Auto any time.
+- **PiP:** use the full Preview editing canvas with a smaller Program
+  monitor above it. When layout motion is enabled, entering PiP shrinks
+  the existing Program display into the inset, revealing Preview behind
+  it. Drag the Program title to reposition the inset; it stays within
+  Preview when the dock resizes. This is a local monitor arrangement,
+  not a picture-in-picture source in the broadcast. The saved dock layout
+  remembers the display mode, while the inset position is session-local.
+  Both displays and all transition controls remain native OBS widgets.
 - **Transition strip:** the *original OBS control widget* is a compact horizontal,
   scrollable bar in both layouts. It sits between the stacked displays in narrow
   docks and spans the full width below both displays in wide docks. The chevrons reveal the remaining
@@ -493,7 +501,7 @@ New layouts also save named dock dimension locks and collapsed panels. A
 switch releases those constraints before restoring native Qt state, then
 restores and persists the saved lock inventory and reapplies collapse state.
 Undo switches back to the prior arrangement and constraints. New snapshots
-also restore fixed/docked preview and the Auto, Both, Program or Preview
+also restore fixed/docked preview and the Auto, Both, Program, Preview or PiP
 display preference without toggling native Studio Mode. The original OBS
 canvas is reused. Older version-1 rows restore Qt state only; earlier
 extended rows without preview metadata do not specify preview behavior.

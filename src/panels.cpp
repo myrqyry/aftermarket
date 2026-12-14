@@ -110,6 +110,22 @@ struct Panels::State {
         int originalPreviewStretch=0,originalProgramStretch=0;
         QPointer<QSlider> performanceFader;
         int originalFaderMinimum=0,originalFaderStretch=0;
+        bool pipActive=false,pipDragging=false;
+        QPointer<QWidget> pipProgram,pipPreview;
+        QPointer<QLabel> pipTitle;
+        QSizePolicy pipTitlePolicy;
+        QCursor pipTitleCursor;
+        bool pipTitleHadCursor=false;
+        QPointer<QObject> pipSizeObserver;
+        QPointer<QVariantAnimation> pipMotion;
+        QSize pipOriginalProgramMax,pipOriginalPreviewMax;
+        int pipProgramPosition=-1,pipProgramStretch=0;
+        Qt::Alignment pipProgramAlignment;
+        bool pipOriginalFill=false;
+        QPointF pipAnchor{1.,0.};
+        QPoint pipDragOffset;
+        QRect pipTarget,pipEnterStart;
+
         struct Tally {
             QPointer<QLabel> label;
             QPointer<StudioRoleMark> mark;
@@ -222,10 +238,14 @@ Panels::StudioViewMode Panels::studioViewMode(QMainWindow *main) const {
 }
 bool Panels::setStudioViewMode(QMainWindow *main,StudioViewMode mode) {
     if(!previewDocked(main))return false;
+    auto &entry=state->preview;
+    if(mode==StudioViewMode::PictureInPicture&&entry.mode!=mode&&entry.studioProgram&&entry.studioProgram->isVisible())
+        entry.pipEnterStart=entry.studioProgram->geometry();
+    else if(mode!=StudioViewMode::PictureInPicture)entry.pipEnterStart={};
     state->preview.mode=mode;
     if(auto *bar=state->preview.studioToolbar.data()) {
         const QString name=mode==StudioViewMode::Auto?"auto":mode==StudioViewMode::Both?"both":
-            mode==StudioViewMode::Program?"program":"preview";
+            mode==StudioViewMode::Program?"program":mode==StudioViewMode::PictureInPicture?"pip":"preview";
         if(auto *button=bar->findChild<QToolButton*>("aftermarket-studio-"+name))
             button->setChecked(true);
     }
@@ -278,7 +298,7 @@ bool Panels::setPreviewDocked(QMainWindow *main,bool enabled) {
         row->addWidget(title);
         auto *group=new QButtonGroup(toolbar);group->setExclusive(true);
         for(const auto &item:{std::pair{"auto","Auto"},std::pair{"both","Both"},
-                               std::pair{"program","Program"},std::pair{"preview","Preview"}}) {
+                               std::pair{"program","Program"},std::pair{"preview","Preview"},std::pair{"pip","PiP"}}) {
             auto *button=new FineStateToolButton(toolbar);
             button->setMotionProvider(state->motionEnabled);
             button->setObjectName(QStringLiteral("aftermarket-studio-")+item.first);
@@ -326,7 +346,8 @@ bool Panels::setPreviewDocked(QMainWindow *main,bool enabled) {
             const auto name=clicked->objectName();
             setStudioViewMode(main,name.endsWith("-both")?StudioViewMode::Both:
                 name.endsWith("-program")?StudioViewMode::Program:
-                name.endsWith("-preview")?StudioViewMode::Preview:StudioViewMode::Auto);
+                name.endsWith("-preview")?StudioViewMode::Preview:
+                name.endsWith("-pip")?StudioViewMode::PictureInPicture:StudioViewMode::Auto);
         });
     }
     connect(dock,&QDockWidget::topLevelChanged,this,[this,dock](bool floating){
@@ -366,6 +387,7 @@ bool Panels::setPreviewDocked(QMainWindow *main,bool enabled) {
 }
 void Panels::restorePreview(QMainWindow *main) {
     if(!previewDocked(main))return;
+    restorePictureInPicture();
     state->preview.restoreFader();
     state->preview.previewTally.restore();state->preview.programTally.restore();
     const auto item=state->preview;
@@ -425,19 +447,107 @@ void Panels::restoreStudioControlStrip() {
     delete scroll;
     entry.transitionStrip=nullptr;
 }
+void Panels::restorePictureInPicture() {
+    auto &e=state->preview;
+    if(!e.pipActive)return;
+    e.pipActive=false;e.pipDragging=false;
+    if(e.pipMotion){e.pipMotion->stop();e.pipMotion->deleteLater();e.pipMotion=nullptr;}
+    if(e.pipTitle){
+        e.pipTitle->setSizePolicy(e.pipTitlePolicy);
+        if(e.pipTitleHadCursor)e.pipTitle->setCursor(e.pipTitleCursor);else e.pipTitle->unsetCursor();
+    }
+    e.pipTitle=nullptr;
+    if(e.pipPreview)e.pipPreview->setMaximumSize(e.pipOriginalPreviewMax);
+    if(e.pipProgram){
+        e.pipProgram->setProperty("aftermarket-studio-pip",QVariant{});
+        e.pipProgram->setAutoFillBackground(e.pipOriginalFill);
+        e.pipProgram->setMaximumSize(e.pipOriginalProgramMax);
+        if(e.canvasLayout&&e.canvasLayout->indexOf(e.pipProgram)<0)
+            e.canvasLayout->insertWidget(qBound(0,e.pipProgramPosition,e.canvasLayout->count()),e.pipProgram,e.pipProgramStretch,e.pipProgramAlignment);
+    }
+    if(e.canvas&&e.pipSizeObserver)e.canvas->installEventFilter(e.pipSizeObserver);
+    e.pipSizeObserver=nullptr;e.pipProgram=nullptr;e.pipPreview=nullptr;e.pipTarget={};
+}
+void Panels::updatePictureInPicture() {
+    auto &e=state->preview;
+    if(!e.studioPreview||!e.studioProgram||!e.canvasLayout||!e.canvas)return;
+    auto *program=e.studioProgram.data(),*preview=e.studioPreview.data();
+    const bool entering=!e.pipActive;
+    const QRect start=e.pipEnterStart.isValid()?e.pipEnterStart:program->geometry();
+    if(entering)e.pipEnterStart={};
+    if(entering){
+        const int index=e.canvasLayout->indexOf(program);
+        if(index<0)return;
+        // OBS 32's size observer equalizes sibling display sizes. Suspend only
+        // the uniquely identified native observer while the layout is asymmetric;
+        // never replace the renderer, reparent a surface or change scene state.
+        const auto observers=e.main->findChildren<QObject*>();
+        QObject *observer=nullptr;
+        for(auto *o:observers)if(QByteArray(o->metaObject()->className())=="PreviewProgramSizeObserver"){
+            if(observer)return; // ambiguous native host, preserve standard layout
+            observer=o;
+        }
+        if(observer){e.canvas->removeEventFilter(observer);e.pipSizeObserver=observer;}
+        e.pipActive=true;e.pipProgram=program;e.pipPreview=preview;
+        e.pipOriginalProgramMax=program->maximumSize();e.pipOriginalPreviewMax=preview->maximumSize();
+        e.pipOriginalFill=program->autoFillBackground();
+        if(auto *label=program->findChild<QLabel*>()){
+            e.pipTitle=label;e.pipTitlePolicy=label->sizePolicy();
+            e.pipTitleHadCursor=label->testAttribute(Qt::WA_SetCursor);e.pipTitleCursor=label->cursor();
+            auto policy=e.pipTitlePolicy;policy.setHorizontalPolicy(QSizePolicy::Ignored);
+            label->setSizePolicy(policy);label->setCursor(Qt::SizeAllCursor);
+        }
+        e.pipProgramPosition=index;e.pipProgramStretch=e.canvasLayout->stretch(index);
+        e.pipProgramAlignment=e.canvasLayout->itemAt(index)->alignment();
+        e.canvasLayout->removeWidget(program);
+        program->setProperty("aftermarket-studio-pip",true);
+        program->setAutoFillBackground(true);
+        program->setMaximumSize(QWIDGETSIZE_MAX,QWIDGETSIZE_MAX);
+        preview->setMaximumSize(QWIDGETSIZE_MAX,QWIDGETSIZE_MAX);
+        e.canvasLayout->activate();
+    }
+    // A previously queued native equalization can finish immediately after
+    // entry. Restore the unbounded preview once that queued work is observed.
+    if(preview->maximumWidth()!=QWIDGETSIZE_MAX||preview->maximumHeight()!=QWIDGETSIZE_MAX)
+        preview->setMaximumSize(QWIDGETSIZE_MAX,QWIDGETSIZE_MAX);
+    if(program->maximumWidth()!=QWIDGETSIZE_MAX||program->maximumHeight()!=QWIDGETSIZE_MAX)
+        program->setMaximumSize(QWIDGETSIZE_MAX,QWIDGETSIZE_MAX);
+    const QRect bounds=preview->geometry().intersected(e.canvas->contentsRect()).adjusted(8,8,-8,-8);
+    if(bounds.width()<1||bounds.height()<1)return;
+    const int title=program->findChild<QLabel*>()?program->findChild<QLabel*>()->sizeHint().height():20;
+    const int insetWidth=qMin(qMin(bounds.width(),420),qMax(160,qRound(bounds.width()*.30)));
+    const int insetHeight=qMin(bounds.height(),qRound(insetWidth*9./16.)+title);
+    const QRect target(QPoint(bounds.left()+qRound((bounds.width()-insetWidth)*e.pipAnchor.x()),
+                              bounds.top()+qRound((bounds.height()-insetHeight)*e.pipAnchor.y())),QSize(insetWidth,insetHeight));
+    if(e.pipMotion&&e.pipTarget!=target){e.pipMotion->stop();e.pipMotion->deleteLater();e.pipMotion=nullptr;}
+    e.pipTarget=target;
+    if(entering&&layoutMotionAllowed()&&start.isValid()&&start!=target){
+        auto *animation=new QVariantAnimation(this);e.pipMotion=animation;
+        animation->setObjectName("aftermarket-studio-pip-motion");
+        animation->setDuration(220);animation->setEasingCurve(QEasingCurve::OutCubic);
+        animation->setStartValue(start);animation->setEndValue(target);
+        QPointer<QWidget> safe(program);
+        connect(animation,&QVariantAnimation::valueChanged,this,[safe](const QVariant &v){if(safe){safe->setGeometry(v.toRect());safe->raise();}});
+        connect(animation,&QVariantAnimation::finished,this,[this,animation]{if(state->preview.pipMotion==animation)state->preview.pipMotion=nullptr;animation->deleteLater();});
+        program->setGeometry(start);animation->start();
+    }else if(!e.pipMotion&&program->geometry()!=target)program->setGeometry(target);
+    program->raise();
+}
 void Panels::updatePreviewLayout() {
     auto &entry=state->preview;
     if(!entry.main||!entry.dock||!entry.canvasLayout||!entry.canvas)return;
-    const bool studio=entry.canvasLayout->count()>entry.baseWidgetCount;
+    if(entry.pipActive&&(entry.mode!=StudioViewMode::PictureInPicture||!entry.pipProgram||
+        !entry.transitionStrip||!entry.transitionStrip->widget()))restorePictureInPicture();
+    const bool studio=entry.canvasLayout->count()>entry.baseWidgetCount||entry.pipActive;
     // OBS dynamically creates and destroys these widgets on Studio Mode
     // changes. Read the live layout, never retain a stale raw program pointer.
     QWidget *options=nullptr,*program=nullptr;
     QBoxLayout *optionsLayout=nullptr;
     auto *root=qobject_cast<QBoxLayout*>(entry.content->layout());
     const bool stripBelow=entry.transitionStrip&&root&&root->indexOf(entry.transitionStrip)>=0;
-    if(studio&&stripBelow&&entry.canvasLayout->count()>=3){
+    if(studio&&stripBelow&&(entry.canvasLayout->count()>=3||entry.pipActive)){
         options=entry.transitionStrip->widget();
-        program=entry.canvasLayout->itemAt(entry.canvasLayout->count()-1)->widget();
+        program=entry.pipActive?entry.pipProgram.data():entry.canvasLayout->itemAt(entry.canvasLayout->count()-1)->widget();
         optionsLayout=options?qobject_cast<QBoxLayout*>(options->layout()):nullptr;
         if(!optionsLayout||!program||!program->findChild<QLabel*>()){
             options=nullptr;program=nullptr;optionsLayout=nullptr;
@@ -481,7 +591,8 @@ void Panels::updatePreviewLayout() {
     if(auto *bar=entry.studioToolbar.data())bar->setVisible(studio&&optionsLayout!=nullptr);
     const int width=entry.dock->width(),height=entry.dock->height();
     const bool wide=width>=900;
-    const bool compact=studio&&!wide;
+    const bool pip=studio&&optionsLayout&&program&&preview&&entry.mode==StudioViewMode::PictureInPicture;
+    const bool compact=studio&&!wide&&!pip;
     auto desired=compact?QBoxLayout::BottomToTop:entry.originalDirection;
     if(entry.canvasLayout->direction()!=desired)entry.canvasLayout->setDirection(desired);
     if(optionsLayout) {
@@ -561,7 +672,7 @@ void Panels::updatePreviewLayout() {
             // Keep all items in OBS's own layout (quick transition indices
             // and lifetime are managed by OBS).
             QSlider *fader=nullptr;
-            if(!compact)for(int i=0;i<optionsLayout->count();++i)
+            if(wide)for(int i=0;i<optionsLayout->count();++i)
                 if(auto *slider=qobject_cast<QSlider*>(optionsLayout->itemAt(i)->widget()))
                     if(slider->orientation()==Qt::Horizontal&&slider->property("class").toString()=="slider-tbar"){fader=slider;break;}
             if(entry.performanceFader!=fader){
@@ -640,9 +751,10 @@ void Panels::updatePreviewLayout() {
     };
     adaptFont(entry.previewTitle,nativePreviewTitle,entry.originalPreviewFont,entry.appliedPreviewFont);
     adaptFont(entry.programTitle,nativeProgramTitle,entry.originalProgramFont,entry.appliedProgramFont);
+    if(pip)updatePictureInPicture();
     // Deck role accents are local to the wide dock; Program is the on-air
     // composition, not a claim that streaming/recording is active.
-    if(studio&&optionsLayout&&wide){
+    if(studio&&optionsLayout&&(wide||pip)){
         const bool light=entry.content->palette().color(QPalette::Window).lightness()>140;
         entry.previewTally.apply(nativePreviewTitle,QColor(light?"#237b50":"#65b68b"));
         entry.programTally.apply(nativeProgramTitle,QColor(light?"#b53f3b":"#e37d78"));
@@ -655,7 +767,7 @@ void Panels::updatePreviewLayout() {
 
     if(auto *bar=entry.studioToolbar.data()) {
         if(auto *hint=bar->findChild<QLabel*>("aftermarket-studio-hint")){
-            const auto mode=showPreview?"Preview focus":showProgram?"Program focus":wide?"Side by side":"Stacked";
+            const auto mode=pip?"Picture in picture":showPreview?"Preview focus":showProgram?"Program focus":wide?"Side by side":"Stacked";
             hint->setText(mode);
             hint->setVisible(width>=650);
         }
@@ -822,6 +934,29 @@ void Panels::restoreAll() {
     for(auto *dock:state->heightMotions.keys())stopHeightMotion(dock);
 }
 bool Panels::eventFilter(QObject *o,QEvent *event) {
+    auto &pip=state->preview;
+    if(pip.pipActive&&pip.pipProgram&&pip.pipPreview&&pip.canvas&&o==pip.programTitle){
+        if(event->type()==QEvent::MouseButtonPress){
+            auto *mouse=static_cast<QMouseEvent*>(event);
+            if(mouse->button()==Qt::LeftButton){
+                if(pip.pipMotion){pip.pipMotion->stop();pip.pipMotion->deleteLater();pip.pipMotion=nullptr;}
+                pip.pipDragging=true;
+                pip.pipDragOffset=pip.canvas->mapFromGlobal(mouse->globalPosition().toPoint())-pip.pipProgram->pos();
+                return true;
+            }
+        }else if(event->type()==QEvent::MouseMove&&pip.pipDragging){
+            auto *mouse=static_cast<QMouseEvent*>(event);
+            if(!(mouse->buttons()&Qt::LeftButton)){pip.pipDragging=false;return false;}
+            const auto bounds=pip.pipPreview->geometry().intersected(pip.canvas->contentsRect()).adjusted(8,8,-8,-8);
+            const auto pos=pip.canvas->mapFromGlobal(mouse->globalPosition().toPoint())-pip.pipDragOffset;
+            pip.pipAnchor={qBound(0.,qreal(pos.x()-bounds.left())/qMax(1,bounds.width()-pip.pipProgram->width()),1.),
+                           qBound(0.,qreal(pos.y()-bounds.top())/qMax(1,bounds.height()-pip.pipProgram->height()),1.)};
+            updatePictureInPicture();return true;
+        }else if(event->type()==QEvent::MouseButtonRelease&&pip.pipDragging){
+            pip.pipDragging=false;return true;
+        }
+    }
+
     if(o==state->preview.dock&&event->type()==QEvent::Resize&&
        state->preview.dock&&!state->preview.dock->isFloating()) {
         state->preview.dockedSize=state->preview.dock->size();

@@ -23,6 +23,8 @@
 #include <QScrollArea>
 #include <QLabel>
 #include <QBoxLayout>
+#include <QScreen>
+#include <QImage>
 OBS_DECLARE_MODULE()
 static void check(const char *key,bool ok){blog(ok?LOG_INFO:LOG_ERROR,"LAYOUTCHECK %s=%d",key,ok);}
 static void wait(int ms){QEventLoop loop;QTimer::singleShot(ms,&loop,&QEventLoop::quit);loop.exec();}
@@ -131,7 +133,7 @@ static void probe(){
  for(int i=0;i<t->count();++i)if(t->tabText(i)=="Panels")t->setCurrentIndex(i);
  previewToggle->click();wait(350);
  dock=m->findChild<QDockWidget*>("aftermarket-preview-dock");
- if(dock){dock->setFloating(true);wait(200);dock->resize(1180,690);wait(350);}
+ if(dock){dock->setFloating(true);wait(200);dock->resize(1180,690);dock->move(80,70);wait(350);}
  auto *both=dock?dock->findChild<QToolButton*>("aftermarket-studio-both"):nullptr;
  if(both)both->click();wait(250);
  auto *strip=dock?dock->findChild<QScrollArea*>("aftermarket-studio-transition-strip"):nullptr;
@@ -149,7 +151,55 @@ static void probe(){
  check("vj_fader_access",jump&&jump->isVisible()&&fader&&strip&&strip->viewport()->rect().contains(fader->mapTo(strip->viewport(),fader->rect().center()))&&fader->value()==beforeJump);
  auto *firstScene=obs_frontend_get_current_scene();
  auto *secondScene=obs_scene_create("VJ deck target");
- if(secondScene)obs_frontend_set_current_preview_scene(obs_scene_get_source(secondScene));wait(250);
+ auto addColor=[](obs_scene_t*scene,uint32_t color,const char*name){
+  if(!scene)return;
+  obs_video_info vi{};if(!obs_get_video_info(&vi))return;
+  auto*d=obs_data_create();obs_data_set_int(d,"color",color);obs_data_set_int(d,"width",vi.base_width);obs_data_set_int(d,"height",vi.base_height);
+  auto*src=obs_source_create_private("color_source_v3",name,d);obs_data_release(d);
+  if(src){obs_scene_add(scene,src);obs_source_release(src);}
+ };
+ addColor(firstScene?obs_scene_from_source(firstScene):nullptr,0xff0000ff,"Program red");
+ if(firstScene){obs_frontend_set_current_preview_scene(firstScene);wait(150);obs_frontend_preview_program_trigger_transition();wait(650);}
+ addColor(secondScene,0xff00ff00,"Preview green");
+ if(secondScene)obs_frontend_set_current_preview_scene(obs_scene_get_source(secondScene));wait(500);
+ auto*pip=dock?dock->findChild<QToolButton*>("aftermarket-studio-pip"):nullptr;
+ auto*pgPane=pgTitle?pgTitle->parentWidget():nullptr;
+ auto*pvPane=pvTitle?pvTitle->parentWidget():nullptr;
+ auto*programMode=dock?dock->findChild<QToolButton*>("aftermarket-studio-program"):nullptr;
+ if(programMode)programMode->click();wait(150);
+ if(pip)pip->click();wait(450);
+ auto*sameProgram=obs_frontend_get_current_scene();auto*samePreview=obs_frontend_get_current_preview_scene();
+ check("pip_geometry",pip&&pip->isChecked()&&pvPane&&pgPane&&pvPane->isVisible()&&pgPane->isVisible()&&pgPane->parentWidget()==canvas&&canvasLayout->indexOf(pgPane)<0&&pvPane->geometry().contains(pgPane->geometry())&&pvPane->width()>canvas->width()*.85&&pgPane->width()<pvPane->width()*.5);
+ check("pip_scene_isolation",sameProgram==firstScene&&secondScene&&samePreview==obs_scene_get_source(secondScene));
+ if(sameProgram)obs_source_release(sameProgram);if(samePreview)obs_source_release(samePreview);
+ if(dock){dock->move(80,70);dock->raise();}wait(350);
+ const auto capture=dock&&dock->screen()?dock->screen()->grabWindow(0).toImage():QImage{};
+ capture.save(qEnvironmentVariable("PRESET_ROOT")+"/studio-pip-screen.png");
+ auto pixel=[&](QWidget*widget,QPoint pos){
+   if(!widget||capture.isNull())return QColor();
+   auto local=widget->mapToGlobal(pos)-dock->screen()->geometry().topLeft();
+   return capture.rect().contains(local)?capture.pixelColor(local):QColor();
+ };
+ auto red=pixel(pgPane,pgPane?pgPane->rect().center():QPoint{});
+ auto green=pixel(preview,preview?QPoint(preview->width()/3,preview->height()/2):QPoint{});
+ blog(LOG_INFO,"PIPPIX red=%d,%d,%d green=%d,%d,%d",red.red(),red.green(),red.blue(),green.red(),green.green(),green.blue());
+ check("pip_native_pixels",red.red()>150&&red.green()<80&&green.green()>150&&green.red()<80);
+ const QRect oldInset=pgPane?pgPane->geometry():QRect{};
+ if(pgTitle&&pgPane&&pvPane){
+  const QPoint from=pgTitle->rect().center(),global=pgTitle->mapToGlobal(from);
+  const QPoint end=global+QPoint(-pgPane->x(),pvPane->height());
+  auto send=[&](QEvent::Type type,QPoint pos,Qt::MouseButton button,Qt::MouseButtons buttons){QMouseEvent e(type,QPointF(pgTitle->mapFromGlobal(pos)),QPointF(pos),button,buttons,Qt::NoModifier);QApplication::sendEvent(pgTitle,&e);};
+  send(QEvent::MouseButtonPress,global,Qt::LeftButton,Qt::LeftButton);
+  send(QEvent::MouseMove,end,Qt::NoButton,Qt::LeftButton);
+  send(QEvent::MouseButtonRelease,end,Qt::LeftButton,Qt::NoButton);
+  wait(150);
+ }
+ check("pip_drag",pgPane&&pvPane&&pgPane->x()<oldInset.x()&&pgPane->y()>oldInset.y()&&pvPane->geometry().contains(pgPane->geometry()));
+
+ // Native Program remains the same widget and transition controls are live.
+ if(both)both->click();wait(350);
+ check("pip_restore",pgPane&&canvasLayout->indexOf(pgPane)>=0&&pgPane->parentWidget()==canvas&&pvPane&&pvPane->isVisible()&&pgPane->isVisible());
+
  if(dock)dock->grab().save(qEnvironmentVariable("PRESET_ROOT")+"/studio-vj-wide.png");
  if(fader&&secondScene){fader->setValue(fader->maximum());QMetaObject::invokeMethod(fader,"sliderReleased");wait(550);}
  auto *programScene=obs_frontend_get_current_scene();

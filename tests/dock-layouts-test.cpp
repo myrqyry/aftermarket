@@ -193,6 +193,15 @@ int main(int argc, char **argv) {
     REQUIRE(panels.previewDocked(&main)&&panels.previewDock(&main)->widget()==central);
     REQUIRE(panels.studioViewMode(&main)==augment::Panels::StudioViewMode::Program);
     REQUIRE(previewReload.undo()&&!panels.previewDocked(&main)&&main.centralWidget()==central);
+    REQUIRE(panels.setPreviewDocked(&main,true));
+    REQUIRE(panels.setStudioViewMode(&main,augment::Panels::StudioViewMode::PictureInPicture));
+    const auto pip=previewReload.capture("Docked PiP");REQUIRE(!pip.isEmpty());
+    REQUIRE(previewReload.restore(fixed));
+    augment::DockLayouts pipReload(dir.filePath("preview.json"),&main);
+    pipReload.setAdapters(&panels,&dimensions);
+    REQUIRE(pipReload.restore(pip)&&panels.studioViewMode(&main)==augment::Panels::StudioViewMode::PictureInPicture);
+    REQUIRE(pipReload.undo()&&!panels.previewDocked(&main));
+
     // Missing unrelated docks are refused before creating the preview.
     main.removeDockWidget(audio);
     REQUIRE(!previewReload.restore(docked)&&!panels.previewDocked(&main)&&main.centralWidget()==central);
