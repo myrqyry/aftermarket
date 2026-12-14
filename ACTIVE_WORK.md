@@ -1,5 +1,10 @@
 # Active work
 
+## 2026-12-14 — Requested cross-plugin control signal routing
+
+Mat wants the level/output of one plugin to drive a parameter of another, normalized as appropriate, in the context of the native Filters graph. Existing native chain sockets and auxiliary texture/audio taps are not the generic capability. Owner direction: reuse Synapse/Renderloom's existing provider contracts, with Aftermarket as the patching UI. Canonical modulation mapping helper and Framerot adoption are verified separately (see ../renderloom/docs/modulation-map-v1.md and ../framerot/ACTIVE_WORK.md). General graph control ports, provider discovery across sources, per-parameter compatible destination registry, mapping/range/curve/smoothing UI, live status, route ownership/persistence and native integration are not implemented. First candidate is one proven provider-owned route (HyperDSP -> Framerot or Sound/Sight -> HyperDSP); do not repeatedly rewrite arbitrary OBS settings, conflate audio/video wires with modulation, or store effective values over manual bases. This is requested scope with proposed implementation details, not a completed feature.
+
+
 ## 2026-12-14 — Filter graph native slider and compact property rows
 
 - User clarified middle-click the node header, not the body. Header press/release below Qt drag threshold toggles folding; middle drag from any location pans. Fold hides settings and redundant native-editor button, retaining bypass, type and typed connections. Shared implementation preserves per-node/overview expansion semantics.
