@@ -1,5 +1,11 @@
 # Active work
 
+## 2026-12-14 — Native filter graph canvas gestures
+
+- User priority: ordinary wheel zoom, middle-button pan, and vertical node placement. Wheel zoom anchors at actual cursor event coordinates and does not dispatch wheel changes to embedded fields. Middle pan expands view navigation extent independent of actual graph bounds; Fit/All/Focus reset navigation extent. Minimap maps content, not transient empty navigation space. Free placement accepts signed coordinates within existing bounded magnitude; graph rect includes negative node positions. Native Filters defaults to Free; Source Inspector retains its automatic default, with shared gestures and optional Free. Visual placement preserves native processing order; port wiring and explicit automatic-mode title dragging still reorder.
+- RED old build failed default Free, wheel zoom, fitted-graph pan and upward placement. GREEN 47/47 native Filters checks, 110/110 native Source Inspector checks, 61/61 CTests. New tests cover cursor-anchored wheel zoom, unchanged gamma, reverse wheel, pan in fitted canvas, and upward placement with unchanged native order. Logs /tmp/am-graph-gestures-{red,build,green,ctest,dock}.log; native dialog /tmp/am-filter-graph.R2eL8j and dock /tmp/am-filter-graph.Fgl1QL. Linux isolated Xvfb; two unattributed shutdown leaks consistent with earlier native runs. Negative-position restart persistence not independently tested; existing saved-layout checks pass. No installation or push.
+
+
 ## 2026-12-14 — Compact filter graph overview
 
 - Shared FilterGraphView Overview toggle in native Filters and Source Inspector; collapses property forms and redundant native-editor buttons while preserving selection, bypass, typed ports, auxiliary connection rows, and native processing order. Per-node expansion in overview is independent from regular detail folds. Enter fits the chain; exit restores normal folds and fit-width. Explicit toggle, not a changed default; source/mode changes reset temporary overview expansion. Per-node folds invalidate only the affected card.

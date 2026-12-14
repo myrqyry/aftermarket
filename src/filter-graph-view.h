@@ -87,6 +87,9 @@ private:
  QHash<QString,QRectF> bounds_;
  QList<QRectF> anchors_;
  bool placementClear(const QString&id,const QPointF&pos)const;
+ bool navigationExpanded_=false;
+ void centerCanvas(QPointF center);
+ void resetCanvasExtent();
  bool middlePanning_=false;
  QPoint panLast_;
  uint32_t sourceMedia_=0;

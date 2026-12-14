@@ -974,14 +974,14 @@ graph mode; apply or discard a pending transform draft before switching.
 | Control | Behavior |
 | --- | --- |
 | Horizontal / Vertical | Switch flow direction. Native Filters starts horizontally; Source Inspector starts vertically. |
-| − / +, Ctrl+wheel | Zoom the canvas. |
+| − / +, mouse wheel | Zoom the canvas; wheel zoom follows the cursor without changing embedded property values. |
 | Fit / Fit width | Fit node width at an editable scale. |
 | All | Fit the entire chain; below half-size zoom, the canvas is a read-only overview. Double-click a node to focus it. |
 | Focus | Focus the selected filter. |
 | Overview | Fit the compact signal-flow cards, hiding property forms until an individual node is expanded. Toggle off to return to the previous detail-fold state. |
 | Map | Toggle the minimap in the native Filters window; click or drag to navigate without changing processing order. |
-| Middle-drag | Pan anywhere, including over embedded controls. |
-| Free / Tidy / Reset | Position cards independently, repair overlaps, or reset saved positions. |
+| Middle-drag | Pan in either direction, including over embedded controls or when the entire graph fits. Fit and All return to the content bounds. |
+| Free / Tidy / Reset | Position cards independently in both axes, repair overlaps, or reset saved positions. Native Filters opens with Free enabled; Source Inspector retains its automatic-layout default. |
 | Reload | Refresh settings and property metadata. |
 | Add filter… / Remove selected… | Search compatible filter names/IDs and press Enter to add, or confirm undoable removal. |
 | Right-click empty canvas | Add a filter node, fit the graph, toggle the minimap, or tidy when Free is active. |
@@ -1108,8 +1108,10 @@ List restores the original editor in either host. Native chain ports edit
 OBS processing order; auxiliary ports bind existing owning-plugin inputs.
 Neither creates arbitrary parallel processing or intermediate textures.
 
-**Free layout:** Enable Free in the graph toolbar to position filter nodes
-independently of processing order. Drag the grip to a new canvas location;
+**Free layout:** Native Filters opens in Free mode. In Source Inspector,
+enable Free in the graph toolbar to position filter nodes independently
+of processing order. Drag the title or grip in either axis, including
+above or left of the original chain;
 the outline previews the destination and the existing wires are redrawn
 on release. Drops that would overlap another card or endpoint are refused;
 this does not automatically rearrange existing positions after a property

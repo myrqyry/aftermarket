@@ -18,6 +18,7 @@ Q_DECLARE_METATYPE(OBSSource);
 #include <QGraphicsPathItem>
 #include <QGraphicsEllipseItem>
 #include <QMouseEvent>
+#include <QWheelEvent>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonDocument>
@@ -452,6 +453,11 @@ static void nativeWindowProbe(){
   }return nullptr;
  };
  check("window_owner",control(first,"select")&&control(last,"select"));
+ auto*initialFree=dlg->findChild<QPushButton*>("aftermarket-native-filter-graph-free");
+ check("window_free_default",initialFree&&initialFree->isChecked());
+ // Native reorder assertions below deliberately exercise the automatic mode.
+ if(initialFree&&initialFree->isChecked())initialFree->click();wait(180);
+
  auto node=[&](obs_source_t*f)->QWidget*{
   if(v)for(auto*i:v->scene()->items())if(auto*p=qgraphicsitem_cast<QGraphicsProxyWidget*>(i))
    if(p->widget()->findChild<QWidget*>("aftermarket-graph-"+uid(f)+"-select"))return p->widget();
@@ -540,6 +546,33 @@ static void nativeWindowProbe(){
  wait(400);
  check("window_free_title",free&&std::abs(titlePoint(first).y()-startTitle.y())>45&&obs_source_filter_get_index(source,first)==originalFirst);
  if(reset)reset->click();if(free&&free->isChecked())free->click();wait(250);
+ // Plain wheel zoom must work even over an embedded control without editing it.
+ auto*fit=dlg->findChild<QPushButton*>("aftermarket-native-filter-graph-fit");
+ auto*all=dlg->findChild<QPushButton*>("aftermarket-native-filter-graph-all");
+ auto wheel=[&](QPoint pt,int dy){QWheelEvent ev(QPointF(pt),QPointF(v->viewport()->mapToGlobal(pt)),QPoint(),QPoint(0,dy),Qt::NoButton,Qt::NoModifier,Qt::NoScrollPhase,false);QApplication::sendEvent(v->viewport(),&ev);};
+ if(v&&fit)fit->click();wait(100);v->centerOn(titlePoint(first)+QPointF(0,95));
+ auto wheelPos=v->mapFromScene(titlePoint(first)+QPointF(0,95));
+ const auto beforeZoom=v->transform().m11();const auto beforePoint=v->mapToScene(wheelPos);const double beforeGamma=gamma(first);
+ wheel(wheelPos,120);wait(100);
+ check("window_wheel_zoom",v->transform().m11()>beforeZoom&&gamma(first)==beforeGamma&&QLineF(beforePoint,v->mapToScene(wheelPos)).length()<5);
+ wheel(wheelPos,-120);wait(100);
+ check("window_wheel_back",std::abs(v->transform().m11()-beforeZoom)<.01);
+ if(all)all->click();wait(100);
+ const auto fitCenter=v->mapToScene(v->viewport()->rect().center());auto panStart=v->viewport()->rect().center();auto panEnd=panStart+QPoint(55,45);
+ send(QEvent::MouseButtonPress,panStart,Qt::MiddleButton,Qt::MiddleButton);
+ send(QEvent::MouseMove,panEnd,Qt::NoButton,Qt::MiddleButton);
+ send(QEvent::MouseButtonRelease,panEnd,Qt::MiddleButton,Qt::NoButton);wait(100);
+ auto panDelta=v->mapToScene(v->viewport()->rect().center())-fitCenter;
+ check("window_pan_fitted",panDelta.x()<-20&&panDelta.y()<-20&&gamma(first)==beforeGamma);
+ // Free placement supports negative Y above the initial row; use actual viewport gesture.
+ if(fit)fit->click();if(free&&!free->isChecked())free->click();wait(150);
+ auto upOrigin=titlePoint(first);v->centerOn(upOrigin);auto panA=v->mapFromScene(upOrigin),panB=panA+QPoint(0,125);
+ send(QEvent::MouseButtonPress,panA,Qt::MiddleButton,Qt::MiddleButton);send(QEvent::MouseMove,panB,Qt::NoButton,Qt::MiddleButton);send(QEvent::MouseButtonRelease,panB,Qt::MiddleButton,Qt::NoButton);
+ auto upStart=v->mapFromScene(upOrigin),upEnd=upStart-QPoint(0,85);
+ bool upInView=v->viewport()->rect().contains(upStart)&&v->viewport()->rect().contains(upEnd);
+ if(upInView){send(QEvent::MouseButtonPress,upStart,Qt::LeftButton,Qt::LeftButton);send(QEvent::MouseMove,upEnd,Qt::NoButton,Qt::LeftButton);send(QEvent::MouseButtonRelease,upEnd,Qt::LeftButton,Qt::NoButton);}wait(350);
+ check("window_free_upward",upInView&&titlePoint(first).y()<upOrigin.y()-55&&obs_source_filter_get_index(source,first)==originalFirst&&v->scene()->sceneRect().top()<0);
+ if(reset)reset->click();if(free&&free->isChecked())free->click();if(fit)fit->click();wait(200);
  // The map should operate only on viewport navigation.
  auto*mapButton=dlg->findChild<QPushButton*>("aftermarket-native-filter-graph-map");
  if(mapButton)mapButton->click();wait(150);

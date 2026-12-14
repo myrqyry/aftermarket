@@ -73,7 +73,7 @@ public:
   auto*direction=button("Horizontal","direction",[this](bool on){graph->setHorizontal(on);});direction->setCheckable(true);
   connect(direction,&QPushButton::toggled,this,[direction](bool on){direction->setText(on?"Vertical":"Horizontal");});
   auto*layoutTools=new QHBoxLayout;layoutTools->setSpacing(4);tools=layoutTools;
-  auto*free=button("Free","free",[this](bool on){graph->setFreeLayout(on);});free->setCheckable(true);
+  auto*free=button("Free","free",[this](bool on){graph->setFreeLayout(on);});free->setCheckable(true);free->setToolTip("Free placement in both axes; turn off to reorder by dragging titles");
   button("Reset","reset",[this]{graph->resetLayout();});
   auto*tidy=button("Tidy","tidy",[this]{graph->tidyLayout();});tidy->setEnabled(false);
   connect(free,&QPushButton::toggled,tidy,&QPushButton::setEnabled);
@@ -84,7 +84,7 @@ public:
   auto*add=new QPushButton("Add filter…",body),*remove=new QPushButton("Remove selected…",body);
   add->setAutoDefault(false);remove->setAutoDefault(false);tools->addWidget(add);tools->addWidget(remove);bodyLayout->addLayout(tools);
   add->setObjectName("aftermarket-native-filter-graph-add");remove->setObjectName("aftermarket-native-filter-graph-remove");
-  graph=new FilterGraphView(body,path);bodyLayout->addWidget(graph,1);direction->click();
+  graph=new FilterGraphView(body,path);bodyLayout->addWidget(graph,1);direction->click();free->click();
   graph->minimapChanged=[map](bool enabled){map->setChecked(enabled);};
   feedback=new QLabel(body);feedback->setObjectName("aftermarket-native-filter-graph-feedback");feedback->setTextFormat(Qt::PlainText);feedback->setWordWrap(true);bodyLayout->addWidget(feedback);
   root->addWidget(body,1);body->hide();

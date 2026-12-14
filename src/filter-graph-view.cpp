@@ -240,7 +240,7 @@ protected:
   p.setPen(QPen(mix(bg,fg,.24),1));p.setBrush(bg);p.drawRoundedRect(QRectF(rect()).adjusted(.5,.5,-.5,-.5),8,8);
   p.setPen(fg);p.drawText(QRectF(8,3,width()-16,18),Qt::AlignVCenter|Qt::AlignLeft,
    QString("Overview · %1%").arg(qRound(view_->transform().m11()*100)));
-  const auto scene=view_->sceneRect(),area=mapArea();
+  const auto scene=view_->scene()->sceneRect(),area=mapArea();
   if(scene.isEmpty()||area.isEmpty())return;
   p.save();p.setClipRect(area);
   p.fillRect(area,mix(bg,pal.color(QPalette::Base),.6));
@@ -275,7 +275,7 @@ protected:
 private:
  FilterGraphView*view_;bool dragging_=false;
  QRectF mapArea()const{
-  const auto s=view_->sceneRect();
+  const auto s=view_->scene()->sceneRect();
   const QRectF available(8,24,width()-16,height()-32);
   if(s.isEmpty()||available.isEmpty())return {};
   const auto scale=std::min(available.width()/s.width(),available.height()/s.height());
@@ -287,7 +287,7 @@ private:
   return QRectF(area.topLeft()+(r.topLeft()-scene.topLeft())*scale,r.size()*scale);
  }
  void navigate(QPointF p){
-  const auto s=view_->sceneRect(),a=mapArea();if(a.isEmpty()||s.isEmpty())return;
+  const auto s=view_->scene()->sceneRect(),a=mapArea();if(a.isEmpty()||s.isEmpty())return;
   const qreal x=std::clamp((p.x()-a.left())/a.width(),0.0,1.0);
   const qreal y=std::clamp((p.y()-a.top())/a.height(),0.0,1.0);
   view_->cancelDrag();view_->autoFit_=false;
@@ -310,7 +310,7 @@ FilterGraphView::FilterGraphView(QWidget*parent,QString layoutFile):QGraphicsVie
  minimap_=new MiniMap(this);
  connect(horizontalScrollBar(),&QScrollBar::valueChanged,this,[this]{updateMinimap();});
  connect(verticalScrollBar(),&QScrollBar::valueChanged,this,[this]{updateMinimap();});
- setToolTip("Drag matching ports to insert filters. Middle-drag anywhere to pan; Ctrl+wheel to zoom. Double-click a node in overview to focus it.");
+ setToolTip("Drag matching ports to insert filters. Middle-drag anywhere to pan; Wheel to zoom. Double-click a node in overview to focus it.");
 }
 FilterGraphView::~FilterGraphView(){
  rebuilding_=true;delete minimap_;minimap_=nullptr;scene()->clear();
@@ -328,7 +328,7 @@ void FilterGraphView::setOverview(bool enabled){
 }
 void FilterGraphView::setChain(const QString&owner,const QString&name,const QList<FilterGraphRow>&rows,const QString&selection,uint32_t sourceMedia){
  const bool changed=owner_!=owner;
- if(changed){collapsed_.clear();expanded_.clear();overviewExpanded_.clear();}
+ if(changed){collapsed_.clear();expanded_.clear();overviewExpanded_.clear();resetCanvasExtent();}
  if(changed||name_!=name||rows_!=rows||sourceMedia_!=sourceMedia){
   const bool retain=!changed&&sourceMedia_==sourceMedia&&!queued_;
   QSet<QString> discard;
@@ -640,6 +640,7 @@ QWidget *FilterGraphView::makeAuxRows(QWidget *parent,const QString &id,const QL
 void FilterGraphView::rebuild(bool retainCards,const QSet<QString>&discard){
  const QScopedValueRollback<bool> building(rebuilding_,true);
  const auto oldScroll=verticalScrollBar()->value(),oldX=horizontalScrollBar()->value();
+ const auto oldCenter=mapToScene(viewport()->rect().center());
  cancelDrag();
  QHash<QString,QGraphicsItem*> reusableGeometry;
  if(retainCards){
@@ -694,7 +695,7 @@ void FilterGraphView::rebuild(bool retainCards,const QSet<QString>&discard){
  // repeat its plugin callbacks on the next timer-driven refresh.
  if(!retainCards||!snapshots.isEmpty())auxRefresh_.restart();
  const qreal chainTop=horizontal_&&!external.isEmpty()?margin+100:margin;
- qreal y=margin,x=margin,maxHeight=0,maxRight=0;
+ qreal y=margin,x=margin,maxHeight=0,maxRight=0,minLeft=0,minTop=0;
  auto colors=palette();
  const QColor outline=mix(colors.color(QPalette::Base),colors.color(QPalette::Text),.3);
  // Geometry keys are semantic identities, not positions. Retained items
@@ -773,6 +774,7 @@ void FilterGraphView::rebuild(bool retainCards,const QSet<QString>&discard){
   // Automatic slots do not drift as custom nodes are placed.
   y=autoPos.y()+r.height()+gap;x=autoPos.x()+r.width()+gap;
   maxHeight=std::max(maxHeight,r.bottom());maxRight=std::max(maxRight,r.right());
+  minLeft=std::min(minLeft,r.left()-margin);minTop=std::min(minTop,r.top()-margin);
  };
  auto endpoint=[&](QString title,QString detail,bool input,bool output){
   auto*w=card(sourceMedia_);auto*l=new QVBoxLayout(w);l->setContentsMargins(1,1,1,1);l->setSpacing(2);
@@ -797,7 +799,7 @@ void FilterGraphView::rebuild(bool retainCards,const QSet<QString>&discard){
    auto*bar=nodeHeader(w,root);auto*header=new QHBoxLayout(bar);header->setContentsMargins(7,3,7,3);header->setSpacing(3);
    auto*body=new QWidget(w);auto*l=new QVBoxLayout(body);l->setContentsMargins(9,6,9,8);l->setSpacing(4);root->addWidget(body,1);
    auto*title=new QPushButton(r.name,w);title->setObjectName(controlName(id,"select"));title->setCheckable(true);title->setChecked(selected_==id);
-   titleStyle(title,colors);title->setToolTip(r.name+" · Drag title to move or reorder");title->setCursor(Qt::OpenHandCursor);title->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);header->addWidget(title,1);
+   titleStyle(title,colors);title->setToolTip(r.name+(freeLayout_?" · Drag to move freely":" · Drag to reorder native filters"));title->setCursor(Qt::OpenHandCursor);title->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);header->addWidget(title,1);
    connect(title,&QPushButton::clicked,this,[this,owner,id]{if(owner_==owner&&select){select(owner,id);setSelected(id);}});
    auto*on=new QCheckBox(w);on->setObjectName(controlName(id,"enabled"));on->setChecked(r.enabled);on->setAccessibleName("Enable "+r.name);on->setToolTip(r.enabled?"Bypass filter":"Enable filter");header->addWidget(on);
    connect(on,&QCheckBox::toggled,this,[this,owner,id](bool checked){if(owner_==owner&&bypass)bypass(owner,id,checked);});
@@ -877,25 +879,27 @@ void FilterGraphView::rebuild(bool retainCards,const QSet<QString>&discard){
   }
  }
  for(auto *obsolete:reusableGeometry)delete obsolete;
- scene()->setSceneRect(0,0,std::max(maxRight+margin,cardWidth+2*margin),std::max(maxHeight+margin,qreal(100)));
+ scene()->setSceneRect(QRectF(QPointF(minLeft,minTop),QPointF(std::max(maxRight+margin,cardWidth+2*margin),std::max(maxHeight+margin,qreal(100)))));
  if(autoFit_)fitWidth();
- verticalScrollBar()->setValue(oldScroll);horizontalScrollBar()->setValue(oldX);updateMinimap();
+ if(navigationExpanded_)centerCanvas(oldCenter);
+ else{verticalScrollBar()->setValue(oldScroll);horizontalScrollBar()->setValue(oldX);}
+ updateMinimap();
 }
 void FilterGraphView::fitWidth(){
- autoFit_=true;resetTransform();
+ autoFit_=true;resetCanvasExtent();resetTransform();
  const qreal width=(horizontal_||freeLayout_||!auxiliary_.isEmpty())?cardWidth+2*margin:scene()->sceneRect().width();if(width>0){const qreal ratio=std::clamp((viewport()->width()-6.0)/width,0.5,1.0);scale(ratio,ratio);}
  updateMinimap();
 }
 void FilterGraphView::fitAll(){
  if(scene()->sceneRect().isEmpty())return;
- cancelDrag();autoFit_=false;resetTransform();
+ cancelDrag();autoFit_=false;resetCanvasExtent();resetTransform();
  const QRectF r=scene()->sceneRect();
  const qreal ratio=std::clamp(std::min((viewport()->width()-12.0)/r.width(),(viewport()->height()-12.0)/r.height()),0.0001,1.0);
  scale(ratio,ratio);centerOn(r.center());updateMinimap();
 }
 void FilterGraphView::focusSelected(){
  if(!bounds_.contains(selected_))return;
- cancelDrag();autoFit_=false;resetTransform();
+ cancelDrag();autoFit_=false;resetCanvasExtent();resetTransform();
  const auto r=bounds_.value(selected_);
  const qreal ratio=std::clamp((viewport()->width()-20.0)/r.width(),0.5,1.0);
  scale(ratio,ratio);centerOn(r.center());
@@ -952,7 +956,7 @@ void FilterGraphView::loadLayout(){
  for(auto it=entries.begin();it!=entries.end();++it){
   auto a=it.value().toArray();if(a.size()!=2||!a[0].isDouble()||!a[1].isDouble())continue;
   double x=a[0].toDouble(),y=a[1].toDouble();
-  if(std::isfinite(x)&&std::isfinite(y)&&x>=margin&&y>=margin&&x<=100000&&y<=100000)
+  if(std::isfinite(x)&&std::isfinite(y)&&x>=-100000&&y>=-100000&&x<=100000&&y<=100000)
    positions_.insert(it.key(),QPointF(x,y));
  }
 }
@@ -1018,9 +1022,38 @@ void FilterGraphView::zoomBy(double ratio){
  if(transform().m11()>0)scale(target/transform().m11(),target/transform().m11());
  updateMinimap();
 }
+void FilterGraphView::resetCanvasExtent(){
+ navigationExpanded_=false;QGraphicsView::setSceneRect(QRectF());
+}
+void FilterGraphView::centerCanvas(QPointF center){
+ const auto content=scene()->sceneRect();
+ if(content.isEmpty())return;
+ center.setX(std::clamp(center.x(),content.left()-100000.,content.right()+100000.));
+ center.setY(std::clamp(center.y(),content.top()-100000.,content.bottom()+100000.));
+ const qreal z=std::max(transform().m11(),.0001);
+ const QSizeF span((viewport()->width()+48.)/z,(viewport()->height()+48.)/z);
+ const QRectF wanted(center-QPointF(span.width()/2,span.height()/2),span);
+ // The view's navigation area is independent of the graph's real bounds.
+ // Include space around the viewport even when every node already fits.
+ navigationExpanded_=true;
+ QGraphicsView::setSceneRect(content.united(wanted));
+ centerOn(center);
+ updateMinimap();
+}
 void FilterGraphView::wheelEvent(QWheelEvent*e){
- if(e->modifiers()&Qt::ControlModifier){zoomBy(std::pow(1.15,e->angleDelta().y()/120.0));e->accept();return;}
- QGraphicsView::wheelEvent(e);
+ const qreal steps=e->angleDelta().y()!=0?e->angleDelta().y()/120.:e->pixelDelta().y()/120.;
+ if(steps==0){e->accept();return;}
+ if(middlePanning_||!dragId_.isEmpty()||!wireTag_.isEmpty()){e->accept();return;}
+ const auto pos=e->position().toPoint();
+ const auto anchor=mapToScene(pos);
+ const auto previousAnchor=transformationAnchor();
+ setTransformationAnchor(NoAnchor);
+ zoomBy(std::pow(1.15,std::clamp(steps,-20.,20.)));
+ setTransformationAnchor(previousAnchor);
+ // Preserve the scene point underneath the actual wheel event, not the
+ // last mouse position Qt happened to record for its automatic anchor.
+ centerCanvas(mapToScene(viewport()->rect().center())+anchor-mapToScene(pos));
+ e->accept();
 }
 void FilterGraphView::resizeEvent(QResizeEvent*e){QGraphicsView::resizeEvent(e);if(autoFit_)fitWidth();updateMinimap();}
 void FilterGraphView::changeEvent(QEvent*e){QGraphicsView::changeEvent(e);if(e->type()==QEvent::PaletteChange||e->type()==QEvent::StyleChange)queueRebuild();}
@@ -1222,8 +1255,8 @@ void FilterGraphView::mouseDoubleClickEvent(QMouseEvent*e){
 void FilterGraphView::mouseMoveEvent(QMouseEvent*e){
  if(middlePanning_){
   const QPoint p=e->position().toPoint(),delta=p-panLast_;panLast_=p;
-  horizontalScrollBar()->setValue(horizontalScrollBar()->value()-delta.x());
-  verticalScrollBar()->setValue(verticalScrollBar()->value()-delta.y());
+  const auto center=viewport()->rect().center();
+  centerCanvas(mapToScene(center-delta));
   e->accept();return;
  }
  if(!wireTag_.isEmpty()){
@@ -1234,7 +1267,7 @@ void FilterGraphView::mouseMoveEvent(QMouseEvent*e){
  const auto p=mapToScene(e->position().toPoint());
  if(placing_){
   const auto target=placementOrigin_+p-placementStart_;
-  placementPreview_=QPointF(std::clamp(target.x(),margin,100000.0),std::clamp(target.y(),margin,100000.0));
+  placementPreview_=QPointF(std::clamp(target.x(),-100000.0,100000.0),std::clamp(target.y(),-100000.0,100000.0));
   viewport()->update();e->accept();return;
  }
  int index=0;
