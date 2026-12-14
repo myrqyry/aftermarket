@@ -33,6 +33,7 @@
 #include <QToolButton>
 #include <QCheckBox>
 #include <QSpinBox>
+#include <QSlider>
 #include <QDoubleSpinBox>
 #include <QLineEdit>
 #include <QComboBox>
@@ -97,7 +98,7 @@ void syncModalButton(QPushButton *button,const FilterGraphProperty &p){
 bool sameSchema(const FilterGraphProperty &a,const FilterGraphProperty &b){
  if(a.key!=b.key||a.label!=b.label||a.group!=b.group||a.tooltip!=b.tooltip||
     a.suffix!=b.suffix||a.kind!=b.kind||a.pathType!=b.pathType||a.pathFilter!=b.pathFilter||
-    a.pathDefault!=b.pathDefault||a.multiline!=b.multiline||a.enabled!=b.enabled||
+    a.pathDefault!=b.pathDefault||a.multiline!=b.multiline||a.slider!=b.slider||a.enabled!=b.enabled||
     a.min!=b.min||a.max!=b.max||a.step!=b.step||a.choices.size()!=b.choices.size())return false;
  for(int i=0;i<a.choices.size();++i){
   const auto &x=a.choices[i],&y=b.choices[i];
@@ -105,7 +106,30 @@ bool sameSchema(const FilterGraphProperty &a,const FilterGraphProperty &b){
  }
  return true;
 }
+// Bound native step mapping to Qt's integer slider and practical pixel precision.
+int sliderSteps(const FilterGraphProperty &p){
+ if(!p.slider||p.step<=0||p.max<=p.min)return 0;
+ const double count=(p.max-p.min)/p.step;
+ if(!std::isfinite(count)||count>1000000)return 0;
+ return std::max(1,int(std::ceil(count-1e-8)));
+}
+int sliderIndex(const FilterGraphProperty &p,double value){
+ const int steps=sliderSteps(p);
+ if(!std::isfinite(value)||steps<=0)return 0;
+ if(value>=p.max)return steps;
+ return int(std::clamp(std::round((value-p.min)/p.step),0.,double(steps)));
+}
+QVariant sliderValue(const FilterGraphProperty &p,int position){
+ const double value=std::clamp(p.min+position*p.step,p.min,p.max);
+ return p.kind==OBS_PROPERTY_INT?QVariant(int(std::llround(value))):QVariant(value);
+}
+QSlider* linkedSlider(QWidget*field){
+ if(!field||!field->parentWidget())return nullptr;
+ const auto name=field->property("amGraphSliderName").toString();
+ return name.isEmpty()?nullptr:field->parentWidget()->findChild<QSlider*>(name);
+}
 bool matchesInlineWidget(QWidget *field,const FilterGraphProperty &p){
+ if(!field||bool(linkedSlider(field))!=bool(sliderSteps(p)))return false;
  if(modalValue(p))return qobject_cast<QPushButton*>(field)!=nullptr;
  switch(p.kind){
  case OBS_PROPERTY_BOOL:return qobject_cast<QCheckBox*>(field)!=nullptr;
@@ -136,6 +160,7 @@ void syncInlineWidget(QWidget *field,const FilterGraphProperty &p){
  else if(auto*c=qobject_cast<QComboBox*>(field)){const auto index=c->findData(p.value);if(c->currentIndex()!=index)c->setCurrentIndex(index);}
  else if(auto*c=qobject_cast<QLineEdit*>(field)){if(c->text()!=p.value.toString())c->setText(p.value.toString());}
  rememberValue(field,p.value);
+ if(auto*slider=linkedSlider(field)){const QSignalBlocker sb(slider);slider->setValue(sliderIndex(p,field->property("aftermarket-graph-value").toDouble()));}
 }
 QColor mix(const QColor&a,const QColor&b,qreal amount){
  return QColor::fromRgbF(a.redF()*(1-amount)+b.redF()*amount,
@@ -310,7 +335,7 @@ FilterGraphView::FilterGraphView(QWidget*parent,QString layoutFile):QGraphicsVie
  minimap_=new MiniMap(this);
  connect(horizontalScrollBar(),&QScrollBar::valueChanged,this,[this]{updateMinimap();});
  connect(verticalScrollBar(),&QScrollBar::valueChanged,this,[this]{updateMinimap();});
- setToolTip("Drag matching ports to insert filters. Middle-drag anywhere to pan; Wheel to zoom. Double-click a node in overview to focus it.");
+ setToolTip("Drag matching ports to insert filters. Middle-drag anywhere to pan; middle-click a node header to fold; wheel to zoom. Double-click a node in overview to focus it.");
 }
 FilterGraphView::~FilterGraphView(){
  rebuilding_=true;delete minimap_;minimap_=nullptr;scene()->clear();
@@ -320,6 +345,12 @@ bool FilterGraphView::showsSettings(const QString&id,int count)const{
 }
 bool FilterGraphView::allSettings(const QString&id)const{
  return overview_?overviewExpanded_.contains(id):expanded_.contains(id);
+}
+void FilterGraphView::setNodeExpanded(const QString&id,bool checked){
+ if(!cards_.contains(id))return;
+ if(overview_){if(checked)overviewExpanded_.insert(id);else overviewExpanded_.remove(id);}
+ else if(checked){collapsed_.remove(id);expanded_.insert(id);}else{collapsed_.insert(id);expanded_.remove(id);}
+ queueRebuild({id});
 }
 void FilterGraphView::setOverview(bool enabled){
  if(overview_==enabled)return;
@@ -607,8 +638,47 @@ QWidget *FilterGraphView::makePropertyForm(QWidget *parent,const QString &id,con
       check->setText(p.label);form->addWidget(check);
      }else{
       auto*caption=plain(p.label,w);caption->setObjectName(controlName(id,"label-"+p.key));caption->setBuddy(field);caption->setToolTip(p.tooltip);
-      auto*pair=new QVBoxLayout;pair->setContentsMargins(0,0,0,0);pair->setSpacing(1);
-      pair->addWidget(caption);pair->addWidget(field);form->addLayout(pair);
+      const int steps=sliderSteps(p);
+      if(steps){
+       auto*slider=new QSlider(Qt::Horizontal,w);
+       slider->setObjectName(controlName(id,"slider-"+p.key));
+       slider->setAccessibleName(p.label+" slider");slider->setToolTip(p.tooltip);
+       slider->setEnabled(p.enabled);slider->setRange(0,steps);slider->setSingleStep(1);slider->setPageStep(std::max(1,steps/10));
+       slider->setValue(sliderIndex(p,p.value.toDouble()));
+       field->setProperty("amGraphSliderName",slider->objectName());
+       auto setSpin=[field](const QVariant&value){
+        const QSignalBlocker block(field);
+        if(auto*c=qobject_cast<QSpinBox*>(field))c->setValue(value.toInt());
+        else if(auto*c=qobject_cast<QDoubleSpinBox*>(field))c->setValue(value.toDouble());
+       };
+       auto syncSlider=[slider,p](double value){const QSignalBlocker block(slider);slider->setValue(sliderIndex(p,value));};
+       if(auto*c=qobject_cast<QSpinBox*>(field))connect(c,qOverload<int>(&QSpinBox::valueChanged),slider,syncSlider);
+       else if(auto*c=qobject_cast<QDoubleSpinBox*>(field))connect(c,qOverload<double>(&QDoubleSpinBox::valueChanged),slider,syncSlider);
+       connect(slider,&QSlider::sliderPressed,this,[this,slider,id]{slider->setProperty("amGraphPressRevision",revisions_.value(id));});
+       connect(slider,&QSlider::valueChanged,this,[slider,field,p,commit,setSpin](int index){
+        const auto value=sliderValue(p,index);setSpin(value);
+        if(!slider->isSliderDown()&&value!=field->property("aftermarket-graph-value"))commit(p.key,value);
+       });
+       connect(slider,&QSlider::sliderReleased,this,[slider,field,p,apply,setSpin]{
+        const auto value=sliderValue(p,slider->sliderPosition());setSpin(value);
+        if(value!=field->property("aftermarket-graph-value"))apply(p.key,value,slider->property("amGraphPressRevision").toByteArray());
+       });
+       auto*pair=new QVBoxLayout;pair->setContentsMargins(0,0,0,0);pair->setSpacing(1);pair->addWidget(caption);
+       auto*line=new QHBoxLayout;line->setContentsMargins(0,0,0,0);line->setSpacing(5);
+       field->setFixedWidth(std::clamp(field->sizeHint().width(),76,122));
+       line->addWidget(slider,1);line->addWidget(field);pair->addLayout(line);form->addLayout(pair);
+      }else{
+       const int labelWidth=caption->fontMetrics().horizontalAdvance(p.label)+4;
+       const bool compact=!p.multiline&&p.kind!=OBS_PROPERTY_PATH&&p.kind!=OBS_PROPERTY_FONT&&
+        labelWidth<=100&&field->sizeHint().width()+labelWidth+6<=int(cardWidth)-20;
+       if(compact){
+        auto*pair=new QHBoxLayout;pair->setContentsMargins(0,0,0,0);pair->setSpacing(6);
+        caption->setFixedWidth(labelWidth);pair->addWidget(caption);pair->addWidget(field,1);form->addLayout(pair);
+       }else{
+        auto*pair=new QVBoxLayout;pair->setContentsMargins(0,0,0,0);pair->setSpacing(1);
+        pair->addWidget(caption);pair->addWidget(field);form->addLayout(pair);
+       }
+      }
      }
     }
     l->addLayout(form);
@@ -807,11 +877,7 @@ void FilterGraphView::rebuild(bool retainCards,const QSet<QString>&discard){
    fold->setStyleSheet("QToolButton, QToolButton:checked { background: transparent; border: none; padding: 1px; min-width: 16px; min-height: 16px; } QToolButton:hover { background: palette(midlight); border-radius: 4px; }");
    const bool show=showForm(id);
    fold->setChecked(show);fold->setArrowType(show?Qt::DownArrow:Qt::RightArrow);fold->setAccessibleName("Show filter settings");header->insertWidget(0,fold);
-   connect(fold,&QToolButton::toggled,this,[this,id](bool checked){
-    if(overview_){if(checked)overviewExpanded_.insert(id);else overviewExpanded_.remove(id);}
-    else if(checked){collapsed_.remove(id);expanded_.insert(id);}else{collapsed_.insert(id);expanded_.remove(id);}
-    queueRebuild({id});
-   });
+   connect(fold,&QToolButton::toggled,this,[this,id](bool checked){setNodeExpanded(id,checked);});
    addIoRows(body,l,r.media,true,true,horizontal_);
    const auto display=QString::fromUtf8(obs_source_get_display_name(r.type.toUtf8().constData()));
    auto*type=plain((display.isEmpty()?r.type:display)+((r.media&OBS_SOURCE_VIDEO)?" · Video":"")+((r.media&OBS_SOURCE_AUDIO)?" · Audio":"")+(r.asynchronous?" · Async":"")+(r.enabled?QString{}:" · Bypassed"),w);type->setForegroundRole(QPalette::WindowText);type->setToolTip(r.type);auto tf=type->font();if(tf.pointSizeF()>8)tf.setPointSizeF(tf.pointSizeF()-1);type->setFont(tf);l->addWidget(type);
@@ -826,7 +892,7 @@ void FilterGraphView::rebuild(bool retainCards,const QSet<QString>&discard){
     models_.insert(id,model);
     l->addWidget(makePropertyForm(body,id,model));
    }
-   if(!overview_||show){
+   if(show){
    auto*native=new QPushButton("Native Filters…",w);native->setAutoDefault(false);native->setStyleSheet(QString("QPushButton { color: %1; background: transparent; border: 1px solid %2; border-radius: 6px; padding: 4px; } QPushButton:hover { border-color: %3; color: %3; }").arg(colors.color(QPalette::WindowText).name(),outline.name(),colors.color(QPalette::Highlight).name()));native->setToolTip("Open the authoritative OBS filter editor");l->addWidget(native);
    connect(native,&QPushButton::clicked,this,[this,owner,id]{if(owner_==owner&&openNative){if(select)select(owner,id);openNative(owner);}});
    }
@@ -1121,7 +1187,7 @@ void FilterGraphView::updatePortHighlights(){
 void FilterGraphView::hideEvent(QHideEvent*e){cancelDrag();QGraphicsView::hideEvent(e);}
 void FilterGraphView::cancelDrag(){
  if(dragId_.isEmpty()&&wireTag_.isEmpty()&&!middlePanning_)return;
- middlePanning_=false;
+ middlePanning_=false;middleMoved_=false;middleHeader_.clear();
  placing_=false;wireTag_.clear();wireHover_.clear();dragId_.clear();dragOwner_.clear();dragOrder_.clear();dropIndex_=-1;updatePortHighlights();viewport()->unsetCursor();viewport()->update();
 }
 QString FilterGraphView::titleAt(QPoint pos)const{
@@ -1131,6 +1197,18 @@ QString FilterGraphView::titleAt(QPoint pos)const{
   for(auto it=cards_.cbegin();it!=cards_.cend();++it)if(it.value()==w){
    auto*title=w->findChild<QPushButton*>(controlName(it.key(),"select"));
    if(title&&proxy->subWidgetRect(title).contains(proxy->mapFromScene(p)))return it.key();
+   return {};
+  }
+ }
+ return {};
+}
+QString FilterGraphView::headerAt(QPoint pos)const{
+ const auto point=mapToScene(pos);
+ for(auto*item:items(pos))if(auto*proxy=qgraphicsitem_cast<QGraphicsProxyWidget*>(item)){
+  auto*w=proxy->widget();if(!w)continue;
+  for(auto it=cards_.cbegin();it!=cards_.cend();++it)if(it.value()==w){
+   auto*header=w->findChild<QWidget*>("aftermarket-graph-node-header",Qt::FindDirectChildrenOnly);
+   if(header&&proxy->subWidgetRect(header).contains(proxy->mapFromScene(point)))return it.key();
    return {};
   }
  }
@@ -1220,7 +1298,7 @@ void FilterGraphView::contextMenuEvent(QContextMenuEvent*e){
 }
 void FilterGraphView::mousePressEvent(QMouseEvent*e){
  if(e->button()==Qt::MiddleButton){
-  cancelDrag();middlePanning_=true;panLast_=e->position().toPoint();autoFit_=false;
+  cancelDrag();middlePanning_=true;middleMoved_=false;middleStart_=panLast_=e->position().toPoint();middleHeader_=headerAt(middleStart_);
   viewport()->setCursor(Qt::ClosedHandCursor);e->accept();return;
  }
  if(e->button()==Qt::LeftButton&&transform().m11()<.5){
@@ -1254,7 +1332,10 @@ void FilterGraphView::mouseDoubleClickEvent(QMouseEvent*e){
 }
 void FilterGraphView::mouseMoveEvent(QMouseEvent*e){
  if(middlePanning_){
-  const QPoint p=e->position().toPoint(),delta=p-panLast_;panLast_=p;
+  const QPoint p=e->position().toPoint();
+  if(!middleMoved_&&(p-middleStart_).manhattanLength()<QApplication::startDragDistance()){e->accept();return;}
+  middleMoved_=true;autoFit_=false;
+  const QPoint delta=p-panLast_;panLast_=p;
   const auto center=viewport()->rect().center();
   centerCanvas(mapToScene(center-delta));
   e->accept();return;
@@ -1280,7 +1361,15 @@ void FilterGraphView::mouseMoveEvent(QMouseEvent*e){
  dropIndex_=index;viewport()->update();e->accept();
 }
 void FilterGraphView::mouseReleaseEvent(QMouseEvent*e){
- if(middlePanning_){if(e->button()==Qt::MiddleButton)cancelDrag();e->accept();return;}
+ if(middlePanning_){
+  if(e->button()==Qt::MiddleButton){
+   const auto id=middleHeader_;
+   const bool click=!middleMoved_&&(e->position().toPoint()-middleStart_).manhattanLength()<QApplication::startDragDistance()&&!id.isEmpty()&&headerAt(e->position().toPoint())==id;
+   cancelDrag();
+   if(click)setNodeExpanded(id,!showsSettings(id,rows_.size()));
+  }
+  e->accept();return;
+ }
  if(!wireTag_.isEmpty()){
   QString id;int target=-1;
   const bool valid=e->button()==Qt::LeftButton&&viewport()->rect().contains(e->position().toPoint())&&

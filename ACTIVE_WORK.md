@@ -1,5 +1,12 @@
 # Active work
 
+## 2026-12-14 — Filter graph native slider and compact property rows
+
+- User clarified middle-click the node header, not the body. Header press/release below Qt drag threshold toggles folding; middle drag from any location pans. Fold hides settings and redundant native-editor button, retaining bypass, type and typed connections. Shared implementation preserves per-node/overview expansion semantics.
+- Read actual native numeric slider kind via libobs property metadata; bounded step-index mapping supports integer and float sliders alongside existing precise spin editors. Slider drags preview numeric value, release revision-checks one native history edit; same-schema value refresh synchronizes both controls in place. Non-slider short labels and suitably sized editors share a row, wide/long controls stay stacked. Unsupported controls still use native editor; no arbitrary button callback invocation.
+- RED native-window header folding and slider edit/undo failed against old binary. GREEN 52/52 native Filters checks (header fold/unfold/pan, float slider edit and undo), 111/111 Source Inspector graph checks including compact combo row and slider layout geometry, 61/61 CTests. Logs /tmp/am-graph-controls-{red,build,green,ctest,dock}.log. Float slider drag was driven through Qt slider API; physical slider pointer drag, integer slider-specific gesture, DDSP exact fixture and cross-platform runtime not separately qualified. Two unattributed native shutdown leaks remain. User guide updated. No installation or push.
+
+
 ## 2026-12-14 — Native filter graph canvas gestures
 
 - User priority: ordinary wheel zoom, middle-button pan, and vertical node placement. Wheel zoom anchors at actual cursor event coordinates and does not dispatch wheel changes to embedded fields. Middle pan expands view navigation extent independent of actual graph bounds; Fit/All/Focus reset navigation extent. Minimap maps content, not transient empty navigation space. Free placement accepts signed coordinates within existing bounded magnitude; graph rect includes negative node positions. Native Filters defaults to Free; Source Inspector retains its automatic default, with shared gestures and optional Free. Visual placement preserves native processing order; port wiring and explicit automatic-mode title dragging still reorder.

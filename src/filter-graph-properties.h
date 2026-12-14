@@ -12,6 +12,7 @@ struct FilterGraphProperty {
  int pathType=0;
  QString pathFilter,pathDefault;
  bool multiline=false;
+ bool slider=false;
  bool enabled=true;
  double min=0,max=0,step=1;
  QVariant value;

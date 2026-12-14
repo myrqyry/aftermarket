@@ -39,7 +39,7 @@ fi
 if [[ "${2:-}" == "--native-window" ]]; then
   launch_obs 65s "$root/obs.log" PRESET_NATIVE_WINDOW=1
   grep -E "GRAPHCHECK" "$root/obs.log"
-  [[ $(grep -c 'GRAPHCHECK window_.*=1$' "$root/obs.log") == 47 ]]
+  [[ $(grep -c 'GRAPHCHECK window_.*=1$' "$root/obs.log") == 52 ]]
   ! grep -q 'GRAPHCHECK .*=[0]$' "$root/obs.log"
   exit 0
 fi
@@ -84,5 +84,5 @@ set -e
 echo "OBS_EXIT=$rc"
 grep -E "GRAPHCHECK" "$root/obs.log" || true
 [[ "$rc" == 0 ]]
-[[ $(grep -c 'GRAPHCHECK .*=[1]$' "$root/obs.log") == 110 ]]
+[[ $(grep -c 'GRAPHCHECK .*=[1]$' "$root/obs.log") == 111 ]]
 ! grep -q 'GRAPHCHECK .*=[0]$' "$root/obs.log"

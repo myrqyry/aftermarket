@@ -981,6 +981,7 @@ graph mode; apply or discard a pending transform draft before switching.
 | Overview | Fit the compact signal-flow cards, hiding property forms until an individual node is expanded. Toggle off to return to the previous detail-fold state. |
 | Map | Toggle the minimap in the native Filters window; click or drag to navigate without changing processing order. |
 | Middle-drag | Pan in either direction, including over embedded controls or when the entire graph fits. Fit and All return to the content bounds. |
+| Middle-click node header | Fold or expand settings without changing filter order, bypass or typed connections. A middle drag from the header pans instead. |
 | Free / Tidy / Reset | Position cards independently in both axes, repair overlaps, or reset saved positions. Native Filters opens with Free enabled; Source Inspector retains its automatic-layout default. |
 | Reload | Refresh settings and property metadata. |
 | Add filter… / Remove selected… | Search compatible filter names/IDs and press Enter to add, or confirm undoable removal. |
@@ -1156,9 +1157,16 @@ Out-of-band edits are not silently overwritten. There is no automatic
 retry or second undo stack. The native history is not a persistent
 preset library.
 
-The graph stacks setting captions directly above their controls (1 px internal spacing, 6 px between settings), keeping checkbox
-labels inline. It uses Aftermarket's property metadata adapter and native Qt
-controls; it does not embed a copied OBS private property editor.
+The graph uses a shared row for short labels and controls when they fit,
+retaining full-width stacked labels for wider controls and longer captions.
+Checkbox labels remain inline. Native integer and float slider metadata
+produces a horizontal slider with an exact numeric field beside it, using
+the declared bounds and step. Mouse-drag preview updates the displayed
+number; release commits one revision-checked native edit with undo.
+Keyboard slider adjustments commit directly; extremely large slider step
+counts fall back to the numeric editor. It uses Aftermarket's property
+metadata adapter and native Qt controls; it does not embed a copied OBS
+private property editor.
 Unsupported properties use the original OBS dialog. Property search,
 Sight map/control sockets and Timeline control ports remain follow-on
 work. Aftermarket is GPL-3.0-or-later. Emergency restore removes custom UI,

@@ -91,7 +91,11 @@ private:
  void centerCanvas(QPointF center);
  void resetCanvasExtent();
  bool middlePanning_=false;
- QPoint panLast_;
+ QPoint panLast_,middleStart_;
+ QString middleHeader_;
+ bool middleMoved_=false;
+ QString headerAt(QPoint pos)const;
+ void setNodeExpanded(const QString&id,bool checked);
  uint32_t sourceMedia_=0;
  QHash<QString,QPointF> ports_;
  QHash<QString,QGraphicsEllipseItem*> portItems_;

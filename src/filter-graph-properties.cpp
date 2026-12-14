@@ -49,8 +49,8 @@ void collect(obs_properties_t*props,obs_data_t*settings,FilterGraphSettings &out
    case OBS_PROPERTY_COLOR:case OBS_PROPERTY_COLOR_ALPHA:
     row.value=QVariant::fromValue<qlonglong>(quint32(obs_data_get_int(settings,key)));break;
    case OBS_PROPERTY_BOOL:row.value=obs_data_get_bool(settings,key);break;
-   case OBS_PROPERTY_INT:row.value=int(obs_data_get_int(settings,key));row.min=obs_property_int_min(p);row.max=obs_property_int_max(p);row.step=std::max(1,obs_property_int_step(p));row.suffix=utf(obs_property_int_suffix(p));break;
-   case OBS_PROPERTY_FLOAT:row.value=obs_data_get_double(settings,key);row.min=obs_property_float_min(p);row.max=obs_property_float_max(p);row.step=obs_property_float_step(p);row.suffix=utf(obs_property_float_suffix(p));if(!std::isfinite(row.min)||!std::isfinite(row.max)||!std::isfinite(row.step)||row.step<=0||row.min>row.max){out.more=true;continue;}break;
+   case OBS_PROPERTY_INT:row.slider=obs_property_int_type(p)==OBS_NUMBER_SLIDER;row.value=int(obs_data_get_int(settings,key));row.min=obs_property_int_min(p);row.max=obs_property_int_max(p);row.step=std::max(1,obs_property_int_step(p));row.suffix=utf(obs_property_int_suffix(p));break;
+   case OBS_PROPERTY_FLOAT:row.slider=obs_property_float_type(p)==OBS_NUMBER_SLIDER;row.value=obs_data_get_double(settings,key);row.min=obs_property_float_min(p);row.max=obs_property_float_max(p);row.step=obs_property_float_step(p);row.suffix=utf(obs_property_float_suffix(p));if(!std::isfinite(row.min)||!std::isfinite(row.max)||!std::isfinite(row.step)||row.step<=0||row.min>row.max){out.more=true;continue;}break;
    case OBS_PROPERTY_PATH:
     row.pathType=obs_property_path_type(p);row.pathFilter=utf(obs_property_path_filter(p));row.pathDefault=utf(obs_property_path_default_path(p));
     row.value=utf(obs_data_get_string(settings,key));break;

@@ -33,6 +33,7 @@ Q_DECLARE_METATYPE(OBSSource);
 #include <QPlainTextEdit>
 #include <QComboBox>
 #include <QSpinBox>
+#include <QSlider>
 #include <QToolButton>
 #include <QPointer>
 #include <QScrollBar>
@@ -707,6 +708,26 @@ static void nativeWindowProbe(){
  check("window_overview_local_expand",fold&&control(first,"property-gamma")&&!control(last,"property-gamma")&&obs_source_filter_get_index(source,first)==firstIndex&&obs_source_filter_get_index(source,last)==lastIndex);
  if(overview)overview->click();wait(250);
  check("window_overview_restore",overview&&!overview->isChecked()&&control(first,"property-gamma")&&control(last,"property-gamma"));
+ // Header click rolls up; a drag from the same header pans instead.
+ if(fit)fit->click();wait(100);
+ v->centerOn(titlePoint(first));auto hp=v->mapFromScene(titlePoint(first));
+ const int beforeFoldHeight=node(first)?node(first)->height():0;
+ send(QEvent::MouseButtonPress,hp,Qt::MiddleButton,Qt::MiddleButton);send(QEvent::MouseButtonRelease,hp,Qt::MiddleButton,Qt::NoButton);wait(250);
+ check("window_middle_header_fold",!control(first,"property-gamma")&&node(first)&&node(first)->height()<beforeFoldHeight&&control(last,"property-gamma")&&port("am-in:"+uid(first)));
+ hp=v->mapFromScene(titlePoint(first));
+ send(QEvent::MouseButtonPress,hp,Qt::MiddleButton,Qt::MiddleButton);send(QEvent::MouseButtonRelease,hp,Qt::MiddleButton,Qt::NoButton);wait(250);
+ check("window_middle_header_unfold",control(first,"property-gamma")&&control(last,"property-gamma"));
+ hp=v->mapFromScene(titlePoint(first));auto headerEnd=hp+QPoint(35,35);
+ send(QEvent::MouseButtonPress,hp,Qt::MiddleButton,Qt::MiddleButton);send(QEvent::MouseMove,headerEnd,Qt::NoButton,Qt::MiddleButton);send(QEvent::MouseButtonRelease,headerEnd,Qt::MiddleButton,Qt::NoButton);wait(150);
+ check("window_middle_header_drag",control(first,"property-gamma")&&obs_source_filter_get_index(source,first)==firstIndex);
+ auto*slider=qobject_cast<QSlider*>(control(first,"slider-gamma"));
+ auto*number=qobject_cast<QDoubleSpinBox*>(control(first,"property-gamma"));
+ const double oldGamma=gamma(first);
+ if(slider){slider->setSliderDown(true);slider->setSliderPosition(slider->minimum()+slider->maximum()/3);slider->setSliderDown(false);}wait(350);
+ const double newGamma=gamma(first);
+ check("window_native_slider_edit",slider&&number&&std::abs(newGamma-oldGamma)>.05&&std::abs(number->value()-newGamma)<.001);
+ const bool sliderUndo=slider&&history(m,true);wait(500);
+ check("window_native_slider_undo",sliderUndo&&std::abs(gamma(first)-oldGamma)<.001&&slider==control(first,"slider-gamma")&&number&&std::abs(number->value()-oldGamma)<.001);
  obs_source_filter_remove(source,last);wait(950);check("window_external_remove",!control(last,"select")&&control(first,"select"));
  auto*temporary=obs_source_create_private("color_filter_v2","Removal test",nullptr);
  obs_source_filter_add(source,temporary);const QString temporaryId=uid(temporary);wait(800);
@@ -824,7 +845,8 @@ static void run(){
  auto*control=qobject_cast<QDoubleSpinBox*>(find("property-gamma"));
  check("inline_gamma",control&&control->isVisible());
  auto*gammaLabel=control?control->parentWidget()->findChild<QLabel*>(QString("aftermarket-graph-%1-label-gamma").arg(QString::fromUtf8(obs_source_get_uuid(a)))):nullptr;
- check("stacked_gamma_label",gammaLabel&&gammaLabel->buddy()==control&&gammaLabel->geometry().bottom()<control->geometry().top()&&control->width()>200);
+ auto*gammaSlider=qobject_cast<QSlider*>(find("slider-gamma"));
+ check("stacked_gamma_label",gammaLabel&&gammaLabel->buddy()==control&&gammaLabel->geometry().bottom()<control->geometry().top()&&gammaSlider&&gammaSlider->width()>75&&gammaSlider->geometry().right()<control->geometry().left());
  const int gammaGap=control&&gammaLabel?control->geometry().top()-gammaLabel->geometry().bottom()-1:999;
  auto*contrastLabel=qobject_cast<QLabel*>(find("label-contrast"));
  const int nextGap=control&&contrastLabel?contrastLabel->geometry().top()-control->geometry().bottom()-1:-1;
@@ -939,6 +961,8 @@ static void run(){
  check("integer_edit_identity",amountIdentity&&amountIdentity==findFor(dynamic,"property-amount")&&amountIdentity->value()==7);
 
  auto*mode=qobject_cast<QComboBox*>(findFor(dynamic,"property-mode"));
+ auto*modeLabel=qobject_cast<QLabel*>(findFor(dynamic,"label-mode"));
+ check("compact_mode_row",mode&&modeLabel&&modeLabel->geometry().right()<mode->geometry().left()&&std::abs(modeLabel->geometry().center().y()-mode->geometry().center().y())<5);
  QPointer<QComboBox> modeIdentity=mode;
  if(mode){mode->setCurrentIndex(1);QMetaObject::invokeMethod(mode,"activated",Q_ARG(int,1));}wait(300);
  data=obs_source_get_settings(dynamic);check("list_setting",QString::fromUtf8(obs_data_get_string(data,"mode"))=="b");obs_data_release(data);
