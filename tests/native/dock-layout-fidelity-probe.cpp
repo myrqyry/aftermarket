@@ -19,6 +19,10 @@
 #include <QJsonArray>
 #include <QFile>
 #include <QPointer>
+#include <QSlider>
+#include <QScrollArea>
+#include <QLabel>
+#include <QBoxLayout>
 OBS_DECLARE_MODULE()
 static void check(const char *key,bool ok){blog(ok?LOG_INFO:LOG_ERROR,"LAYOUTCHECK %s=%d",key,ok);}
 static void wait(int ms){QEventLoop loop;QTimer::singleShot(ms,&loop,&QEventLoop::quit);loop.exec();}
@@ -112,7 +116,57 @@ static void probe(){
  dock=m->findChild<QDockWidget*>("aftermarket-preview-dock");
  program=dock?dock->findChild<QToolButton*>("aftermarket-studio-program"):nullptr;
  check("preview_restore",dock&&dock->widget()==original&&program&&program->isChecked()&&m->dockWidgetArea(dock)==Qt::TopDockWidgetArea&&obs_frontend_preview_program_mode_active());
- switchRow(0);obs_frontend_set_preview_program_mode(false);wait(200);
+ switchRow(0);
+ // Exercise the real native Studio fader, not a second transition slider.
+ QPointer<QSlider> fader;
+ for(auto *slider:original->findChildren<QSlider*>())
+  if(slider->property("class").toString()=="slider-tbar"){fader=slider;break;}
+ QPointer<QLabel> pvTitle=original->findChild<QLabel*>("previewLabel");
+ auto *canvasLayout=qobject_cast<QBoxLayout*>(canvas->layout());
+ QPointer<QLabel> pgTitle=canvasLayout&&canvasLayout->count()>0&&canvasLayout->itemAt(canvasLayout->count()-1)->widget()?
+  canvasLayout->itemAt(canvasLayout->count()-1)->widget()->findChild<QLabel*>():nullptr;
+ const int minWidth=fader?fader->minimumWidth():-1;
+ const int pvIndent=pvTitle?pvTitle->indent():-1,pgIndent=pgTitle?pgTitle->indent():-1;
+ auto *faderParent=fader?fader->parentWidget():nullptr;
+ for(int i=0;i<t->count();++i)if(t->tabText(i)=="Panels")t->setCurrentIndex(i);
+ previewToggle->click();wait(350);
+ dock=m->findChild<QDockWidget*>("aftermarket-preview-dock");
+ if(dock){dock->setFloating(true);wait(200);dock->resize(1180,690);wait(350);}
+ auto *both=dock?dock->findChild<QToolButton*>("aftermarket-studio-both"):nullptr;
+ if(both)both->click();wait(250);
+ auto *strip=dock?dock->findChild<QScrollArea*>("aftermarket-studio-transition-strip"):nullptr;
+ auto *jump=dock?dock->findChild<QToolButton*>("aftermarket-studio-fader"):nullptr;
+ check("vj_wide",strip&&strip->widgetResizable()&&fader&&fader->parentWidget()==faderParent&&fader->minimumWidth()>=220&&fader->width()>=220&&pvTitle&&pgTitle&&pvTitle->findChild<QWidget*>("aftermarket-studio-role-tally")&&pgTitle->findChild<QWidget*>("aftermarket-studio-role-tally")&&pvTitle->indent()>=10&&pgTitle->indent()>=10);
+ auto roleColor=[](QLabel *label){
+  auto *mark=label?label->findChild<QWidget*>("aftermarket-studio-role-tally"):nullptr;
+  auto image=mark?mark->grab().toImage():QImage();
+  return image.isNull()?QColor():image.pixelColor(image.width()/2,image.height()/2);
+ };
+ const auto pvColor=roleColor(pvTitle),pgColor=roleColor(pgTitle);
+ check("vj_role_pixels",pvColor.isValid()&&pgColor.isValid()&&pvColor.green()>pvColor.red()+20&&pgColor.red()>pgColor.green()+20);
+ const int beforeJump=fader?fader->value():-1;
+ if(jump)jump->click();wait(100);
+ check("vj_fader_access",jump&&jump->isVisible()&&fader&&strip&&strip->viewport()->rect().contains(fader->mapTo(strip->viewport(),fader->rect().center()))&&fader->value()==beforeJump);
+ auto *firstScene=obs_frontend_get_current_scene();
+ auto *secondScene=obs_scene_create("VJ deck target");
+ if(secondScene)obs_frontend_set_current_preview_scene(obs_scene_get_source(secondScene));wait(250);
+ if(dock)dock->grab().save(qEnvironmentVariable("PRESET_ROOT")+"/studio-vj-wide.png");
+ if(fader&&secondScene){fader->setValue(fader->maximum());QMetaObject::invokeMethod(fader,"sliderReleased");wait(550);}
+ auto *programScene=obs_frontend_get_current_scene();
+ check("vj_native_transition",fader&&secondScene&&programScene==obs_scene_get_source(secondScene)&&fader->value()==0);
+ if(programScene)obs_source_release(programScene);
+ auto *contextToggle=m->findChild<QAction*>("toggleContextBar");
+ const bool contextVisible=contextToggle&&contextToggle->isChecked();
+ if(contextVisible){contextToggle->trigger();wait(200);}
+ if(dock){dock->resize(600,650);wait(350);}
+ check("vj_compact_restore",fader&&fader->minimumWidth()==minWidth&&strip&&!strip->widgetResizable()&&pvTitle&&pvTitle->indent()==pvIndent&&!pvTitle->findChild<QWidget*>("aftermarket-studio-role-tally")&&pgTitle&&pgTitle->indent()==pgIndent&&!pgTitle->findChild<QWidget*>("aftermarket-studio-role-tally")&&jump&&!jump->isVisible());
+ previewToggle->click();wait(350);
+ if(contextVisible&&contextToggle&&!contextToggle->isChecked())contextToggle->trigger();
+ check("vj_fixed_restore",m->centralWidget()==original&&fader&&fader->parentWidget()==faderParent&&fader->minimumWidth()==minWidth&&pvTitle&&pvTitle->indent()==pvIndent&&!pvTitle->findChild<QWidget*>("aftermarket-studio-role-tally")&&pgTitle&&pgTitle->indent()==pgIndent&&!pgTitle->findChild<QWidget*>("aftermarket-studio-role-tally"));
+ obs_frontend_set_preview_program_mode(false);wait(200);
+ if(firstScene){obs_frontend_set_current_scene(firstScene);obs_source_release(firstScene);}
+ if(secondScene)obs_scene_release(secondScene);
+
 
  finish();
 }

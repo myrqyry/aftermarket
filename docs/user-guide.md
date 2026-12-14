@@ -450,6 +450,23 @@ OBS Studio Mode is active. It provides four session-only display choices:
   native quick-transition buttons and T-bar; their original click handlers
   and sliders are not proxied or replaced.
 
+In the wide layout, green Preview and red Program markers identify the two
+monitor roles without indicating whether streaming or recording is active.
+The original OBS horizontal T-bar expands to at least 220 logical pixels
+when present, and takes available room in the transition strip. **Fader**
+in the Studio toolbar scrolls to the existing T-bar without changing its
+value. Quick transitions remain native, including their configuration
+menus and hotkeys. The monitor accents and fader sizing are removed when
+switching back to stacked or fixed preview. This borrows the monitor and
+performance-control arrangement from [Resolume](https://resolume.com/support/en/7.9/layouts)
+and [VDMX](https://vdmx.vidvox.net/tutorials/building-a-4-channel-video-mixer-with-vdmx),
+not their persistent independent A/B mixing or clip engine.
+
+A wide native source toolbar (especially with drawing controls visible)
+can constrain the minimum dock width above the stacked-layout breakpoint.
+Use OBS's Source Toolbar visibility toggle if you need a narrower floating
+Studio dock. No controls are silently hidden to force the breakpoint.
+
 Program and Preview titles are reduced in the compact layout and their
 original font settings return with the fixed preview. Quick transitions
 added or removed by OBS update the scrollable width. Switching Studio Mode

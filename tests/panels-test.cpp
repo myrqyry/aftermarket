@@ -14,6 +14,7 @@
 #include <QFont>
 #include <QScrollArea>
 #include <QScrollBar>
+#include <QSlider>
 #include <QScreen>
 #include <QVariantAnimation>
 #include <QEventLoop>
@@ -288,6 +289,13 @@ int main(int argc,char **argv) {
      QObject::connect(native,&QPushButton::clicked,[&]{++triggerCount;});
      optionsLayout->insertWidget(2+i,native);
  }
+ auto *nativeFader=new QSlider(Qt::Horizontal,options);
+ nativeFader->setProperty("class","slider-tbar");
+ nativeFader->setRange(0,1023);nativeFader->setValue(250);
+ optionsLayout->addWidget(nativeFader);
+ const int originalFaderMinimum=nativeFader->minimumWidth();
+ const int originalFaderStretch=optionsLayout->stretch(optionsLayout->indexOf(nativeFader));
+ const int originalPreviewIndent=previewLabel->indent();
  auto *programPane=new QWidget(editor);
  auto *programPaneLayout=new QVBoxLayout(programPane);
  auto *programLabel=new QLabel("Program: Scene",programPane);programLabel->setObjectName("programLabel");
@@ -357,7 +365,7 @@ int main(int argc,char **argv) {
  REQUIRE(autoButton->isChecked());
  // Wide dock retains the same horizontal strip below both views.
  auto *responsiveDock=panels.previewDock(&responsive);
- responsiveDock->setFloating(true);responsiveDock->resize(1050,650);app.processEvents();
+ responsiveDock->setFloating(true);app.processEvents();app.processEvents();responsiveDock->resize(1050,650);app.processEvents();app.processEvents();
  REQUIRE(editorLayout->direction()==QBoxLayout::LeftToRight);
  REQUIRE(optionsLayout->direction()==QBoxLayout::LeftToRight);
  REQUIRE(strip&&strip->widget()==options);
@@ -367,6 +375,16 @@ int main(int argc,char **argv) {
  REQUIRE(qAbs(previewPane->width()-programPane->width())<=4);
  REQUIRE(strip->mapToGlobal(QPoint()).y()>=editor->mapToGlobal(QPoint(0,editor->height())).y());
  REQUIRE(strip->width()>=editor->width()-4);
+ REQUIRE(strip->widgetResizable());
+ REQUIRE(nativeFader->parentWidget()==options&&nativeFader->minimumWidth()>=220&&nativeFader->value()==250);
+ REQUIRE(optionsLayout->stretch(optionsLayout->indexOf(nativeFader))>originalFaderStretch);
+ REQUIRE(previewLabel->findChild<QWidget*>("aftermarket-studio-role-tally")&&programLabel->findChild<QWidget*>("aftermarket-studio-role-tally")&&previewLabel->indent()>=10&&programLabel->indent()>=10);
+ auto *faderJump=toolbar->findChild<QToolButton*>("aftermarket-studio-fader");
+ REQUIRE(faderJump&&faderJump->isVisible());
+ faderJump->click();app.processEvents();
+ REQUIRE(strip->viewport()->rect().contains(nativeFader->mapTo(strip->viewport(),nativeFader->rect().center())));
+ REQUIRE(nativeFader->value()==250);
+
  REQUIRE(panels.setStudioViewMode(&responsive,augment::Panels::StudioViewMode::Program));app.processEvents();
  REQUIRE(!previewPane->isVisible()&&programPane->isVisible()&&strip->isVisible());
  REQUIRE(panels.setStudioViewMode(&responsive,augment::Panels::StudioViewMode::Both));app.processEvents();
@@ -377,12 +395,20 @@ int main(int argc,char **argv) {
  strip=editor->findChild<QScrollArea*>("aftermarket-studio-transition-strip");
  REQUIRE(!strip.isNull()&&strip->widget()==options);
  REQUIRE(editorLayout->indexOf(strip)==2&&workspaceLayout->indexOf(strip)<0);
+ REQUIRE(!strip->widgetResizable()&&nativeFader->minimumWidth()==originalFaderMinimum);
+ REQUIRE(optionsLayout->stretch(optionsLayout->indexOf(nativeFader))==originalFaderStretch);
+ REQUIRE(previewLabel->indent()==originalPreviewIndent&&!previewLabel->findChild<QWidget*>("aftermarket-studio-role-tally")&&!programLabel->findChild<QWidget*>("aftermarket-studio-role-tally"));
+ REQUIRE(!faderJump->isVisible());
+
  REQUIRE(panels.setPreviewDocked(&responsive,false));app.processEvents();
  REQUIRE(responsive.centralWidget()==workspace);
  REQUIRE(workspace->findChild<QWidget*>("aftermarket-studio-toolbar")==nullptr);
  REQUIRE(previewPane->isVisible()&&programPane->isVisible());
  REQUIRE(editorLayout->direction()==QBoxLayout::LeftToRight);
  REQUIRE(optionsLayout->direction()==QBoxLayout::TopToBottom);
+ REQUIRE(nativeFader->parentWidget()==options&&nativeFader->value()==250&&nativeFader->minimumWidth()==originalFaderMinimum);
+ REQUIRE(previewLabel->indent()==originalPreviewIndent&&!previewLabel->findChild<QWidget*>("aftermarket-studio-role-tally"));
+
  REQUIRE(previewLabel->font().pixelSize()!=12);
  REQUIRE(contextToolbar->parentWidget()==workspace);
  // OBS deletes programOptions and programWidget on Studio Mode exit.

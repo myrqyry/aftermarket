@@ -26,6 +26,8 @@
 #include "visual-polish.h"
 #include <QScrollArea>
 #include <QScrollBar>
+#include <QSlider>
+#include <QPainter>
 #include <QStyle>
 #include <QTimer>
 #include <QScopedValueRollback>
@@ -36,6 +38,23 @@
 #include <algorithm>
 namespace augment {
 namespace {
+// A painted child is not affected by theme-specific QLabel border rules.
+class StudioRoleMark final:public QWidget {
+public:
+    explicit StudioRoleMark(QLabel *parent):QWidget(parent) {
+        setObjectName("aftermarket-studio-role-tally");
+        setAttribute(Qt::WA_TransparentForMouseEvents);
+        setFocusPolicy(Qt::NoFocus);
+    }
+    void setColor(const QColor &color){if(color_!=color){color_=color;update();}}
+protected:
+    void paintEvent(QPaintEvent*)override{
+        QPainter p(this);p.setRenderHint(QPainter::Antialiasing);
+        p.setPen(Qt::NoPen);p.setBrush(color_);p.drawRoundedRect(rect(),1.5,1.5);
+    }
+private:
+    QColor color_;
+};
 QMainWindow *owner(QDockWidget *dock) {
     for(auto *w=dock?dock->parentWidget():nullptr;w;w=w->parentWidget())
         if(auto *main=qobject_cast<QMainWindow*>(w))return main;
@@ -89,6 +108,43 @@ struct Panels::State {
         QFont originalProgramFont,originalPreviewFont,appliedProgramFont,appliedPreviewFont;
         bool studioPreviewHiddenByUs=false,studioProgramHiddenByUs=false;
         int originalPreviewStretch=0,originalProgramStretch=0;
+        QPointer<QSlider> performanceFader;
+        int originalFaderMinimum=0,originalFaderStretch=0;
+        struct Tally {
+            QPointer<QLabel> label;
+            QPointer<StudioRoleMark> mark;
+            int originalIndent=-1,appliedIndent=-1;
+            void restore() {
+                if(mark)delete mark.data();
+                if(label&&label->indent()==appliedIndent)label->setIndent(originalIndent);
+                label=nullptr;mark=nullptr;
+            }
+            void apply(QLabel *now,const QColor &color) {
+                if(label!=now){restore();label=now;if(now)originalIndent=now->indent();}
+                if(!label)return;
+                if(label->indent()!=appliedIndent&&label->indent()!=originalIndent)
+                    originalIndent=label->indent();
+                appliedIndent=qMax(10,originalIndent);
+                if(label->indent()!=appliedIndent)label->setIndent(appliedIndent);
+                if(!mark)mark=new StudioRoleMark(label);
+                mark->setColor(color);
+                const int h=qBound(4,label->height()-6,16);
+                const QRect bounds(label->contentsRect().left()+1,(label->height()-h)/2,4,h);
+                if(mark->geometry()!=bounds)mark->setGeometry(bounds);
+                if(mark->isHidden())mark->show();
+            }
+        } previewTally,programTally;
+        void restoreFader() {
+            if(performanceFader){
+                if(performanceFader->minimumWidth()==qMax(220,originalFaderMinimum))performanceFader->setMinimumWidth(originalFaderMinimum);
+                if(studioOptionsLayout){
+                    const int idx=studioOptionsLayout->indexOf(performanceFader);
+                    if(idx>=0&&studioOptionsLayout->stretch(idx)==3)studioOptionsLayout->setStretch(idx,originalFaderStretch);
+                }
+            }
+            performanceFader=nullptr;
+        }
+
     } preview;
     struct SourceToolbar {
         QPointer<QMainWindow> main;
@@ -233,6 +289,16 @@ bool Panels::setPreviewDocked(QMainWindow *main,bool enabled) {
             group->addButton(button);row->addWidget(button);
             if(QString::fromLatin1(item.first)=="auto")button->setChecked(true);
         }
+        auto *fader=new QToolButton(toolbar);
+        fader->setObjectName("aftermarket-studio-fader");
+        fader->setText("Fader");fader->setAutoRaise(true);fader->setMinimumHeight(24);
+        fader->setToolTip("Locate the original OBS transition fader");
+        row->addWidget(fader);fader->hide();
+        connect(fader,&QToolButton::clicked,this,[this]{
+            auto &entry=state->preview;
+            if(entry.transitionStrip&&entry.performanceFader)
+                entry.transitionStrip->ensureWidgetVisible(entry.performanceFader,12,0);
+        });
         auto *hint=new QLabel(toolbar);hint->setObjectName("aftermarket-studio-hint");
         row->addStretch(1);row->addWidget(hint);
         for(const auto &step:{std::pair{"left","‹"},std::pair{"right","›"}}) {
@@ -300,6 +366,8 @@ bool Panels::setPreviewDocked(QMainWindow *main,bool enabled) {
 }
 void Panels::restorePreview(QMainWindow *main) {
     if(!previewDocked(main))return;
+    state->preview.restoreFader();
+    state->preview.previewTally.restore();state->preview.programTally.restore();
     const auto item=state->preview;
     if(item.dock&&collapsed(item.dock))expand(item.dock);
     if(!item.content)return;
@@ -384,6 +452,7 @@ void Panels::updatePreviewLayout() {
         }
     }
     if(entry.studioOptions!=options) {
+        entry.restoreFader();
         restoreStudioControlStrip();
         // A new Studio Mode session receives new native controls.
         entry.studioOptions=options;
@@ -487,7 +556,30 @@ void Panels::updatePreviewLayout() {
                 entry.canvasLayout->insertWidget(entry.originalOptionsPosition,scroll);
                 scroll->show();
             }
-            if(options->size()!=options->sizeHint())options->adjustSize();
+            // Wide Studio is a performance surface: expand the original
+            // native control strip, giving the real T-bar room to move.
+            // Keep all items in OBS's own layout (quick transition indices
+            // and lifetime are managed by OBS).
+            QSlider *fader=nullptr;
+            if(!compact)for(int i=0;i<optionsLayout->count();++i)
+                if(auto *slider=qobject_cast<QSlider*>(optionsLayout->itemAt(i)->widget()))
+                    if(slider->orientation()==Qt::Horizontal&&slider->property("class").toString()=="slider-tbar"){fader=slider;break;}
+            if(entry.performanceFader!=fader){
+                entry.restoreFader();
+                if(fader){
+                    entry.performanceFader=fader;
+                    entry.originalFaderMinimum=fader->minimumWidth();
+                    entry.originalFaderStretch=optionsLayout->stretch(optionsLayout->indexOf(fader));
+                }
+            }
+            if(fader){
+                const int index=optionsLayout->indexOf(fader);
+                const int width=qMax(220,entry.originalFaderMinimum);
+                if(fader->minimumWidth()!=width)fader->setMinimumWidth(width);
+                if(optionsLayout->stretch(index)!=3)optionsLayout->setStretch(index,3);
+            }
+            if(scroll->widgetResizable()!=bool(fader))scroll->setWidgetResizable(bool(fader));
+            if(!fader&&options->size()!=options->sizeHint())options->adjustSize();
         }
     }
     if(!entry.transitionStrip) {
@@ -548,6 +640,19 @@ void Panels::updatePreviewLayout() {
     };
     adaptFont(entry.previewTitle,nativePreviewTitle,entry.originalPreviewFont,entry.appliedPreviewFont);
     adaptFont(entry.programTitle,nativeProgramTitle,entry.originalProgramFont,entry.appliedProgramFont);
+    // Deck role accents are local to the wide dock; Program is the on-air
+    // composition, not a claim that streaming/recording is active.
+    if(studio&&optionsLayout&&wide){
+        const bool light=entry.content->palette().color(QPalette::Window).lightness()>140;
+        entry.previewTally.apply(nativePreviewTitle,QColor(light?"#237b50":"#65b68b"));
+        entry.programTally.apply(nativeProgramTitle,QColor(light?"#b53f3b":"#e37d78"));
+    }else{
+        entry.previewTally.restore();entry.programTally.restore();
+    }
+    if(auto *bar=entry.studioToolbar.data())
+        if(auto *jump=bar->findChild<QToolButton*>("aftermarket-studio-fader"))
+            jump->setVisible(wide&&entry.performanceFader&&entry.transitionStrip);
+
     if(auto *bar=entry.studioToolbar.data()) {
         if(auto *hint=bar->findChild<QLabel*>("aftermarket-studio-hint")){
             const auto mode=showPreview?"Preview focus":showProgram?"Program focus":wide?"Side by side":"Stacked";
@@ -724,7 +829,7 @@ bool Panels::eventFilter(QObject *o,QEvent *event) {
     }
     if(state->preview.dock && (o==state->preview.dock||o==state->preview.canvas||
         o==state->preview.canvasLayout||o==state->preview.studioOptions||
-        o==state->preview.studioOptionsLayout) &&
+        o==state->preview.studioOptionsLayout||o==state->preview.previewTitle||o==state->preview.programTitle) &&
         (event->type()==QEvent::Resize||event->type()==QEvent::ChildAdded||
          event->type()==QEvent::ChildRemoved||event->type()==QEvent::LayoutRequest||
          event->type()==QEvent::Show||event->type()==QEvent::Hide)) {
