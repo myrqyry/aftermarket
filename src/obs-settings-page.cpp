@@ -185,7 +185,8 @@ struct ObsSettingsPage::Entry {
     QPointer<QLabel> message;
     QPointer<QComboBox> ellipsis,propertyColumns,gradientPattern,tooltipWidth,healthPlacement;
     int columnsBaseline=0,tooltipBaseline=360,healthPlacementBaseline=0,diskWarningBaseline=5;
-    QPointer<QSpinBox> diskWarning;
+    QPointer<QSpinBox> diskWarning,propertyColumnWidth;
+    int columnWidthBaseline=240;
     QPointer<QPushButton> applyButton;
     QHash<QString,QPointer<QCheckBox>> flags;
     QHash<QString,bool> baseline;
@@ -628,6 +629,18 @@ void ObsSettingsPage::attach(QDialog *dialog){
     entry->columnsBaseline=controller_->propertyColumns();
     entry->propertyColumns->setCurrentIndex(entry->propertyColumns->findData(entry->columnsBaseline));
     propertyForm->addRow("Source / filter settings",entry->propertyColumns);
+    entry->propertyColumnWidth=new QSpinBox(propertyGroup.first);
+    entry->propertyColumnWidth->setObjectName("aftermarket-setting-property-column-width");
+    entry->propertyColumnWidth->setRange(180,420);
+    entry->propertyColumnWidth->setSingleStep(10);
+    entry->propertyColumnWidth->setSuffix(" px");
+    entry->propertyColumnWidth->setToolTip("Lower values add columns sooner when resizing. Native editor minimum sizes still apply.");
+    entry->columnWidthBaseline=controller_->propertyColumnWidth();
+    entry->propertyColumnWidth->setValue(entry->columnWidthBaseline);
+    propertyForm->addRow("Preferred column width",entry->propertyColumnWidth);
+    auto updateWidthEnabled=[entry]{entry->propertyColumnWidth->setEnabled(entry->propertyColumns->currentData().toInt()!=1);};
+    updateWidthEnabled();
+    QObject::connect(entry->propertyColumns,&QComboBox::currentIndexChanged,page,[updateWidthEnabled](int){updateWidthEnabled();});
     propertyGroup.second->addLayout(propertyForm);
 
     auto dockGroup=section(panels,"Dock controls");
@@ -686,6 +699,7 @@ void ObsSettingsPage::attach(QDialog *dialog){
         if(entry->healthPlacement&&entry->healthPlacement->currentData().toInt()!=entry->healthPlacementBaseline)changed=true;
         if(entry->diskWarning&&entry->diskWarning->value()!=entry->diskWarningBaseline)changed=true;
         if(entry->tooltipWidth&&entry->tooltipWidth->currentData().toInt()!=entry->tooltipBaseline)changed=true;
+        if(entry->propertyColumnWidth&&entry->propertyColumnWidth->value()!=entry->columnWidthBaseline)changed=true;
         if(entry->propertyColumns&&entry->propertyColumns->currentData().toInt()!=entry->columnsBaseline)
             changed=true;
         if(entry->stripeStrength&&entry->stripeStrength->value()!=
@@ -727,6 +741,7 @@ void ObsSettingsPage::attach(QDialog *dialog){
     if(entry->healthPlacement)QObject::connect(entry->healthPlacement,&QComboBox::currentIndexChanged,page,[updateDirty](int){updateDirty();});
     if(entry->diskWarning)QObject::connect(entry->diskWarning,&QSpinBox::valueChanged,page,[updateDirty](int){updateDirty();});
     QObject::connect(entry->tooltipWidth,&QComboBox::currentIndexChanged,page,[updateDirty](int){updateDirty();});
+    QObject::connect(entry->propertyColumnWidth,qOverload<int>(&QSpinBox::valueChanged),page,[updateDirty](int){updateDirty();});
     QObject::connect(entry->propertyColumns,qOverload<int>(&QComboBox::currentIndexChanged),page,[updateDirty](int){updateDirty();});
     QObject::connect(entry->ellipsis,qOverload<int>(&QComboBox::currentIndexChanged),
                      page,[updateDirty](int){updateDirty();});
@@ -840,6 +855,18 @@ bool ObsSettingsPage::commit(const std::shared_ptr<Entry> &entry){
         };
         changes.append({[write,columns](QString &e){return write(columns,e);},
                         [write,previousColumns]{QString ignored;write(previousColumns,ignored);}});
+    }
+
+    const int previousColumnWidth=entry->columnWidthBaseline;
+    const int columnWidth=entry->propertyColumnWidth->value();
+    if(columnWidth!=previousColumnWidth){
+        auto write=[this,c](int width,QString &e){
+            if(!c||!c->setPropertyColumnWidth(width,&e))return false;
+            if(services_.setPropertyColumnWidth)services_.setPropertyColumnWidth(width);
+            return true;
+        };
+        changes.append({[write,columnWidth](QString &e){return write(columnWidth,e);},
+                        [write,previousColumnWidth]{QString ignored;write(previousColumnWidth,ignored);}});
     }
 
     addFlag("transform",[c](bool b,QString &e){return c&&c->setModernTransformFrame(b,&e);});
@@ -1009,6 +1036,7 @@ bool ObsSettingsPage::commit(const std::shared_ptr<Entry> &entry){
     if(entry->healthPlacement)entry->healthPlacementBaseline=entry->healthPlacement->currentData().toInt();
     if(entry->diskWarning)entry->diskWarningBaseline=entry->diskWarning->value();
     entry->columnsBaseline=controller_->propertyColumns();
+    entry->columnWidthBaseline=controller_->propertyColumnWidth();
     entry->tooltipBaseline=controller_->tooltipWidth();
     if(entry->textures)entry->textures->acceptSaved(controller_->textureSettings());
     entry->gradientBaseline=controller_->gradientSettings();

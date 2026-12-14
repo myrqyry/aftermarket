@@ -50,6 +50,8 @@ public:
     int tooltipWidth() const;
     bool setTooltipWidth(int width,QString *error=nullptr);
     int propertyColumns() const;
+    int propertyColumnWidth() const;
+    bool setPropertyColumnWidth(int width,QString *error=nullptr);
     bool setPropertyColumns(int mode,QString *error=nullptr);
     bool collapsiblePropertyGroups() const;
     bool setCollapsiblePropertyGroups(bool enabled,QString *error=nullptr);

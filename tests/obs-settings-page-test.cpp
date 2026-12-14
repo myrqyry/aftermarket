@@ -91,8 +91,9 @@ int main(int argc,char **argv){
     services.actionStripEnabled=[&]{return stripEnabled;};
     services.editActionStrip=[&](QWidget*){stripEnabled=!stripEnabled;};
     services.setPropertySections=[&](bool){++sectionUpdates;};
-    int columnUpdates=0;
+    int columnUpdates=0,widthUpdates=0;
     services.setPropertyColumns=[&](int mode){columnUpdates=mode;};
+    services.setPropertyColumnWidth=[&](int width){widthUpdates=width;};
     services.setRowStripes=[&](const QJsonObject &){++stripeUpdates;};
     bool embeddedPickerEnabled=true;
     int pickerUpdates=0;
@@ -243,6 +244,11 @@ int main(int argc,char **argv){
         REQUIRE(tooltip&&tooltip->currentData().toInt()==360);
         tooltip->setCurrentIndex(tooltip->findData(240));
         REQUIRE(controller.tooltipWidth()==360);
+        auto *columnWidth=dialog->findChild<QSpinBox*>("aftermarket-setting-property-column-width");
+        REQUIRE(columnWidth&&columnWidth->value()==240);
+        columnWidth->setValue(200);
+        REQUIRE(controller.propertyColumnWidth()==240&&widthUpdates==0);
+
         picker->setChecked(false);
         REQUIRE(embeddedPickerEnabled&&pickerUpdates==0);
         REQUIRE(dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Apply)->isEnabled());
@@ -263,7 +269,7 @@ int main(int argc,char **argv){
         QApplication::processEvents();
         REQUIRE(titles.ellipsisMode()==Qt::ElideRight);
         REQUIRE(!controller.mixerBacksideEnabled()&&mixerCalls==0);
-        REQUIRE(controller.propertyColumns()==0&&columnUpdates==0&&controller.tooltipWidth()==360);
+        REQUIRE(controller.propertyColumns()==0&&columnUpdates==0&&controller.tooltipWidth()==360&&controller.propertyColumnWidth()==240&&widthUpdates==0);
     }
     {
         auto *dialog=openSettings();
@@ -344,6 +350,8 @@ int main(int argc,char **argv){
         headerStrength->setValue(170);accentStrength->setValue(40);
         auto *scale=dialog->findChild<QSpinBox*>("aftermarket-setting-gradient-scale");
         REQUIRE(scale&&scale->value()==100&&scale->minimum()==50&&scale->maximum()==400);scale->setValue(275);
+        auto *columnWidth=dialog->findChild<QSpinBox*>("aftermarket-setting-property-column-width");
+        REQUIRE(columnWidth&&columnWidth->value()==240);columnWidth->setValue(200);
         REQUIRE(!controller.mixerBacksideEnabled()&&titles.ellipsisMode()==Qt::ElideRight);
         REQUIRE(controller.listRowSettings().value("scenes").toBool()==false);
         REQUIRE(!controller.collapsiblePropertyGroups()&&!stripEnabled);
@@ -358,6 +366,7 @@ int main(int argc,char **argv){
         REQUIRE(!embeddedPickerEnabled&&pickerUpdates==1);
         REQUIRE(controller.collapsiblePropertyGroups()&&sectionUpdates==1);
         REQUIRE(controller.propertyColumns()==2&&columnUpdates==2&&controller.tooltipWidth()==240);
+        REQUIRE(controller.propertyColumnWidth()==200&&widthUpdates==200&&!controller.setPropertyColumnWidth(179));
         REQUIRE(!controller.setPropertyColumns(4));
         REQUIRE(stripEnabled&&stripCalls==1);REQUIRE(!healthEnabled&&healthUpdates==1&&healthPlacement==1);
         REQUIRE(controller.gradientSettings().value("knobs").toBool());

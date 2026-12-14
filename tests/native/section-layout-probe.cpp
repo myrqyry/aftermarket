@@ -3,6 +3,8 @@
 #include <QApplication>
 #include <QMainWindow>
 #include <QDialog>
+#include <QDialogButtonBox>
+#include <QPushButton>
 #include <QFormLayout>
 #include <QGridLayout>
 #include <QSlider>
@@ -35,7 +37,9 @@ static uint32_t width(void*){return 320;}
 static uint32_t height(void*){return 180;}
 static obs_properties_t *properties(void*){
  auto *p=obs_properties_create();auto *g=obs_properties_create();
- for(int i=0;i<6;++i){auto k=QByteArray("control")+QByteArray::number(i);auto label=QByteArray(QStringList{"Gain","Exposure time","Hue","Gamma","Contrast","Sharpness"}[i].toUtf8());obs_properties_add_int_slider(g,k.constData(),label.constData(),0,100,1);}
+ for(int i=0;i<6;++i){auto k=QByteArray("control")+QByteArray::number(i);auto label=QByteArray(QStringList{"Gain","Exposure time","Hue","Gamma","Contrast","Sharpness"}[i].toUtf8());auto *field=obs_properties_add_int_slider(g,k.constData(),label.constData(),0,100,1);
+ if(i==0)obs_property_set_modified_callback(field,[](obs_properties_t*,obs_property_t*,obs_data_t*){return true;});
+ }
  auto *hidden=obs_properties_add_int(g,"hidden","Hidden",0,100,1);obs_property_set_visible(hidden,false);
  obs_properties_add_group(p,"camera","Camera Controls",OBS_GROUP_NORMAL,g);
  return p;
@@ -77,7 +81,14 @@ static void persistence(){
  const QPointer<QGroupBox> old=group;
  obs_source_update_properties(source);wait(650);findGroup();
  check("native_refresh_restores",group&&(!old||old!=group)&&folded());
- if(dlg)dlg->close();wait(150);
+ // The preceding value edit makes this a dirty native Properties dialog.
+ // Accept the fixture's change through OBS instead of prompting on close.
+ if(dlg){
+  auto *buttons=dlg->findChild<QDialogButtonBox*>();
+  auto *ok=buttons?buttons->button(QDialogButtonBox::Ok):nullptr;
+  if(ok)ok->click();else dlg->close();
+ }
+ wait(150);
  obs_frontend_open_source_properties(source);wait(600);findGroup();
  check("reopen_restores",folded());
  if(dlg)dlg->close();wait(150);
@@ -102,13 +113,15 @@ static void wide(){
   check("wide_section_columns",arranged);
   auto *grid=group->findChild<QGridLayout*>("aftermarket-property-columns");
   auto sliders=group->findChildren<QSlider*>();
-  bool aligned=grid&&sliders.size()==6;
+  const int cols=grid?grid->columnCount():0;
+  bool aligned=grid&&sliders.size()==6&&cols>=2&&cols<=3;
   if(aligned){
-    aligned=qAbs(grid->cellRect(0,0).width()-grid->cellRect(0,1).width())<=1&&
-      grid->cellRect(0,0).width()==grid->cellRect(1,0).width()&&
-      sliders[0]->x()==sliders[2]->x()&&sliders[0]->x()==sliders[4]->x()&&
-      sliders[1]->x()==sliders[3]->x()&&sliders[1]->x()==sliders[5]->x();
-    blog(LOG_INFO,"SECTIONDETAIL label widths=%d,%d editor widths=%d,%d",grid->cellRect(0,0).width(),grid->cellRect(0,1).width(),grid->cellRect(1,0).width(),grid->cellRect(1,1).width());
+    for(int c=0;c<cols;++c){
+     aligned&=qAbs(grid->cellRect(0,0).width()-grid->cellRect(0,c).width())<=1;
+     aligned&=grid->cellRect(0,c).width()==grid->cellRect(1,c).width();
+     aligned&=sliders[c]->x()==sliders[c+cols]->x();
+    }
+    blog(LOG_INFO,"SECTIONDETAIL actual columns=%d",cols);
   }
   check("equal_label_editor_columns",aligned);
   bool stacked=grid&&sliders.size()==6;
@@ -129,7 +142,7 @@ static void wide(){
   check("tight_caption_gap",gap>=0&&gap<=3&&grid->cellRect(2,0).height()>=4);
 
   const auto dividers=group->findChildren<QWidget*>("aftermarket-property-row-divider");
-  bool lines=dividers.size()==2;
+  bool lines=cols>=2&&dividers.size()==(6-1)/cols;
   for(auto *line:dividers)lines&=line->height()==1&&line->isVisible()&&line->width()>group->width()/2;
   check("native_row_dividers",lines);
   auto *more=dlg->findChild<QToolButton*>("aftermarket-preset-more");
@@ -150,6 +163,23 @@ static void wide(){
     more->click();check("preset_menu_opens",opened);
   }else check("preset_menu_opens",false);
   dlg->grab().save(qEnvironmentVariable("PRESET_ROOT")+"/wide.png");
+  const int beforeWidth=dlg->width();
+  auto *beforeGrid=group->findChild<QGridLayout*>("aftermarket-property-columns");
+  const int beforeCols=beforeGrid?beforeGrid->columnCount():0;
+  auto positions=[](QGridLayout *grid){
+   QList<QPair<int,int>> result;
+   if(grid)for(int i=0;i<grid->count();++i)if(auto *layout=grid->itemAt(i)->layout()){
+    int row,col,rs,cs;grid->getItemPosition(i,&row,&col,&rs,&cs);result.append({row,col});
+   }
+   return result;
+  };
+  const auto beforeSlots=positions(beforeGrid);
+  QPointer<QGroupBox> previousGroup=group;
+  if(!fields.isEmpty())fields.first()->setValue(42);
+  wait(450);findGroup();
+  fields.clear();if(group)for(auto *spin:group->findChildren<QSpinBox*>())if(!spin->isHidden())fields.append(spin);
+  auto *afterGrid=group?group->findChild<QGridLayout*>("aftermarket-property-columns"):nullptr;
+  check("settings_reload_stable_columns",dlg&&group&&previousGroup!=group&&dlg->width()==beforeWidth&&afterGrid&&afterGrid->columnCount()==beforeCols&&positions(afterGrid)==beforeSlots&&fields.size()==6&&fields.first()->value()==42);
   if(toggle)toggle->click();
   QTimer::singleShot(200,qApp,[]{
    bool hidden=fields.size()==6;for(auto *w:fields)hidden&=!w->isVisible();

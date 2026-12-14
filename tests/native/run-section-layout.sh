@@ -14,7 +14,7 @@ if [[ -n "${SECTION_TEST_THEME:-}" ]]; then
  printf '\n[Appearance]\nTheme=%s\nFontScale=10\nDensity=-2\n' "$SECTION_TEST_THEME" >>"$cfg/user.ini"
 fi
 g++ -std=c++17 -fPIC -shared "$repo/tests/native/section-layout-probe.cpp" -o "$cfg/plugins/section-probe/bin/64bit/section-probe.so" $(pkg-config --cflags --libs Qt6Widgets) -I/usr/include/obs -lobs -lobs-frontend-api
-count=20
+count=21
 mode=()
 if [[ "${2:-}" == "--filters" ]]; then
  count=7

@@ -878,6 +878,7 @@ static bool startCustomUi(){
     propertySections->setEnabled(controller->collapsiblePropertyGroups());
     propertyColumns=std::make_unique<augment::PropertyColumns>();
     propertyColumns->setMode(controller->propertyColumns());
+    propertyColumns->setColumnWidth(controller->propertyColumnWidth());
     propertyPresetFooter=std::make_unique<augment::PropertyPresetFooter>(QFileInfo(stripConfigPath).dir().filePath("property-presets.json"));
     nativeFilterGraph=std::make_unique<augment::NativeFilterGraph>(QFileInfo(stripConfigPath).dir().filePath("filter-graph-layouts.json"));
     nativePluginIcons=std::make_unique<augment::NativePluginIcons>(
@@ -1028,6 +1029,7 @@ static bool startCustomUi(){
             if(main)actionStrip->showEditor(owner,main->menuBar());
         };
         services.setPropertyColumns=[](int mode){if(propertyColumns)propertyColumns->setMode(mode);};
+        services.setPropertyColumnWidth=[](int width){if(propertyColumns)propertyColumns->setColumnWidth(width);};
         services.setPropertySections=[](bool enabled){
             if(propertySections)propertySections->setEnabled(enabled);
         };

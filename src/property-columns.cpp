@@ -16,14 +16,19 @@
 #include <QPointer>
 #include <QTimer>
 #include <QHash>
+#include <QDataStream>
+#include <QStyle>
+#include <QScrollBar>
 #include <algorithm>
+#include <functional>
+#include <QIODevice>
 
 namespace augment {
 namespace {
 using Role=QFormLayout::ItemRole;
 // Target a comfortable compact cell, including room for inter-cell
 // spacing. Actual native label/editor minimums still gate every row.
-constexpr int compactColumnWidth=280;
+constexpr int defaultColumnWidth=240;
 enum class Kind { Wide, Compact, Group };
 // Paint with the current effective palette, including live theme changes.
 // The hairline is purely decorative, with no input or focus participation.
@@ -60,7 +65,7 @@ struct Run {
 struct Entry {
     QPointer<QFormLayout> form;
     QList<Run> runs;
-    int columns=1,expectedRows=0,widthBucket=-1;
+    int columns=1,expectedRows=0,windowWidth=-1;
     QFormLayout::RowWrapPolicy nativeWrap=QFormLayout::DontWrapRows;
     QFormLayout::FieldGrowthPolicy nativeGrowth=QFormLayout::AllNonFixedFieldsGrow;
     Qt::Alignment nativeAlignment;
@@ -173,18 +178,20 @@ void restore(Entry &entry){
 }
 struct Plan {
     int columns=1,cellWidth=0,sharedLabel=0,sharedField=0,packed=0;
+    QList<Kind> types;
 };
 Plan measure(QFormLayout *form,int columns,int width){
     const int spacing=qMax(8,form->horizontalSpacing());
     Plan plan;plan.columns=columns;
     // Each cell stacks its caption and full-width editor; spacing separates cells.
     plan.cellWidth=(width-(columns-1)*spacing)/columns;
+    for(int row=0;row<form->rowCount();++row)plan.types.append(kind(form,row,plan.cellWidth));
     for(int row=0;row<form->rowCount();++row)
-        if(kind(form,row,plan.cellWidth)==Kind::Compact)
+        if(plan.types[row]==Kind::Compact)
             plan.sharedLabel=qMax(plan.sharedLabel,labelWidth(form->itemAt(row,Role::LabelRole)));
     int run=0;Kind previous=Kind::Wide;
     for(int row=0;row<form->rowCount();++row){
-        auto type=kind(form,row,plan.cellWidth);
+        auto type=plan.types[row];
         if(type!=previous||type==Kind::Wide){
             if(run>=2)plan.packed+=run;
             run=0;
@@ -204,14 +211,15 @@ void adapt(Entry &entry,const Plan &plan){
     if(!form||columns<2)return;
     const int spacing=qMax(8,form->horizontalSpacing());
     const int sharedLabel=plan.sharedLabel,sharedField=plan.sharedField;
-    int i=0;
-    while(i<form->rowCount()){
-        const auto type=kind(form,i,cellWidth);
-        if(type==Kind::Wide){++i;continue;}
-        int end=i+1;
-        while(end<form->rowCount()&&kind(form,end,cellWidth)==type)++end;
-        const int count=end-i;
-        if(count<2){++i;continue;}
+    int i=0,original=0;
+    while(i<form->rowCount()&&original<plan.types.size()){
+        const auto type=plan.types[original];
+        if(type==Kind::Wide){++i;++original;continue;}
+        int end=original+1;
+        while(end<plan.types.size()&&plan.types[end]==type)++end;
+        const int count=end-original;
+        if(count<2){++i;++original;continue;}
+        original=end;
         auto *grid=new QGridLayout;
         grid->setObjectName("aftermarket-property-columns");
         grid->setContentsMargins(0,0,0,0);
@@ -254,6 +262,41 @@ void adapt(Entry &entry,const Plan &plan){
     entry.columns=columns;entry.expectedRows=form->rowCount();
     form->invalidate();
 }
+QByteArray formKey(QWidget *owner,QFormLayout *form){
+    QByteArray key;
+    QDataStream out(&key,QIODevice::WriteOnly);
+    // Property descriptions and editor structure identify an equivalent
+    // native rebuild; current values, choice text and size hints do not.
+    QStringList path;
+    for(auto *w=owner;w&&w->objectName()!="PropertiesContainer";w=w->parentWidget())
+        if(auto *g=qobject_cast<QGroupBox*>(w)){
+            int occurrence=0;
+            if(auto *parent=g->parentWidget())for(auto *sibling:parent->findChildren<QGroupBox*>(QString(),Qt::FindDirectChildrenOnly)){
+                if(sibling==g)break;
+                if(sibling->title()==g->title())++occurrence;
+            }
+            path.prepend(g->title()+QString::number(occurrence));
+        }
+    out<<path<<form->rowCount();
+    std::function<void(QLayoutItem*)> describe=[&](QLayoutItem *item){
+        if(!item){out<<QString();return;}
+        if(auto *widget=item->widget()){
+            out<<QString::fromLatin1(widget->metaObject()->className())<<widget->objectName();
+            if(auto *group=qobject_cast<QGroupBox*>(widget))out<<group->title();
+        }else if(auto *layout=item->layout()){
+            out<<QString::fromLatin1(layout->metaObject()->className())<<layout->count();
+            for(int n=0;n<layout->count();++n)describe(layout->itemAt(n));
+        }else out<<QStringLiteral("other");
+    };
+    for(int row=0;row<form->rowCount();++row){
+        auto *caption=form->itemAt(row,Role::LabelRole);
+        auto *label=caption?qobject_cast<QLabel*>(caption->widget()):nullptr;
+        out<<(label?label->text():QString());
+        auto *field=form->itemAt(row,Role::FieldRole);
+        describe(field?field:form->itemAt(row,Role::SpanningRole));
+    }
+    return key;
+}
 QScrollArea *propertyView(QWidget *container){
     if(!container||container->objectName()!="PropertiesContainer")return nullptr;
     for(auto *p=container->parentWidget();p;p=p->parentWidget()){
@@ -268,7 +311,13 @@ QScrollArea *propertyView(QWidget *container){
 }
 }
 struct PropertyColumns::State{
-    int mode=0;
+    int mode=0,columnWidth=defaultColumnWidth;
+    struct ViewPlan {
+        QPointer<QScrollArea> view;
+        int windowWidth=-1;
+        QHash<QByteArray,Plan> plans;
+    };
+    QHash<QScrollArea*,ViewPlan> views;
     bool scheduled=false;
     QHash<QWidget*,Entry> entries;
 };
@@ -282,9 +331,14 @@ void PropertyColumns::setMode(int mode){
     if(mode<0||mode>3||mode==state->mode)return;
     restoreAll();state->mode=mode;schedule();
 }
+int PropertyColumns::columnWidth()const{return state->columnWidth;}
+void PropertyColumns::setColumnWidth(int width){
+    if(width<180||width>420||width==state->columnWidth)return;
+    restoreAll();state->columnWidth=width;schedule();
+}
 void PropertyColumns::restoreAll(){
     for(auto &entry:state->entries)restore(entry);
-    state->entries.clear();
+    state->entries.clear();state->views.clear();
 }
 void PropertyColumns::schedule(){
     if(state->scheduled||state->mode==1)return;
@@ -295,12 +349,16 @@ void PropertyColumns::scan(){
     if(state->mode==1)return;
     for(auto it=state->entries.begin();it!=state->entries.end();)
         if(!it->form)it=state->entries.erase(it);else ++it;
+    for(auto it=state->views.begin();it!=state->views.end();)
+        if(!it->view)it=state->views.erase(it);else ++it;
     // Reflow destroys its owned divider widgets. Snapshot only potential
     // form owners, with guarded pointers, before mutating any layout.
     QList<QPointer<QWidget>> candidates;
     for(auto *w:QApplication::allWidgets())
         if(w->objectName()=="PropertiesContainer"||qobject_cast<QGroupBox*>(w))
             candidates.append(w);
+    auto depth=[](QWidget *w){int d=0;for(;w;w=w->parentWidget())++d;return d;};
+    std::stable_sort(candidates.begin(),candidates.end(),[&](const auto&a,const auto&b){return depth(a)<depth(b);});
     for(const auto &candidate:candidates){
         auto *w=candidate.data();
         if(!w||!w->isVisible())continue;
@@ -313,10 +371,11 @@ void PropertyColumns::scan(){
         auto *view=propertyView(container);
         auto *form=qobject_cast<QFormLayout*>(w->layout());
         if(!view||!form)continue;
-        const auto margins=form->contentsMargins();
-        const int width=(nested?w->contentsRect().width():view->viewport()->width())-margins.left()-margins.right();
-        const int maxCols=state->mode==0?3:state->mode;
-        const int cols=qBound(1,width/compactColumnWidth,maxCols);
+        const int windowWidth=view->window()->width();
+        auto &viewPlan=state->views[view];
+        if(viewPlan.view!=view||viewPlan.windowWidth!=windowWidth){
+            viewPlan={};viewPlan.view=view;viewPlan.windowWidth=windowWidth;
+        }
         auto &entry=state->entries[w];
         if(entry.form!=form){
             entry=Entry{};entry.form=form;
@@ -324,19 +383,30 @@ void PropertyColumns::scan(){
             entry.nativeAlignment=form->labelAlignment();
             entry.nativeVerticalSpacing=form->verticalSpacing();
         }
-        // Reconsider eligibility even within the same column-count band.
-        // Use a small conservative width bucket to avoid rebuilding on every
-        // pixel of a drag and never promise space that is not available.
-        const int bucket=width/16;
-        if(entry.widthBucket==bucket&&entry.expectedRows==form->rowCount())continue;
+        // A scrollbar, property update, or group expansion is not a window
+        // resize. Never tear down an existing grid at the same window width.
+        if(entry.windowWidth==windowWidth)continue;
         restore(entry);
-        entry.widthBucket=bucket;
+        entry.windowWidth=windowWidth;
+        const auto margins=form->contentsMargins();
+        const int scrollReserve=view->verticalScrollBarPolicy()!=Qt::ScrollBarAlwaysOff&&!view->verticalScrollBar()->isVisible()?
+            view->style()->pixelMetric(QStyle::PM_ScrollBarExtent,nullptr,view):0;
+        const int width=(nested?w->contentsRect().width():view->viewport()->width())-scrollReserve-margins.left()-margins.right();
+        const int maxCols=state->mode==0?3:state->mode;
+        const int cols=qBound(1,width/state->columnWidth,maxCols);
+        const auto key=formKey(w,form);
         Plan best;
-        for(int count=cols;count>=2;--count){
-            const auto candidate=measure(form,count,bucket*16);
-            // Favor the larger column count on ties, but choose two wide
-            // columns over three narrow ones if that packs more native rows.
-            if(candidate.packed>best.packed)best=candidate;
+        const auto cached=viewPlan.plans.constFind(key);
+        if(cached!=viewPlan.plans.cend())best=*cached;
+        else{
+            for(int count=cols;count>=2;--count){
+                const auto candidate=measure(form,count,width);
+                // Favor more columns on ties, but avoid needlessly wide rows.
+                if(candidate.packed>best.packed)best=candidate;
+            }
+            // Bounded, session-local plan cache: native replacement forms
+            // reuse the same row membership at the same window width.
+            if(viewPlan.plans.size()<128)viewPlan.plans.insert(key,best);
         }
         // Single-column and wide rows use the original form items.
         // Qt's native wrapping keeps labels paired with entire composite fields.
@@ -372,13 +442,14 @@ void PropertyColumns::scan(){
             entry.captionMargins.append({label,margins});
             label->setContentsMargins(margins.left(),margins.top()+qBound(3,entry.nativeVerticalSpacing-1,7),margins.right(),margins.bottom());
         }
+        form->activate();
     }
 }
 bool PropertyColumns::eventFilter(QObject *obj,QEvent *event){
     if(state->mode==1)return false;
     if(event->type()!=QEvent::Show&&event->type()!=QEvent::Resize&&event->type()!=QEvent::DynamicPropertyChange)return false;
     auto *w=qobject_cast<QWidget*>(obj);
-    if(w&&(qobject_cast<QGroupBox*>(w)||w->objectName()=="PropertiesContainer"||w->inherits("OBSPropertiesView")||
+    if(w&&(w->inherits("OBSBasicProperties")||w->inherits("OBSBasicFilters")||qobject_cast<QGroupBox*>(w)||w->objectName()=="PropertiesContainer"||w->inherits("OBSPropertiesView")||
         (w->parentWidget()&&w->parentWidget()->inherits("OBSPropertiesView"))))schedule();
     return false;
 }

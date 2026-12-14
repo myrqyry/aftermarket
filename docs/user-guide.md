@@ -174,7 +174,10 @@ per dock area, so other groups in the same area may also move to the top.
 
 In OBS Settings → Aftermarket → Panels, choose **Source / filter settings**.
 Auto (default) uses one column in narrow property panes and up to two or
-three when about 560 or 840 logical pixels of usable width are available.
+three when about 480 or 720 logical pixels of usable width are available.
+**Preferred column width** (180–420 logical pixels, default 240) controls
+how early extra columns appear. Lower it for denser layouts; the actual
+native editor minimums still determine which rows fit.
 The 2/3 column preferences are maximums, not forced widths; 1 column
 restores the original form. Sliders, spinboxes, checkboxes, combo boxes and
 recognized native color picker rows are packed in original row-major order
@@ -191,10 +194,15 @@ each native section independently reflows its internal compact rows using
 its own available width, rather than the outer dialog width. File
 paths, multiline text, complex controls, and other unrecognized or oversized
 rows remain full-width with captions above their controls in adapted modes. Caption-to-control spacing is deliberately tight, with extra separation above the next caption or between packed bands. Stacked Colorway numeric sliders omit redundant vertical padding while preserving the theme's track height and horizontal edge padding. Native layout mode restores the original spacing and local styles. OBS's existing widgets and
-callbacks are preserved, and replacement property containers reflow after
-native property reloads. This applies to source Properties and Filters
+callbacks are preserved. Ordinary value changes, scrollbar visibility and
+group expansion no longer repack an existing form at the same window width.
+Equivalent native property rebuilds reuse their previous column plan. A new
+or structurally different form is laid out normally; added/removed controls
+may necessarily change placement. Resizing the window horizontally or
+applying a new column preference recalculates the arrangement. This applies to source Properties and Filters
 dialogs, not every unrelated OBS settings page. Apply/OK saves the preference
-as `propertyColumns` (0 = Auto, 1–3 = maximum columns) in rules.json.
+as `propertyColumns` (0 = Auto, 1–3 = maximum columns) and
+`propertyColumnWidth` in rules.json.
 
 ![Actual native Color Correction controls in three responsive columns](screenshots/readme/responsive-filter-properties.webp)
 

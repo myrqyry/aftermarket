@@ -9,6 +9,8 @@ public:
     ~PropertyColumns() override;
     void setMode(int mode); // 0 auto, 1 native, 2/3 preferred maximum
     int mode()const;
+    void setColumnWidth(int width);
+    int columnWidth()const;
 protected:
     bool eventFilter(QObject*,QEvent*) override;
 private:

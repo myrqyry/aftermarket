@@ -18,6 +18,7 @@
 #include <QGroupBox>
 #include <QGridLayout>
 #include <QImage>
+#include <QPointer>
 #include <QPainter>
 #include <iostream>
 class OBSPropertiesView:public QScrollArea{
@@ -88,6 +89,15 @@ int main(int argc,char **argv){
  REQUIRE(lightInk.red()>220&&darkInk.red()<30);
  container->setPalette(originalPalette);settle();
  REQUIRE(view->horizontalScrollBar()->maximum()==0);
+ // Showing a scrollbar or changing a native field's size hint is not a
+ // window resize. Keep the original grid rather than re-packing settings.
+ QPointer<QGridLayout> stableGrid=packedGrid;
+ view->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOn);settle();
+ REQUIRE(stableGrid&&stableGrid==container->findChild<QGridLayout*>("aftermarket-property-columns"));
+ spins[0]->setRange(0,10000000);spins[0]->setValue(1000000);settle();
+ REQUIRE(stableGrid&&stableGrid==container->findChild<QGridLayout*>("aftermarket-property-columns"));
+ view->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);settle();
+ REQUIRE(stableGrid);spins[0]->setRange(0,99);spins[0]->setValue(11);
  dialog.resize(910,480);settle();
  REQUIRE(spins[0]->y()==spins[1]->y()&&spins[1]->y()==spins[2]->y());
  REQUIRE(spins[0]->x()<spins[1]->x()&&spins[1]->x()<spins[2]->x());
@@ -236,6 +246,33 @@ int main(int argc,char **argv){
  REQUIRE(view->horizontalScrollBar()->maximum()==0);
  REQUIRE(ff->labelForField(modelPath)!=nullptr);
  columns.setMode(1);settle();REQUIRE(ff->rowCount()==9);
+ // The same schema can be rebuilt by native OBS after changing a value.
+ columns.setMode(0);dialog.resize(510,560);settle();
+ columns.setColumnWidth(280);settle();
+ auto makeReload=[&](bool wideChoice){
+   auto *c=new QWidget;c->setObjectName("PropertiesContainer");
+   auto *f=new QFormLayout(c);
+   for(int n=0;n<6;++n){
+    auto *combo=new QComboBox;combo->setObjectName(QString("reload-%1").arg(n));
+    combo->addItem(n==0&&wideChoice?"A very long choice that changes the native minimum size":"Short");
+    f->addRow(QString("Setting %1").arg(n),combo);
+   }
+   return c;
+ };
+ auto *initialReload=makeReload(false);view->setWidget(initialReload);settle();
+ REQUIRE(initialReload->findChildren<QGridLayout*>("aftermarket-property-columns").isEmpty());
+ columns.setColumnWidth(200);settle();
+ auto *initialGrid=initialReload->findChild<QGridLayout*>("aftermarket-property-columns");
+ REQUIRE(initialGrid&&initialGrid->columnCount()==2);
+ auto *replacementReload=makeReload(true);view->setWidget(replacementReload);settle();
+ auto *reloadGrid=replacementReload->findChild<QGridLayout*>("aftermarket-property-columns");
+ REQUIRE(reloadGrid&&reloadGrid->columnCount()==2);
+ REQUIRE(reloadGrid->itemAtPosition(1,0)->widget()==replacementReload->findChild<QComboBox*>("reload-0"));
+ REQUIRE(columns.columnWidth()==200);
+ columns.setColumnWidth(100);REQUIRE(columns.columnWidth()==200);
+ dialog.resize(750,560);settle();
+ REQUIRE(replacementReload->findChild<QGridLayout*>("aftermarket-property-columns"));
+
  std::cout<<"PROPERTY_COLUMNS_PASS\n";
 }
 #include "property-columns-test.moc"
