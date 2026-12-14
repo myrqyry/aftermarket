@@ -1030,6 +1030,9 @@ the native List editor. Changes use guarded native undo rather than
 writing through a separate settings store.
 
 Select a node and use its checkbox for the actual filter enabled state.
+Bypassed nodes fade to 60% opacity, including their settings and drag grip.
+They remain editable, selectable and connectable; re-enabling restores full
+opacity. Changes from the native OBS editor are reflected in the graph.
 In automatic layout, drag the node title or small grip to an insertion position; the
 highlighted line previews the drop. In Free mode, the title or grip moves the card
 without changing processing order. The graph supports native category-safe

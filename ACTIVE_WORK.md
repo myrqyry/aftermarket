@@ -1,5 +1,10 @@
 # Active work
 
+## 2026-12-14 — Dim bypassed graph nodes
+
+User requested disabled nodes dim. Shared graph card proxy and grip now use 60% opacity when bypassed, full opacity when enabled; node selection, editing, ports and native order remain intact. RED old module failed dim and external bypass checks; GREEN 55/55 native Filters checks, 61/61 CTests. Three new checks cover selected bypassed node, checkbox re-enable and external OBS bypass, with unaffected neighbor at full opacity. Source Inspector shares implementation but its separate native probe was not rerun. Logs /tmp/am-dim-{red,build,green,ctest}.log. No installation or push.
+
+
 ## 2026-12-14 — First visual control-signal connection
 
 - Purple typed control lane for UUID-aware Framerot Instrument Packet editing → existing HyperDSP multiband transient route. External producer cards use parent/filter UUID pair; drag writes only existing receiver source/filter settings, native undo/redo, disconnect preserves depth/manual values. Revalidate candidate eligibility at drop; no arbitrary live OBS setting writes. Native Framerot retains signed contour mapping and stale fallback.

@@ -555,6 +555,14 @@ static void nativeWindowProbe(){
  auto*on=qobject_cast<QCheckBox*>(control(last,"enabled"));if(on)on->click();wait(350);
  check("window_bypass",on&&!obs_source_enabled(last));
  check("window_style_bypass",node(last)&&node(last)->property("amGraphBypassed").toBool());
+ auto opacity=[&](obs_source_t*f){auto*w=node(f);auto*p=w?w->graphicsProxyWidget():nullptr;return p?p->opacity():-1.;};
+ auto*disabledTitle=qobject_cast<QPushButton*>(control(last,"select"));if(disabledTitle)disabledTitle->click();wait(100);
+ check("window_dim_bypassed",opacity(last)>.35&&opacity(last)<.75&&opacity(first)==1.&&node(last)->property("amGraphSelected").toBool());
+ auto*reenable=qobject_cast<QCheckBox*>(control(last,"enabled"));if(reenable&&reenable->isEnabled())reenable->click();wait(350);
+ check("window_dim_reenabled",reenable&&obs_source_enabled(last)&&opacity(last)==1.);
+ obs_source_set_enabled(last,false);wait(450);
+ check("window_dim_external",!obs_source_enabled(last)&&opacity(last)>.35&&opacity(last)<.75&&opacity(first)==1.);
+
  auto*select=qobject_cast<QPushButton*>(control(first,"select"));if(select)select->click();wait(200);
  QPushButton*native=nullptr;if(v)for(auto*i:v->scene()->items())if(auto*p=qgraphicsitem_cast<QGraphicsProxyWidget*>(i)){
   if(p->widget()->findChild<QWidget*>("aftermarket-graph-"+uid(first)+"-select"))for(auto*b:p->widget()->findChildren<QPushButton*>())if(b->text()=="Native Filters…")native=b;

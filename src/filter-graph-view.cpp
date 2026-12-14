@@ -798,6 +798,9 @@ void FilterGraphView::rebuild(bool retainCards,const QSet<QString>&discard){
  auto add=[&](QWidget*w,bool input,bool output,bool enabled,const QString&id=QString{},uint32_t media=0){
   auto*proxy=w->graphicsProxyWidget();
   if(!proxy){applyCardPalette(w,palette());w->ensurePolished();w->adjustSize();proxy=scene()->addWidget(w);}
+  // Bypass changes presentation, not editability or native processing order.
+  // Dim the complete proxy, including child widgets styled by OBS themes.
+  proxy->setOpacity(enabled?1.0:.60);
   const QPointF autoPos(horizontal_?x:margin,horizontal_?chainTop:y);
   proxy->setPos(freeLayout_&&!id.isEmpty()?positions_.value(id,autoPos):autoPos);
   const auto r=proxy->sceneBoundingRect();
@@ -808,9 +811,9 @@ void FilterGraphView::rebuild(bool retainCards,const QSet<QString>&discard){
    QRectF handle(r.center().x()-23-(horizontal_?0:65),r.top()-8,46,12);
    QPainterPath gripPath;gripPath.addRoundedRect(handle,5,5);
    auto*grip=pathItem("grip:"+id,gripPath,QPen(outline),QBrush(mix(colors.color(QPalette::Base),colors.color(QPalette::Button),.55)));
-   grip->setData(0,"am-drag:"+id);grip->setZValue(4);grip->setCursor(Qt::OpenHandCursor);
+   grip->setOpacity(enabled?1.0:.60);grip->setData(0,"am-drag:"+id);grip->setZValue(4);grip->setCursor(Qt::OpenHandCursor);
    grip->setToolTip(freeLayout_?"Drag to position this node (processing order unchanged)":"Drag to reorder this native filter");
-   for(int j=-1;j<=1;j++){auto*line=lineItem("grip-line:"+id+":"+QString::number(j),QLineF(handle.center().x()+j*7,handle.center().y()-2,handle.center().x()+j*7,handle.center().y()+2),QPen(colors.color(QPalette::Text),1.4,Qt::SolidLine,Qt::RoundCap));line->setZValue(5);line->setData(0,"am-drag:"+id);}
+   for(int j=-1;j<=1;j++){auto*line=lineItem("grip-line:"+id+":"+QString::number(j),QLineF(handle.center().x()+j*7,handle.center().y()-2,handle.center().x()+j*7,handle.center().y()+2),QPen(colors.color(QPalette::Text),1.4,Qt::SolidLine,Qt::RoundCap));line->setOpacity(enabled?1.0:.60);line->setZValue(5);line->setData(0,"am-drag:"+id);}
   }
   if(id.isEmpty())anchors_.append(r);
   const bool video=(media&OBS_SOURCE_VIDEO)!=0,audio=(media&OBS_SOURCE_AUDIO)!=0;
