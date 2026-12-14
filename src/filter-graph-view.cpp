@@ -6,6 +6,8 @@
 #include <QMenu>
 #include <QGraphicsScene>
 #include <QGraphicsProxyWidget>
+#include <QStyleOptionGraphicsItem>
+
 #include <QGraphicsPathItem>
 #include <QGraphicsEllipseItem>
 #include <QPainter>
@@ -213,6 +215,81 @@ private:
  uint32_t media_;
 };
 NodeCard* card(uint32_t media=0,bool enabled=true){return new NodeCard(media,enabled);}
+// Draw small control glyphs as paths, not theme raster assets. The original
+// Qt controls still own input, focus, size hints and native subcontrol geometry.
+void graphChevron(QPainter&p,QRectF r,Qt::ArrowType direction,const QColor&color){
+ if(r.isEmpty())return;
+ p.save();p.setRenderHint(QPainter::Antialiasing);
+ p.translate(r.center());if(direction==Qt::UpArrow)p.rotate(180);
+ else if(direction==Qt::RightArrow)p.rotate(-90);else if(direction==Qt::LeftArrow)p.rotate(90);
+ const qreal half=std::clamp(std::min(r.width(),r.height())*.28,2.,4.);
+ QPainterPath path;path.moveTo(-half,-half*.5);path.lineTo(0,half*.5);path.lineTo(half,-half*.5);
+ p.setPen(QPen(color,1.35,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));p.setBrush(Qt::NoBrush);p.drawPath(path);p.restore();
+}
+QColor glyphColor(const QWidget*w,bool enabled){
+ return w->palette().color(enabled&&w->isEnabled()?QPalette::Active:QPalette::Disabled,QPalette::Text);
+}
+template<class Base> class GraphSpin final:public Base{
+public:
+ explicit GraphSpin(QWidget*w):Base(w){}
+protected:
+ void paintEvent(QPaintEvent*e)override{
+  Base::paintEvent(e);
+  QStyleOptionSpinBox option;this->initStyleOption(&option);
+  if(option.buttonSymbols==QAbstractSpinBox::NoButtons)return;
+  QPainter p(this);
+  for(auto up:{true,false}){
+   auto sub=up?QStyle::SC_SpinBoxUp:QStyle::SC_SpinBoxDown;
+   auto rect=this->style()->subControlRect(QStyle::CC_SpinBox,&option,sub,this);
+   graphChevron(p,rect,up?Qt::UpArrow:Qt::DownArrow,glyphColor(this,option.stepEnabled.testFlag(up?QAbstractSpinBox::StepUpEnabled:QAbstractSpinBox::StepDownEnabled)));
+  }
+ }
+};
+class GraphCombo final:public QComboBox{
+public: using QComboBox::QComboBox;
+protected:
+ void paintEvent(QPaintEvent*e)override{
+  QComboBox::paintEvent(e);QStyleOptionComboBox option;initStyleOption(&option);
+  QPainter p(this);graphChevron(p,style()->subControlRect(QStyle::CC_ComboBox,&option,QStyle::SC_ComboBoxArrow,this),Qt::DownArrow,glyphColor(this,true));
+ }
+};
+class GraphCheck final:public QCheckBox{
+public: explicit GraphCheck(QWidget*w):QCheckBox(w){
+ setStyleSheet("QCheckBox::indicator { image: none; background: transparent; border: none; width: 14px; height: 14px; }");
+ }
+protected:
+ void paintEvent(QPaintEvent*e)override{
+  QCheckBox::paintEvent(e);QStyleOptionButton option;initStyleOption(&option);
+  const auto r=QRectF(style()->subElementRect(QStyle::SE_CheckBoxIndicator,&option,this)).adjusted(1.5,1.5,-1.5,-1.5);
+  if(r.isEmpty())return;
+  QPainter p(this);p.setRenderHint(QPainter::Antialiasing);
+  const auto color=glyphColor(this,true);
+  const auto edge=mix(palette().color(QPalette::Window),color,.65);
+  p.setPen(QPen(edge,1.1));p.setBrush(Qt::NoBrush);p.drawRoundedRect(r,2.2,2.2);
+  if(checkState()!=Qt::Unchecked){
+   QPainterPath path;const qreal x=r.left(),y=r.top(),w=r.width(),h=r.height();
+   if(checkState()==Qt::PartiallyChecked){path.moveTo(x+w*.22,y+h*.5);path.lineTo(x+w*.78,y+h*.5);}
+   else{path.moveTo(x+w*.20,y+h*.51);path.lineTo(x+w*.43,y+h*.73);path.lineTo(x+w*.80,y+h*.28);}
+   p.setPen(QPen(color,1.45,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));p.drawPath(path);
+  }
+ }
+};
+class GraphFold final:public QToolButton{
+public: using QToolButton::QToolButton;
+protected:
+ void paintEvent(QPaintEvent*)override{
+  QStyleOptionToolButton option;initStyleOption(&option);
+  const auto direction=option.arrowType;option.arrowType=Qt::NoArrow;option.features.setFlag(QStyleOptionToolButton::Arrow,false);
+  QPainter p(this);style()->drawComplexControl(QStyle::CC_ToolButton,&option,&p,this);
+  graphChevron(p,rect(),direction,glyphColor(this,true));
+ }
+};
+QGraphicsProxyWidget* addNodeProxy(QGraphicsScene*scene,QWidget*w){
+ auto*proxy=scene->addWidget(w);
+ proxy->setCacheMode(QGraphicsItem::NoCache);
+ proxy->setFlag(QGraphicsItem::ItemUsesExtendedStyleOption);
+ return proxy;
+}
 QWidget* nodeHeader(QWidget*w,QVBoxLayout*root){
  auto*header=new QWidget(w);header->setObjectName("aftermarket-graph-node-header");
  header->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Fixed);header->setMinimumHeight(28);
@@ -329,7 +406,7 @@ void FilterGraphView::updateMinimap(){
 }
 FilterGraphView::FilterGraphView(QWidget*parent,QString layoutFile):QGraphicsView(parent),layouts_(std::move(layoutFile)){
  setObjectName("aftermarket-filter-graph");setAccessibleName("Native OBS filter graph");
- setScene(new QGraphicsScene(this));setRenderHint(QPainter::Antialiasing);
+ setScene(new QGraphicsScene(this));setRenderHints(QPainter::Antialiasing|QPainter::TextAntialiasing|QPainter::SmoothPixmapTransform);
  setDragMode(QGraphicsView::ScrollHandDrag);setTransformationAnchor(AnchorUnderMouse);
  setResizeAnchor(AnchorViewCenter);setAlignment(Qt::AlignHCenter|Qt::AlignTop);
  setMinimumSize(100,120);setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Expanding);
@@ -551,13 +628,13 @@ QWidget *FilterGraphView::makePropertyForm(QWidget *parent,const QString &id,con
      if(group!=p.group){group=p.group;if(!group.isEmpty()){auto*g=plain(group,w);auto f=g->font();f.setBold(true);g->setFont(f);form->addWidget(g);}}
      QWidget*field=nullptr;
      if(p.kind==OBS_PROPERTY_BOOL){
-      auto*c=new QCheckBox(w);c->setChecked(p.value.toBool());field=c;
+      auto*c=new GraphCheck(w);c->setChecked(p.value.toBool());field=c;
       connect(c,&QCheckBox::toggled,this,[commit,k=p.key](bool v){commit(k,v);});
      }else if(p.kind==OBS_PROPERTY_INT){
-      auto*c=new QSpinBox(w);c->setRange(int(p.min),int(p.max));c->setSingleStep(int(p.step));c->setSuffix(p.suffix);c->setValue(p.value.toInt());c->setKeyboardTracking(false);field=c;
+      auto*c=new GraphSpin<QSpinBox>(w);c->setRange(int(p.min),int(p.max));c->setSingleStep(int(p.step));c->setSuffix(p.suffix);c->setValue(p.value.toInt());c->setKeyboardTracking(false);field=c;
       connect(c,&QSpinBox::editingFinished,this,[commit,c,k=p.key]{if(c->value()!=c->property("aftermarket-graph-value").toDouble())commit(k,c->value());});
      }else if(p.kind==OBS_PROPERTY_FLOAT){
-      auto*c=new QDoubleSpinBox(w);int decimals=0;double step=p.step;
+      auto*c=new GraphSpin<QDoubleSpinBox>(w);int decimals=0;double step=p.step;
       while(decimals<8&&std::abs(step-std::round(step))>1e-7){step*=10;decimals++;}
       c->setDecimals(std::max(3,decimals));c->setRange(p.min,p.max);c->setSingleStep(p.step);c->setSuffix(p.suffix);c->setValue(p.value.toDouble());c->setKeyboardTracking(false);field=c;
       connect(c,&QDoubleSpinBox::editingFinished,this,[commit,c,k=p.key]{if(c->value()!=c->property("aftermarket-graph-value").toDouble())commit(k,c->value());});
@@ -621,7 +698,7 @@ QWidget *FilterGraphView::makePropertyForm(QWidget *parent,const QString &id,con
       auto*c=new QLineEdit(p.value.toString(),w);field=c;
       connect(c,&QLineEdit::editingFinished,this,[commit,c,k=p.key]{if(c->text()!=c->property("aftermarket-graph-value").toString())commit(k,c->text());});
      }else if(p.kind==OBS_PROPERTY_LIST){
-      auto*c=new QComboBox(w);c->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);c->setMinimumContentsLength(6);
+      auto*c=new GraphCombo(w);c->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);c->setMinimumContentsLength(6);
       for(auto&choice:p.choices){c->addItem(choice.label,choice.value);if(!choice.enabled)if(auto*m=qobject_cast<QStandardItemModel*>(c->model()))m->item(c->count()-1)->setEnabled(false);}
       c->setCurrentIndex(c->findData(p.value));field=c;
       connect(c,qOverload<int>(&QComboBox::activated),this,[commit,c,k=p.key](int i){if(i>=0)commit(k,c->itemData(i));});
@@ -632,7 +709,7 @@ QWidget *FilterGraphView::makePropertyForm(QWidget *parent,const QString &id,con
      if(!qobject_cast<QCheckBox*>(field)){
       const auto fg=colors.color(QPalette::Text).name(),bg=colors.color(QPalette::Window).name();
       const auto border=mix(colors.color(QPalette::Window),colors.color(QPalette::Text),.18).name();
-      field->setStyleSheet(QString("QAbstractSpinBox, QLineEdit, QComboBox, QPushButton { color: %1; background: %2; border: 1px solid %3; border-radius: 6px; padding: 2px 6px; min-height: 18px; } QAbstractSpinBox QLineEdit { color: %1; background: transparent; border: none; padding: 0px; } QAbstractSpinBox:focus, QLineEdit:focus, QComboBox:focus, QPushButton:focus { border-color: %4; } QAbstractSpinBox:disabled, QLineEdit:disabled, QComboBox:disabled, QPushButton:disabled { color: %5; }").arg(fg,bg,border,colors.color(QPalette::Highlight).name(),colors.color(QPalette::Disabled,QPalette::Text).name()));
+      field->setStyleSheet(QString("QAbstractSpinBox, QLineEdit, QComboBox, QPushButton { color: %1; background: %2; border: 1px solid %3; border-radius: 6px; padding: 2px 6px; min-height: 18px; } QAbstractSpinBox QLineEdit { color: %1; background: transparent; border: none; padding: 0px; } QAbstractSpinBox:focus, QLineEdit:focus, QComboBox:focus, QPushButton:focus { border-color: %4; } QAbstractSpinBox:disabled, QLineEdit:disabled, QComboBox:disabled, QPushButton:disabled { color: %5; } QSpinBox::up-arrow, QSpinBox::down-arrow, QDoubleSpinBox::up-arrow, QDoubleSpinBox::down-arrow, QComboBox::down-arrow { image: none; }").arg(fg,bg,border,colors.color(QPalette::Highlight).name(),colors.color(QPalette::Disabled,QPalette::Text).name()));
      }
      field->setObjectName(controlName(id,"property-"+p.key));field->setAccessibleName(p.label);field->setEnabled(p.enabled);field->setToolTip(p.tooltip);
      if(auto*check=qobject_cast<QCheckBox*>(field)){
@@ -797,7 +874,7 @@ void FilterGraphView::rebuild(bool retainCards,const QSet<QString>&discard){
  QHash<uint32_t,QString> previousTag;
  auto add=[&](QWidget*w,bool input,bool output,bool enabled,const QString&id=QString{},uint32_t media=0){
   auto*proxy=w->graphicsProxyWidget();
-  if(!proxy){applyCardPalette(w,palette());w->ensurePolished();w->adjustSize();proxy=scene()->addWidget(w);}
+  if(!proxy){applyCardPalette(w,palette());w->ensurePolished();w->adjustSize();proxy=addNodeProxy(scene(),w);}
   // Bypass changes presentation, not editability or native processing order.
   // Dim the complete proxy, including child widgets styled by OBS themes.
   proxy->setOpacity(enabled?1.0:.60);
@@ -875,9 +952,9 @@ void FilterGraphView::rebuild(bool retainCards,const QSet<QString>&discard){
    auto*title=new QPushButton(r.name,w);title->setObjectName(controlName(id,"select"));title->setCheckable(true);title->setChecked(selected_==id);
    titleStyle(title,colors);title->setToolTip(r.name+(freeLayout_?" · Drag to move freely":" · Drag to reorder native filters"));title->setCursor(Qt::OpenHandCursor);title->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);header->addWidget(title,1);
    connect(title,&QPushButton::clicked,this,[this,owner,id]{if(owner_==owner&&select){select(owner,id);setSelected(id);}});
-   auto*on=new QCheckBox(w);on->setObjectName(controlName(id,"enabled"));on->setChecked(r.enabled);on->setAccessibleName("Enable "+r.name);on->setToolTip(r.enabled?"Bypass filter":"Enable filter");header->addWidget(on);
+   auto*on=new GraphCheck(w);on->setObjectName(controlName(id,"enabled"));on->setChecked(r.enabled);on->setAccessibleName("Enable "+r.name);on->setToolTip(r.enabled?"Bypass filter":"Enable filter");header->addWidget(on);
    connect(on,&QCheckBox::toggled,this,[this,owner,id](bool checked){if(owner_==owner&&bypass)bypass(owner,id,checked);});
-   auto*fold=new QToolButton(w);fold->setObjectName(controlName(id,"fold"));fold->setAutoRaise(true);fold->setCheckable(true);
+   auto*fold=new GraphFold(w);fold->setObjectName(controlName(id,"fold"));fold->setAutoRaise(true);fold->setCheckable(true);
    fold->setStyleSheet("QToolButton, QToolButton:checked { background: transparent; border: none; padding: 1px; min-width: 16px; min-height: 16px; } QToolButton:hover { background: palette(midlight); border-radius: 4px; }");
    const bool show=showForm(id);
    fold->setChecked(show);fold->setArrowType(show?Qt::DownArrow:Qt::RightArrow);fold->setAccessibleName("Show filter settings");header->insertWidget(0,fold);
@@ -930,7 +1007,7 @@ void FilterGraphView::rebuild(bool retainCards,const QSet<QString>&discard){
    const auto&src=it.value();auto*header=nodeHeader(w,l);auto*head=new QHBoxLayout(header);head->setContentsMargins(8,3,8,3);
    auto*title=plain(src.name,header);auto f=title->font();f.setBold(true);title->setFont(f);head->addWidget(title);
    auto*detail=plain(src.media==FilterGraphControlSignal?"Control · Low / mid / high":src.media==OBS_SOURCE_AUDIO?"External audio source":"External video source",w);detail->setContentsMargins(8,3,8,6);l->addWidget(detail);w->ensurePolished();w->adjustSize();
-   auto*p=scene()->addWidget(w);
+   auto*p=addNodeProxy(scene(),w);
    p->setPos(horizontal_?margin+i*238:shelfX,horizontal_?margin:margin+i*100);
    const auto rect=p->sceneBoundingRect();anchors_.append(rect);
    maxRight=std::max(maxRight,rect.right());maxHeight=std::max(maxHeight,rect.bottom());

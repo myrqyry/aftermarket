@@ -633,6 +633,22 @@ static void nativeWindowProbe(){
  check("window_wheel_zoom",v->transform().m11()>beforeZoom&&gamma(first)==beforeGamma&&QLineF(beforePoint,v->mapToScene(wheelPos)).length()<5);
  wheel(wheelPos,-120);wait(100);
  check("window_wheel_back",std::abs(v->transform().m11()-beforeZoom)<.01);
+ // Real magnified viewport paints, rather than screenshots enlarged afterward.
+ if(fit)fit->click();wait(80);
+ QPointer<QWidget> zoomIdentity=control(first,"property-gamma");
+ auto*zoomNode=node(first);
+ auto*zoomProxy=zoomNode?zoomNode->graphicsProxyWidget():nullptr;
+ v->centerOn(titlePoint(first));
+ auto zoomAt=v->mapFromScene(titlePoint(first));
+ wheel(zoomAt,600);wait(160);
+ auto magnified=v->viewport()->grab().toImage();
+ check("window_zoom_quality",zoomProxy&&zoomProxy->cacheMode()==QGraphicsItem::NoCache&&
+  zoomProxy->flags().testFlag(QGraphicsItem::ItemUsesExtendedStyleOption)&&
+  v->renderHints().testFlag(QPainter::SmoothPixmapTransform)&&v->renderHints().testFlag(QPainter::TextAntialiasing)&&
+  v->transform().m11()>1.5&&!magnified.isNull());
+ check("window_zoom_identity",zoomIdentity&&zoomIdentity==control(first,"property-gamma")&&gamma(first)==beforeGamma);
+ magnified.save(QString::fromUtf8(qgetenv("PRESET_ROOT"))+"/native-graph-magnified.png");
+
  if(all)all->click();wait(100);
  const auto fitCenter=v->mapToScene(v->viewport()->rect().center());auto panStart=v->viewport()->rect().center();auto panEnd=panStart+QPoint(55,45);
  send(QEvent::MouseButtonPress,panStart,Qt::MiddleButton,Qt::MiddleButton);

@@ -974,7 +974,7 @@ graph mode; apply or discard a pending transform draft before switching.
 | Control | Behavior |
 | --- | --- |
 | Horizontal / Vertical | Switch flow direction. Native Filters starts horizontally; Source Inspector starts vertically. |
-| − / +, mouse wheel | Zoom the canvas; wheel zoom follows the cursor without changing embedded property values. |
+| − / +, mouse wheel | Zoom the canvas; wheel zoom follows the cursor without changing embedded property values. Text and vector control glyphs redraw at the current scale, up to 200%. |
 | Fit / Fit width | Fit node width at an editable scale. |
 | All | Fit the entire chain; below half-size zoom, the canvas is a read-only overview. Double-click a node to focus it. |
 | Focus | Focus the selected filter. |

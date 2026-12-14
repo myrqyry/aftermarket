@@ -1,5 +1,9 @@
 # Active work
 
+## 2026-12-14 — Sharp magnified graph controls
+
+Graph-local vector checkbox and chevron drawing replaces blurred theme assets while preserving Qt controls, native hit testing, palette and value callbacks. Explicit no-cache proxies and filtered/text-antialiased view. Before/after actual 200% capture inspected; expensive supersampling experiment discarded because little benefit. RED zoom-quality assertion, GREEN 57/57 native Filters, 111/111 Source Inspector and 61/61 CTests; logs /tmp/am-zoom-vector-{native,dock,ctest}.log. Zoom limit 200% unchanged. No install/push.
+
 ## 2026-12-14 — Dim bypassed graph nodes
 
 User requested disabled nodes dim. Shared graph card proxy and grip now use 60% opacity when bypassed, full opacity when enabled; node selection, editing, ports and native order remain intact. RED old module failed dim and external bypass checks; GREEN 55/55 native Filters checks, 61/61 CTests. Three new checks cover selected bypassed node, checkbox re-enable and external OBS bypass, with unaffected neighbor at full opacity. Source Inspector shares implementation but its separate native probe was not rerun. Logs /tmp/am-dim-{red,build,green,ctest}.log. No installation or push.
