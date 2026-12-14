@@ -54,6 +54,7 @@ QByteArray filterGraphRevision(const QString &source,const QString &filter);
 // Compare every tracked revision using a single owner-filter enumeration.
 bool filterGraphRevisionsMatch(const QString&owner,const QHash<QString,QByteArray>&expected);
 FilterGraphSettings readFilterGraphSettings(const QString &source,const QString &filter);
+bool invokeFilterGraphButton(const QString &source,const QString &filter,const QString &key,const QByteArray &expected);
 bool applyFilterGraphProperty(const QString &source,const QString &filter,const QString &key,
                               const QVariant &value,const QByteArray &expected);
 }

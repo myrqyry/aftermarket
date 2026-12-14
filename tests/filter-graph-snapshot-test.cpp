@@ -4,7 +4,7 @@
 #include <QHash>
 #include <iostream>
 #define CHECK(x) do{if(!(x)){std::cerr<<"FAIL "<<__LINE__<<" "<<#x<<'\n';return 1;}}while(false)
-static int propertyCalls=0;
+static int propertyCalls=0,actionCalls=0;
 static bool mutateDuringProperties=false;
 static const char *name(void*){return "Snapshot fixture";}
 static void *create(obs_data_t*,obs_source_t *s){return s;}
@@ -26,6 +26,11 @@ static obs_properties_t *props(void*context){
  auto*t=obs_properties_add_list(p,"route1_target","Target",OBS_COMBO_TYPE_LIST,OBS_COMBO_FORMAT_INT);
  obs_property_list_add_int(t,"Gain",1);
  obs_properties_add_list(p,"route1_audio_source","Provider",OBS_COMBO_TYPE_LIST,OBS_COMBO_FORMAT_STRING);
+ obs_properties_add_button2(p,"run","Run",[](obs_properties_t*,obs_property_t*,void*){++actionCalls;return false;},nullptr);
+ auto *disabled=obs_properties_add_button2(p,"disabled","Disabled",[](obs_properties_t*,obs_property_t*,void*){++actionCalls;return false;},nullptr);
+ obs_property_set_enabled(disabled,false);
+ auto *hidden=obs_properties_add_button2(p,"hidden","Hidden",[](obs_properties_t*,obs_property_t*,void*){++actionCalls;return false;},nullptr);
+ obs_property_set_visible(hidden,false);
  obs_properties_add_int(p,"amount","Amount",0,10,1);
  return p;
 }
@@ -49,7 +54,7 @@ int main(int argc,char**argv){
  CHECK(propertyCalls==1);
  CHECK(!snapshot.settings.revision.isEmpty()&&snapshot.auxiliary.size()==1);
  CHECK(snapshot.auxiliary.first().label.contains("Gain"));
- CHECK(snapshot.settings.properties.size()==4);
+ CHECK(snapshot.settings.properties.size()==6);
  auto amount=snapshot.settings.properties.last();
  CHECK(amount.key=="amount"&&amount.value.toInt()==3);
  OBSSourceAutoRelease second=obs_source_create_private(filter.id,"Second dynamics",nullptr);
@@ -87,9 +92,19 @@ int main(int argc,char**argv){
  obs_source_filter_remove(owner,second);
  CHECK(!augment::filterGraphRevisionsMatch(oid,current));
  CHECK(propertyCalls==5);
+ CHECK(!augment::invokeFilterGraphButton(oid,fid,"run",snapshot.settings.revision));
+ CHECK(!augment::invokeFilterGraphButton(oid,fid,"disabled",recovered.settings.revision));
+ CHECK(!augment::invokeFilterGraphButton(oid,fid,"hidden",recovered.settings.revision));
+ CHECK(!augment::invokeFilterGraphButton(QString::fromUtf8(obs_source_get_uuid(other)),fid,"run",recovered.settings.revision));
+ CHECK(!augment::invokeFilterGraphButton(oid,fid,"amount",recovered.settings.revision));
+ CHECK(actionCalls==0);
+ CHECK(augment::invokeFilterGraphButton(oid,fid,"run",recovered.settings.revision));
+ CHECK(actionCalls==1);
+ const auto beforeDetach=propertyCalls;
  obs_source_filter_remove(owner,f);
  auto detached=augment::readFilterGraphSnapshot(oid,fid,true,true);
- CHECK(propertyCalls==5&&detached.settings.revision.isEmpty()&&detached.auxiliary.isEmpty());
+ CHECK(!augment::invokeFilterGraphButton(oid,fid,"run",recovered.settings.revision)&&actionCalls==1);
+ CHECK(propertyCalls==beforeDetach&&detached.settings.revision.isEmpty()&&detached.auxiliary.isEmpty());
  }
  obs_shutdown();return 0;
 }

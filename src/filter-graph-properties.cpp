@@ -48,6 +48,10 @@ void collect(obs_properties_t*props,obs_data_t*settings,FilterGraphSettings &out
    }
    case OBS_PROPERTY_COLOR:case OBS_PROPERTY_COLOR_ALPHA:
     row.value=QVariant::fromValue<qlonglong>(quint32(obs_data_get_int(settings,key)));break;
+   case OBS_PROPERTY_BUTTON:
+    // URL actions retain the native confirmation and URL handling in List.
+    if(obs_property_button_type(p)!=OBS_BUTTON_DEFAULT){out.more=true;continue;}
+    break;
    case OBS_PROPERTY_BOOL:row.value=obs_data_get_bool(settings,key);break;
    case OBS_PROPERTY_INT:row.slider=obs_property_int_type(p)==OBS_NUMBER_SLIDER;row.value=int(obs_data_get_int(settings,key));row.min=obs_property_int_min(p);row.max=obs_property_int_max(p);row.step=std::max(1,obs_property_int_step(p));row.suffix=utf(obs_property_int_suffix(p));break;
    case OBS_PROPERTY_FLOAT:row.slider=obs_property_float_type(p)==OBS_NUMBER_SLIDER;row.value=obs_data_get_double(settings,key);row.min=obs_property_float_min(p);row.max=obs_property_float_max(p);row.step=obs_property_float_step(p);row.suffix=utf(obs_property_float_suffix(p));if(!std::isfinite(row.min)||!std::isfinite(row.max)||!std::isfinite(row.step)||row.step<=0||row.min>row.max){out.more=true;continue;}break;
@@ -391,6 +395,22 @@ bool filterGraphRevisionsMatch(const QString&owner,const QHash<QString,QByteArra
 }
 FilterGraphSettings readFilterGraphSettings(const QString&source,const QString&filter){
  return readFilterGraphSnapshot(source,filter,true,false).settings;
+}
+bool invokeFilterGraphButton(const QString&source,const QString&filter,const QString&key,const QByteArray&expected){
+ OBSSourceAutoRelease parent=obs_get_source_by_uuid(source.toUtf8().constData());
+ auto f=attached(parent,filter);if(!f||expected.isEmpty())return false;
+ OBSDataAutoRelease d=obs_source_get_settings(f);if(revision(d)!=expected)return false;
+ OBSProperties p(obs_source_properties(f));if(!p)return false;
+ const auto model=read(f,p,d);
+ if(model.revision!=expected||revision(d)!=expected||!attached(parent,filter))return false;
+ auto row=std::find_if(model.properties.cbegin(),model.properties.cend(),[&](const auto&r){return r.key==key&&r.kind==OBS_PROPERTY_BUTTON&&r.enabled;});
+ if(row==model.properties.cend())return false;
+ auto*button=obs_properties_get(p,key.toUtf8().constData());
+ if(!button||obs_property_get_type(button)!=OBS_PROPERTY_BUTTON||obs_property_button_type(button)!=OBS_BUTTON_DEFAULT)return false;
+ // Native bool requests a property refresh, not confirmation of success.
+ // These actions can have non-settings side effects and are not undo edits.
+ if(obs_property_button_clicked(button,f))obs_source_update_properties(f);
+ return true;
 }
 bool applyFilterGraphProperty(const QString&source,const QString&filter,const QString&key,const QVariant&value,const QByteArray&expected){
  OBSSourceAutoRelease parent=obs_get_source_by_uuid(source.toUtf8().constData());

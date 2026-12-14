@@ -1,3 +1,4 @@
+#include "compact-action-button.h"
 #include "source-inspector-dock.h"
 #include "shared-inspector/transform-editor.hpp"
 #include "obs-note-targets.h"
@@ -144,7 +145,8 @@ SourceInspectorDock::SourceInspectorDock(QMainWindow *main,QString presetFile,st
  graphToolbar_=new QWidget(this);auto *graphRows=new QVBoxLayout(graphToolbar_);graphRows->setContentsMargins(0,0,0,0);graphRows->setSpacing(3);
  auto *graphTools=new QHBoxLayout;graphTools->setSpacing(3);graphRows->addLayout(graphTools);
  auto *layoutTools=new QHBoxLayout;layoutTools->setSpacing(3);graphRows->addLayout(layoutTools);
- auto *zoomOut=new QPushButton("−",graphToolbar_),*fit=new QPushButton("Fit width",graphToolbar_),*zoomIn=new QPushButton("+",graphToolbar_);
+ auto *zoomOut=new CompactActionButton("−",graphToolbar_),*zoomIn=new CompactActionButton("+",graphToolbar_);
+ auto *fit=new QPushButton("Fit width",graphToolbar_);
  fit->setObjectName("aftermarket-filter-graph-fit-node");
  auto *fitAll=new QPushButton("All",graphToolbar_);fitAll->setObjectName("aftermarket-filter-graph-fit-all");fitAll->setToolTip("Fit entire graph in view");
  auto *focusNode=new QPushButton("Focus",graphToolbar_);focusNode->setObjectName("aftermarket-filter-graph-focus");focusNode->setToolTip("Focus selected filter");
@@ -194,6 +196,15 @@ SourceInspectorDock::SourceInspectorDock(QMainWindow *main,QString presetFile,st
   if(owner==target_.source&&currentTargetStillValid()){
    if(!setInspectorFilterEnabled(owner,id,on))label(feedback_,"Filter no longer available.");
    schedule();
+  }
+ };
+ filterGraph_->actionButton=[this](const QString&owner,const QString&id,const QString&key,const QByteArray&rev){
+  if(owner!=target_.source||!currentTargetStillValid())return;
+  QPointer<SourceInspectorDock> guard(this);
+  const bool invoked=invokeFilterGraphButton(owner,id,key,rev);
+  if(guard&&guard->target_.source==owner&&guard->currentTargetStillValid()){
+   label(guard->feedback_,invoked?"Native action invoked":"Action unavailable or settings changed");
+   QTimer::singleShot(0,guard.data(),[guard]{if(guard)guard->refresh();});
   }
  };
  filterGraph_->edit=[this](const QString&owner,const QString&id,const QString&key,const QVariant&value,const QByteArray&expected){

@@ -1,5 +1,6 @@
 #include "filter-graph-view.h"
 #include "inspector-edits.h"
+#include "compact-action-button.h"
 #include <obs-frontend-api.h>
 #include <obs.hpp>
 #include <graphics/graphics.h>
@@ -72,7 +73,7 @@ bool modalValue(const FilterGraphProperty &p){
 // All rendered value controls have a same-schema synchronization path.
 bool inlineValue(const FilterGraphProperty &p){
  return p.kind==OBS_PROPERTY_BOOL||p.kind==OBS_PROPERTY_INT||p.kind==OBS_PROPERTY_FLOAT||
-        p.kind==OBS_PROPERTY_LIST||p.kind==OBS_PROPERTY_TEXT||modalValue(p);
+        p.kind==OBS_PROPERTY_LIST||p.kind==OBS_PROPERTY_TEXT||p.kind==OBS_PROPERTY_BUTTON||modalValue(p);
 }
 QColor graphColor(const QVariant &value,bool alpha){
  const quint32 abgr=quint32(value.toLongLong());
@@ -141,7 +142,7 @@ QSlider* linkedSlider(QWidget*field){
 }
 bool matchesInlineWidget(QWidget *field,const FilterGraphProperty &p){
  if(!field||bool(linkedSlider(field))!=bool(sliderSteps(p)))return false;
- if(modalValue(p))return qobject_cast<QPushButton*>(field)!=nullptr;
+ if(modalValue(p)||p.kind==OBS_PROPERTY_BUTTON)return qobject_cast<QPushButton*>(field)!=nullptr;
  switch(p.kind){
  case OBS_PROPERTY_BOOL:return qobject_cast<QCheckBox*>(field)!=nullptr;
  case OBS_PROPERTY_INT:return qobject_cast<QSpinBox*>(field)!=nullptr;
@@ -806,7 +807,19 @@ QWidget *FilterGraphView::makePropertyForm(QWidget *parent,const QString &id,con
       auto*g=plain(group,w);auto f=g->font();f.setBold(true);g->setFont(f);form->addWidget(g);
      }}
      QWidget*field=nullptr;
-     if(p.kind==OBS_PROPERTY_BOOL){
+     if(p.kind==OBS_PROPERTY_BUTTON){
+      auto *c=new QPushButton(p.label,w);c->setAutoDefault(false);field=c;
+      connect(c,&QPushButton::clicked,this,[this,owner,id,key=p.key]{
+       if(rebuilding_||owner_!=owner||!actionButton)return;
+       QPointer<FilterGraphView> guard(this);
+       const auto invoke=actionButton;
+       const auto expected=revisions_.value(id);
+       invoke(owner,id,key,expected);
+       // A native action may open a modal UI or close the host. Do not
+       // destroy the emitting control synchronously or use a dead view.
+       if(guard&&guard->owner_==owner)guard->queueRebuild({id});
+      });
+     }else if(p.kind==OBS_PROPERTY_BOOL){
       auto*c=new GraphCheck(w);c->setChecked(p.value.toBool());field=c;
       connect(c,&QCheckBox::toggled,this,[commit,k=p.key](bool v){commit(k,v);});
      }else if(p.kind==OBS_PROPERTY_INT){
@@ -888,10 +901,12 @@ QWidget *FilterGraphView::makePropertyForm(QWidget *parent,const QString &id,con
      if(!qobject_cast<QCheckBox*>(field)){
       const auto fg=colors.color(QPalette::Text).name(),bg=colors.color(QPalette::Window).name();
       const auto border=mix(colors.color(QPalette::Window),colors.color(QPalette::Text),.18).name();
-      field->setStyleSheet(QString("QAbstractSpinBox, QLineEdit, QComboBox, QPushButton { color: %1; background: %2; border: 1px solid %3; border-radius: 6px; padding: 2px 6px; min-height: 18px; } QAbstractSpinBox QLineEdit { color: %1; background: transparent; border: none; padding: 0px; } QAbstractSpinBox:focus, QLineEdit:focus, QComboBox:focus, QPushButton:focus { border-color: %4; } QAbstractSpinBox:disabled, QLineEdit:disabled, QComboBox:disabled, QPushButton:disabled { color: %5; } QSpinBox::up-arrow, QSpinBox::down-arrow, QDoubleSpinBox::up-arrow, QDoubleSpinBox::down-arrow, QComboBox::down-arrow { image: none; }").arg(fg,bg,border,colors.color(QPalette::Highlight).name(),colors.color(QPalette::Disabled,QPalette::Text).name()));
+      field->setStyleSheet(QString("QAbstractSpinBox, QLineEdit, QComboBox, QPushButton { color: %1; background: %2; border: 1px solid %3; border-radius: 6px; padding: 2px 6px; min-height: 18px; } QAbstractSpinBox QLineEdit { color: %1; background: transparent; border: none; padding: 0px; } QAbstractSpinBox:focus, QLineEdit:focus, QComboBox:focus, QPushButton:focus { border-color: %4; } QPushButton:hover { border-color: %4; } QPushButton:pressed { background: palette(midlight); } QAbstractSpinBox:disabled, QLineEdit:disabled, QComboBox:disabled, QPushButton:disabled { color: %5; } QSpinBox::up-arrow, QSpinBox::down-arrow, QDoubleSpinBox::up-arrow, QDoubleSpinBox::down-arrow, QComboBox::down-arrow { image: none; }").arg(fg,bg,border,colors.color(QPalette::Highlight).name(),colors.color(QPalette::Disabled,QPalette::Text).name()));
      }
      field->setObjectName(controlName(id,"property-"+p.key));field->setAccessibleName(p.label);field->setEnabled(p.enabled);field->setToolTip(p.tooltip);
-     if(auto*check=qobject_cast<QCheckBox*>(field)){
+     if(auto *button=qobject_cast<QPushButton*>(field))button->setAutoDefault(false);
+     if(p.kind==OBS_PROPERTY_BUTTON){form->addWidget(field);}
+     else if(auto*check=qobject_cast<QCheckBox*>(field)){
       check->setText(p.label);form->addWidget(check);
      }else{
       auto*caption=plain(p.label,w);caption->setObjectName(controlName(id,"label-"+p.key));caption->setBuddy(field);caption->setToolTip(p.tooltip.isEmpty()?p.label:p.label+"\n"+p.tooltip);
@@ -959,7 +974,7 @@ QWidget *FilterGraphView::makePropertyForm(QWidget *parent,const QString &id,con
     }
     l->addLayout(form);
     if(model.properties.size()>maxRows){
-     auto*more=new QPushButton(QString("Show all %1 inline settings").arg(model.properties.size()),w);l->addWidget(more);
+     auto*more=new QPushButton(QString("Show all %1 inline settings").arg(model.properties.size()),w);more->setAutoDefault(false);l->addWidget(more);
      connect(more,&QPushButton::clicked,this,[this,id]{if(overview_)overviewExpanded_.insert(id);else expanded_.insert(id);queueRebuild({id});});
     }
     if(model.more||model.properties.isEmpty())l->addWidget(plain("Additional settings in native Filters…",w));
@@ -976,7 +991,7 @@ QWidget *FilterGraphView::makeAuxRows(QWidget *parent,const QString &id,const QL
      auto*row=new QHBoxLayout(line);row->setContentsMargins(4,0,0,0);row->setSpacing(3);
      auto*desc=plain(slot.label+" · "+binding,line);row->addWidget(desc,1);
      if(slot.mode==2){
-      auto*clear=new QPushButton("×",line);clear->setObjectName(controlName(id,"aux-clear-"+QString::number(slot.index)));clear->setToolTip(slot.removesRoute?"Remove this sidechain route (undo restores it)":slot.media==FilterGraphControlSignal?"Disconnect modulation signal":slot.media==OBS_SOURCE_AUDIO?"Disconnect sidechain source":"Disconnect texture source");clear->setFixedWidth(24);row->addWidget(clear);
+      auto*clear=new CompactActionButton("×",line);clear->setAutoDefault(false);clear->setObjectName(controlName(id,"aux-clear-"+QString::number(slot.index)));clear->setToolTip(slot.removesRoute?"Remove this sidechain route (undo restores it)":slot.media==FilterGraphControlSignal?"Disconnect modulation signal":slot.media==OBS_SOURCE_AUDIO?"Disconnect sidechain source":"Disconnect texture source");clear->setSizePolicy(QSizePolicy::Fixed,QSizePolicy::Preferred);row->addWidget(clear);
       connect(clear,&QPushButton::clicked,this,[this,owner,id,i=slot.index]{if(owner_==owner&&bindAux){bindAux(owner,id,i,{},revisions_.value(id));queueSettingsSync(id);}});
      }
      l->addWidget(line);
@@ -1133,6 +1148,7 @@ void FilterGraphView::rebuild(bool retainCards,const QSet<QString>&discard){
   if(videoOutput){
    auto *preview=new QToolButton(header);
    preview->setObjectName("aftermarket-graph-output-preview-toggle");
+   preview->setStyleSheet("QToolButton { border: 1px solid palette(mid); border-radius: 5px; padding: 3px 7px; } QToolButton:hover { border-color: palette(highlight); } QToolButton:checked { background: palette(highlight); color: palette(highlighted-text); border-color: palette(highlight); } QToolButton:pressed { background: palette(midlight); }");
    preview->setText("Preview");preview->setCheckable(true);preview->setChecked(outputPreview_->enabled);
    preview->setToolTip(outputPreview_->nativeHost?"Show the native OBS filter preview":"Show filtered source video (4 fps, idle outputs only)");
    head->addWidget(preview);

@@ -24,6 +24,7 @@ public:
  ~FilterGraphView() override;
  std::function<void(const QString&,const QString&)> select;
  std::function<void(const QString&,const QString&,bool)> bypass;
+ std::function<void(const QString&,const QString&,const QString&,const QByteArray&)> actionButton;
  std::function<void(const QString&,const QString&,const QString&,const QVariant&,const QByteArray&)> edit;
  std::function<void(const QString&)> openNative;
  std::function<void(const QString&,const QString&,const QStringList&,int)> reorder;

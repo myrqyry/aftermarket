@@ -1,5 +1,9 @@
 # Active work
 
+## 2026-12-14 — Filter graph button behavior and polish
+
+User asked to fix graph buttons (no specific symptom supplied). Graph now supports visible default-type OBS_PROPERTY_BUTTON actions as full-width native callbacks; re-resolve owner/filter/schema, enabled state and exact revision before invocation. URL buttons retain native List handling. Callback bool requests refresh, not success; no fabricated Undo for side effects. Deferred rebuild and guarded host/view lifetime. Improved button hover/pressed/checked feedback and reused CompactActionButton for zoom/toolbar and disconnect controls. RED real viewport action absent; GREEN 72/72 native window checks and 61/61 CTests including stale, hidden, disabled, unrelated and detached action rejection. Final guarded build logs /tmp/am-graph-buttons-final-{build,ctest,native}.log. Separate Source Inspector interaction and alternative themes not runtime-tested. No install/push.
+
 ## 2026-12-14 — Reuse the native List preview inside the Output node
 
 User pointed out native Filters List already previews the source. Native graph now temporarily reparents that same OBSQTDisplay into viewport overlay aligned to the Output placeholder; restores original parent, layout index/stretch/alignment, min/max and mouse transparency on disable/hide/List. No CPU image readback or extra capture for native host. OBS owns display rendering/cadence; no output-active pause for native display. Hide native surface if clipped, too small, under minimap or during node/wire drag. Source Inspector retains prior opt-in idle-only capture because it has no native preview. RED native identity/pixels failed prior build; GREEN actual native widget identity, color change, bypass restoration, wheel-zoom geometry, active List restore/reopen and toggle off; 61/61 CTests. Native final log /tmp/am-native-output-final.log (70 expected), prior 67/67 run; X11 only, active-output runtime not separately exercised. No install/push.

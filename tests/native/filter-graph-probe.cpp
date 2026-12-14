@@ -496,6 +496,17 @@ static void builderSidechainProbe(){
  check("builder_side_affected_identity",affectedIdentity&&affectedIdentity==affectedControl());
  finish();
 }
+static int graphActionCalls=0;
+static obs_properties_t* graphActionProps(void*){
+ auto*p=obs_properties_create();
+ obs_properties_add_button2(p,"run_action","Run fixture action",[](obs_properties_t*,obs_property_t*,void*){++graphActionCalls;return true;},nullptr);
+ auto*disabled=obs_properties_add_button2(p,"disabled_action","Disabled action",[](obs_properties_t*,obs_property_t*,void*){++graphActionCalls;return false;},nullptr);
+ obs_property_set_enabled(disabled,false);
+ auto*url=obs_properties_add_button2(p,"url_action","Website",nullptr,nullptr);
+ obs_property_button_set_type(url,OBS_BUTTON_URL);
+ char address[]="https://example.com";obs_property_button_set_url(url,address);
+ return p;
+}
 static void nativeWindowProbe(){
  auto*m=static_cast<QMainWindow*>(obs_frontend_get_main_window());
  auto*scene=obs_frontend_get_current_scene();auto*sc=scene?obs_scene_from_source(scene):nullptr;
@@ -937,6 +948,23 @@ static void nativeWindowProbe(){
  check("window_remove_undo",undone&&restored&&obs_filter_get_parent(restored)==source&&control(restored,"select"));
  if(restored&&obs_filter_get_parent(restored)==source)obs_source_filter_remove(source,restored);
  wait(350);
+
+ obs_source_info actionInfo{};actionInfo.id="am_graph_action_fixture";actionInfo.type=OBS_SOURCE_TYPE_FILTER;actionInfo.output_flags=OBS_SOURCE_VIDEO;
+ actionInfo.get_name=fixtureName;actionInfo.create=fixtureCreate;actionInfo.destroy=fixtureDestroy;actionInfo.get_properties=graphActionProps;obs_register_source(&actionInfo);
+ auto *actionFilter=obs_source_create_private(actionInfo.id,"Action fixture",nullptr);
+ if(actionFilter)obs_source_filter_add(source,actionFilter);wait(750);
+ auto*actionButton=qobject_cast<QPushButton*>(control(actionFilter,"property-run_action"));
+ auto*disabledAction=qobject_cast<QPushButton*>(control(actionFilter,"property-disabled_action"));
+ check("window_action_buttons",actionButton&&actionButton->text()=="Run fixture action"&&actionButton->isEnabled()&&disabledAction&&!disabledAction->isEnabled()&&!control(actionFilter,"property-url_action"));
+ if(actionButton){
+  auto *proxy=node(actionFilter)->graphicsProxyWidget();
+  const auto center=proxy->mapToScene(proxy->subWidgetRect(actionButton).center());
+  if(fit)fit->click();v->centerOn(center);
+  const auto pt=v->mapFromScene(center);
+  send(QEvent::MouseButtonPress,pt,Qt::LeftButton,Qt::LeftButton);send(QEvent::MouseButtonRelease,pt,Qt::LeftButton,Qt::NoButton);wait(450);
+ }
+ check("window_action_callback",graphActionCalls==1&&control(actionFilter,"property-run_action"));
+ if(actionFilter){obs_source_filter_remove(source,actionFilter);obs_source_release(actionFilter);}wait(500);
 
  t->click();wait(400);check("window_list_restored",list->isVisible()&&split->isVisible()&&list->count()==1);
  dlg->close();wait(350);obs_frontend_open_source_filters(other);wait(650);

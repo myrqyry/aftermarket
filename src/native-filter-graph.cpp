@@ -1,5 +1,6 @@
 #include "native-filter-graph.h"
 #include "filter-graph-view.h"
+#include "compact-action-button.h"
 #include "inspector-edits.h"
 #include <obs.hpp>
 #include <obs-frontend-api.h>
@@ -61,7 +62,7 @@ public:
   nav=new QWidget(this);nav->setObjectName("aftermarket-native-filter-graph-navigation");
   auto*tools=new QHBoxLayout(nav);tools->setContentsMargins(0,0,0,0);tools->setSpacing(4);header->insertWidget(0,nav);nav->hide();
   auto button=[&](QString label,QString key,auto callback){
-   auto*b=new QPushButton(label,tools->parentWidget()?tools->parentWidget():body);b->setObjectName("aftermarket-native-filter-graph-"+key);b->setAutoDefault(false);
+   auto*b=new CompactActionButton(label,tools->parentWidget()?tools->parentWidget():body);b->setObjectName("aftermarket-native-filter-graph-"+key);b->setAutoDefault(false);
    connect(b,&QPushButton::clicked,this,callback);tools->addWidget(b);return b;
   };
   button("−","zoom-out",[this]{graph->zoomBy(1/1.2);});
@@ -95,6 +96,15 @@ public:
   graph->select=[this](const QString&owner,const QString&f){if(valid(owner))selected=f;};
   graph->openNative=[this](const QString&owner){if(valid(owner))toggle->setChecked(false);};
   graph->bypass=[this](const QString&owner,const QString&f,bool on){if(valid(owner)){report(setInspectorFilterEnabled(owner,f,on),"Filter updated");queueRefresh();}};
+  graph->actionButton=[this](const QString&owner,const QString&f,const QString&key,const QByteArray&rev){
+   if(!valid(owner))return;
+   QPointer<Panel> guard(this);
+   const bool invoked=invokeFilterGraphButton(owner,f,key,rev);
+   if(guard&&guard->valid(owner)){
+    guard->feedback->setText(invoked?"Native action invoked":"Action unavailable or settings changed");
+    guard->queueRefresh();
+   }
+  };
   graph->edit=[this](const QString&owner,const QString&f,const QString&key,const QVariant&value,const QByteArray&rev){if(valid(owner)){report(applyFilterGraphProperty(owner,f,key,value,rev),"Setting updated");queueRefresh();}};
   graph->reorder=[this](const QString&owner,const QString&f,const QStringList&order,int index){if(valid(owner)){report(dragInspectorFilter(owner,f,order,index),"Filter reordered");queueRefresh();}};
   graph->bindAux=[this](const QString&owner,const QString&f,int slot,const QString&source,const QByteArray&rev){if(valid(owner)){report(bindFilterGraphAux(owner,f,slot,source,rev),"External connection updated");queueRefresh();}};

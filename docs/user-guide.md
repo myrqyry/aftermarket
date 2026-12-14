@@ -1021,8 +1021,16 @@ graph mode; apply or discard a pending transform draft before switching.
 | Right-click empty canvas | Add a filter node, fit the graph, toggle the minimap, or tidy when Free is active. |
 | Right-click node title | Focus, open native properties, choose/reset node accent color, or confirm removal. |
 | Drag node title or grip | Reorder in automatic layout, move visually in Free mode. Below 50% zoom, the entire node body is a drag handle. |
+| Plugin action buttons | Invoke the plugin's declared native action, after checking the current filter, property visibility, enabled state and settings revision. URL buttons remain in the native editor. |
+
 | Native Filters… | Return to List and open the selected node's complete native editor. |
 | Output → Preview | Toggle a small live monitor of the selected source after its complete native filter chain. Also available from the canvas context menu. |
+
+Native plugin actions are not ordinary value edits: their callbacks can
+perform plugin-defined work, and OBS's callback return value requests a
+property refresh rather than confirming action success. The graph does
+not promise Undo for these actions. Embedded buttons keep native focus
+and click behavior; below 50% zoom, zoom in to operate them safely.
 
 The Output monitor is optional and off by default. In the native Filters
 window, Graph mode temporarily moves the existing List-mode OBS preview
