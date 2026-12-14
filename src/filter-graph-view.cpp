@@ -1229,11 +1229,14 @@ void FilterGraphView::resizeEvent(QResizeEvent*e){QGraphicsView::resizeEvent(e);
 void FilterGraphView::changeEvent(QEvent*e){QGraphicsView::changeEvent(e);if(e->type()==QEvent::PaletteChange||e->type()==QEvent::StyleChange)queueRebuild();}
 QString FilterGraphView::portAt(QPoint pos)const{
  // A fixed screen-space hit radius remains reachable even when zoomed out.
- if(transform().m11()<.5)return {};
- QString hit;int best=13*13;
+ // At low magnification use a smaller screen-space radius so nearby
+ // ports don't steal clicks from the node body. Exact ties are ambiguous.
+ const int radius=qBound(4,qRound(26*transform().m11()),13);
+ QString hit;int best=radius*radius;
  for(auto it=ports_.cbegin();it!=ports_.cend();++it){
   QPoint d=mapFromScene(it.value())-pos;int dist=d.x()*d.x()+d.y()*d.y();
   if(dist<best){best=dist;hit=it.key();}
+  else if(dist==best)hit.clear();
  }
  return hit;
 }
@@ -1366,10 +1369,10 @@ void FilterGraphView::openFilterPicker(){
 }
 void FilterGraphView::contextMenuEvent(QContextMenuEvent*e){
  const auto pos=e->pos();
- if(transform().m11()<.5){e->ignore();return;}
- const auto id=titleAt(pos);
+ const bool overview=transform().m11()<.5;
+ const auto id=overview?nodeAt(pos):titleAt(pos);
  // Leave editors' standard context menus (copy/paste etc.) untouched.
- if(id.isEmpty()&&!items(pos).isEmpty()){QGraphicsView::contextMenuEvent(e);return;}
+ if(!overview&&id.isEmpty()&&!items(pos).isEmpty()){QGraphicsView::contextMenuEvent(e);return;}
  if(owner_.isEmpty()){e->ignore();return;}
  cancelDrag();auto*menu=new QMenu(this);menu->setAttribute(Qt::WA_DeleteOnClose);
  const auto owner=owner_;
@@ -1405,9 +1408,6 @@ void FilterGraphView::mousePressEvent(QMouseEvent*e){
   cancelDrag();middlePanning_=true;middleMoved_=false;middleStart_=panLast_=e->position().toPoint();middleHeader_=headerAt(middleStart_);
   viewport()->setCursor(Qt::ClosedHandCursor);e->accept();return;
  }
- if(e->button()==Qt::LeftButton&&transform().m11()<.5){
-  e->accept();return;
- }
  if(e->button()==Qt::LeftButton){
   const auto port=portAt(e->position().toPoint());
   if(!port.isEmpty()){
@@ -1422,15 +1422,25 @@ void FilterGraphView::mousePressEvent(QMouseEvent*e){
    beginNodeDrag(id,e);return;
   }
   const auto title=titleAt(e->position().toPoint());if(!title.isEmpty()){beginNodeDrag(title,e);return;}
+  // Below half size the whole card is a drag target. Never forward a
+  // press to a tiny embedded editor; zoom/focus to edit its properties.
+  if(transform().m11()<.5){
+   const auto id=nodeAt(e->position().toPoint());
+   if(!id.isEmpty())beginNodeDrag(id,e);
+   else e->accept();
+   return;
+  }
  }
  QGraphicsView::mousePressEvent(e);
 }
 void FilterGraphView::mouseDoubleClickEvent(QMouseEvent*e){
  if(e->button()==Qt::LeftButton&&transform().m11()<.5){
+  cancelDrag();
   const auto p=mapToScene(e->position().toPoint());
   for(const auto&r:rows_)if(bounds_.value(r.id).contains(p)){
    if(select)select(owner_,r.id);setSelected(r.id);focusSelected();e->accept();return;
   }
+  e->accept();return;
  }
  QGraphicsView::mouseDoubleClickEvent(e);
 }
@@ -1448,7 +1458,7 @@ void FilterGraphView::mouseMoveEvent(QMouseEvent*e){
   wireCursor_=mapToScene(e->position().toPoint());wireHover_=portAt(e->position().toPoint());
   viewport()->update();e->accept();return;
  }
- if(dragId_.isEmpty()){QGraphicsView::mouseMoveEvent(e);return;}
+ if(dragId_.isEmpty()){if(transform().m11()<.5&&e->buttons()&Qt::LeftButton)e->accept();else QGraphicsView::mouseMoveEvent(e);return;}
  const auto p=mapToScene(e->position().toPoint());
  if(placing_){
   const auto target=placementOrigin_+p-placementStart_;
@@ -1486,7 +1496,7 @@ void FilterGraphView::mouseReleaseEvent(QMouseEvent*e){
   else if(auxValid&&bindAux){bindAux(owner,auxFilter,auxSlot,auxSource,auxRevision);queueSettingsSync(auxFilter);}
   e->accept();return;
  }
- if(dragId_.isEmpty()){QGraphicsView::mouseReleaseEvent(e);return;}
+ if(dragId_.isEmpty()){if(transform().m11()<.5&&e->button()==Qt::LeftButton)e->accept();else QGraphicsView::mouseReleaseEvent(e);return;}
  const auto id=dragId_,owner=dragOwner_;const auto expected=dragOrder_;const int target=dropIndex_;
  if(placing_){
   const bool moved=(e->position().toPoint()-dragStart_).manhattanLength()>=QApplication::startDragDistance();

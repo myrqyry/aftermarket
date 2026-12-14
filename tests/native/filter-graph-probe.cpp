@@ -667,7 +667,42 @@ static void nativeWindowProbe(){
  bool upInView=v->viewport()->rect().contains(upStart)&&v->viewport()->rect().contains(upEnd);
  if(upInView){send(QEvent::MouseButtonPress,upStart,Qt::LeftButton,Qt::LeftButton);send(QEvent::MouseMove,upEnd,Qt::NoButton,Qt::LeftButton);send(QEvent::MouseButtonRelease,upEnd,Qt::LeftButton,Qt::NoButton);}wait(350);
  check("window_free_upward",upInView&&titlePoint(first).y()<upOrigin.y()-55&&obs_source_filter_get_index(source,first)==originalFirst&&v->scene()->sceneRect().top()<0);
+ // Overview is a manipulation surface, not a read-only screenshot.
+ // Use the user-facing wheel gesture (rather than a raw transform that
+ // leaves automatic fit enabled).
+ auto smallOrigin=titlePoint(first);
+ v->centerOn(smallOrigin);
+ wheel(v->mapFromScene(smallOrigin),-960);wait(100);
+ smallOrigin=titlePoint(first);v->centerOn(smallOrigin);
+ auto smallStart=v->mapFromScene(smallOrigin);
+ // Pan down first so an upward drag is wholly within the viewport.
+ auto smallPan=smallStart+QPoint(0,110);
+ send(QEvent::MouseButtonPress,smallStart,Qt::MiddleButton,Qt::MiddleButton);
+ send(QEvent::MouseMove,smallPan,Qt::NoButton,Qt::MiddleButton);
+ send(QEvent::MouseButtonRelease,smallPan,Qt::MiddleButton,Qt::NoButton);
+ smallStart=v->mapFromScene(smallOrigin);auto smallEnd=smallStart-QPoint(0,48);
+ blog(LOG_INFO,"LOWZOOM before scale=%f start=%d,%d end=%d,%d viewport=%d,%d",v->transform().m11(),smallStart.x(),smallStart.y(),smallEnd.x(),smallEnd.y(),v->viewport()->width(),v->viewport()->height());
+ send(QEvent::MouseButtonPress,smallStart,Qt::LeftButton,Qt::LeftButton);
+ send(QEvent::MouseMove,smallEnd,Qt::NoButton,Qt::LeftButton);
+ send(QEvent::MouseButtonRelease,smallEnd,Qt::LeftButton,Qt::NoButton);wait(350);
+ blog(LOG_INFO,"LOWZOOM after scale=%f delta=%f native=%d gamma=%f",v->transform().m11(),titlePoint(first).y()-smallOrigin.y(),obs_source_filter_get_index(source,first),gamma(first));
+ check("window_zoomed_out_drag",v->transform().m11()<.5&&titlePoint(first).y()<smallOrigin.y()-100&&obs_source_filter_get_index(source,first)==originalFirst&&gamma(first)==beforeGamma);
+
  if(reset)reset->click();if(free&&free->isChecked())free->click();if(fit)fit->click();wait(200);
+ // Native wire editing also works below the inline editor cutoff.
+ v->resetTransform();v->scale(.35,.35);
+ auto*smallOut=port("am-out:"+uid(last)),*smallIn=port("am-in:"+uid(first));
+ bool smallWire=false;
+ if(smallOut&&smallIn){
+  v->centerOn((smallOut->sceneBoundingRect().center()+smallIn->sceneBoundingRect().center())/2);
+  auto p=v->mapFromScene(smallOut->sceneBoundingRect().center()),q=v->mapFromScene(smallIn->sceneBoundingRect().center());
+  if(v->viewport()->rect().contains(p)&&v->viewport()->rect().contains(q)){
+   send(QEvent::MouseButtonPress,p,Qt::LeftButton,Qt::LeftButton);send(QEvent::MouseMove,q,Qt::NoButton,Qt::LeftButton);send(QEvent::MouseButtonRelease,q,Qt::LeftButton,Qt::NoButton);wait(400);
+   smallWire=obs_source_filter_get_index(source,last)==originalFirst;
+  }
+ }
+ check("window_zoomed_out_wire",smallWire);
+ if(smallWire)history(m,true);wait(400);if(fit)fit->click();wait(100);
  // The map should operate only on viewport navigation.
  auto*mapButton=dlg->findChild<QPushButton*>("aftermarket-native-filter-graph-map");
  if(mapButton)mapButton->click();wait(150);
@@ -1406,7 +1441,7 @@ static void run(){
  check("free_reset",moved&&reset&&QLineF(original,position(first)).length()<2&&obs_source_filter_get_index(s,first)==nativeBefore);
  check("free_reset_persisted",persisted().isEmpty());
  if(free&&free->isChecked())free->click();wait(200);
- // At overview scale the canvas is read-only: double-click to focus a
+ // At overview scale embedded controls are protected: double-click to focus a
  // real node instead of accidentally changing a tiny embedded control.
  d->resize(620,620);wait(250);if(fitAll)fitAll->click();wait(250);
  bool overview=v&&fitAll&&v->transform().m11()<.5&&v->viewport()->rect().adjusted(-2,-2,2,2).contains(v->mapFromScene(v->sceneRect()).boundingRect());
@@ -1436,7 +1471,7 @@ static void run(){
    overviewFocus=v->transform().m11()>=.75&&v->viewport()->rect().contains(v->mapFromScene(position(first)));
   }
  }
- check("overview_read_only",overviewSafe);
+ check("overview_controls_protected",overviewSafe);
  check("overview_doubleclick_focus",overviewFocus);
  d->resize(1100,700);wait(250);
  if(auto*fit=d->findChild<QPushButton*>("aftermarket-filter-graph-fit-node"))fit->click();wait(150);

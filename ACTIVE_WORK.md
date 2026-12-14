@@ -1,5 +1,9 @@
 # Active work
 
+## 2026-12-14 — Graph manipulation at overview zoom
+
+User reported nodes would not drag when zoomed out. Removed blanket sub-50% left-click/port cutoff; below 50%, body/title/grip drag and typed wires remain active, embedded property editors protected, double-click focus retained, context actions available. Port hit radius scales down with zoom and exact ties do not choose arbitrarily. RED both native low-zoom tests failed; GREEN real wheel zoom to 32.7% and free node move (147 scene pixels), unchanged native order/gamma, low-zoom wire at 35%, native window 61/61 and CTests 61/61. Logs /tmp/am-lowzoom-{red,green2,ctest,dock}.log. Separate Source Inspector run started; check log for final result. No install/push.
+
 ## 2026-12-14 — Stable responsive property columns
 
 User requested dynamic settings not rearrange on value edits and adjustable earlier columns. Reflow is gated by outer window width; reserve scroll width and cache equivalent native form plans per live property view and schema, independent of current values. Native structural changes get a fresh plan; existing layout does not repack on ordinary edits or group fold. Added persisted Preferred column width (180–420 px, default 240 vs old 280), native Apply/Cancel and runtime adapter. Regular tests 61/61 and real Colorway native section probe 21/21; native slider change triggered actual OBS property rebuild with matching slots and column count, and 860px dialog fits three columns. Source/filter settings fixture also covers scrollbar, new combo choices, resizing and preference changes. Native probe initially timed out because new edit made Properties dirty; accept fixture through native OK before reopen, final exit 0. Native settings that actually add/remove fields can still require layout changes; filter splitter-only movement without window width change is not a reflow trigger. No install or push. Logs /tmp/am-stable-columns-{focused,ctest,native3}.log.

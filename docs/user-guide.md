@@ -1009,7 +1009,7 @@ graph mode; apply or discard a pending transform draft before switching.
 | Horizontal / Vertical | Switch flow direction. Native Filters starts horizontally; Source Inspector starts vertically. |
 | − / +, mouse wheel | Zoom the canvas; wheel zoom follows the cursor without changing embedded property values. Text and vector control glyphs redraw at the current scale, up to 200%. |
 | Fit / Fit width | Fit node width at an editable scale. |
-| All | Fit the entire chain; below half-size zoom, the canvas is a read-only overview. Double-click a node to focus it. |
+| All | Fit the entire chain. Below half-size zoom, drag the whole node or its sockets; embedded property editors are protected. Double-click a node to focus it. |
 | Focus | Focus the selected filter. |
 | Overview | Fit the compact signal-flow cards, hiding property forms until an individual node is expanded. Toggle off to return to the previous detail-fold state. |
 | Map | Toggle the minimap in the native Filters window; click or drag to navigate without changing processing order. |
@@ -1020,7 +1020,7 @@ graph mode; apply or discard a pending transform draft before switching.
 | Add filter… / Remove selected… | Search compatible filter names/IDs and press Enter to add, or confirm undoable removal. |
 | Right-click empty canvas | Add a filter node, fit the graph, toggle the minimap, or tidy when Free is active. |
 | Right-click node title | Focus, open native properties, choose/reset node accent color, or confirm removal. |
-| Drag node title or grip | Reorder in automatic layout, move visually in Free mode. |
+| Drag node title or grip | Reorder in automatic layout, move visually in Free mode. Below 50% zoom, the entire node body is a drag handle. |
 | Native Filters… | Return to List and open the selected node's complete native editor. |
 
 Overview is a presentation-only mode in both graph hosts. Its per-node
