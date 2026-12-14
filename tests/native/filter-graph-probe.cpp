@@ -8,6 +8,8 @@ Q_DECLARE_METATYPE(OBSSource);
 #include <cstring>
 #include <obs-frontend-api.h>
 #include <QApplication>
+#include <QScreen>
+#include <QBoxLayout>
 #include <QMainWindow>
 #include <QDockWidget>
 #include <QDialog>
@@ -514,6 +516,9 @@ static void nativeWindowProbe(){
  auto*split=dlg->findChild<QWidget*>("rightLayout");
  check("window_toggle",t&&t->isVisible()&&list&&list->isVisible()&&split&&split->isVisible());
  if(!t){finish();return;}
+ QPointer<QWidget> nativePreview=dlg->findChild<QWidget*>("preview");
+ QPointer<QWidget> nativePreviewParent=nativePreview?nativePreview->parentWidget():nullptr;
+ const auto nativePreviewMinimum=nativePreview?nativePreview->minimumSize():QSize{};
  t->click();wait(450);
  auto*v=dlg->findChild<QGraphicsView*>("aftermarket-filter-graph");
  check("window_graph",v&&v->isVisible()&&!list->isVisible()&&!split->isVisible()&&v->width()>500);
@@ -537,15 +542,23 @@ static void nativeWindowProbe(){
  check("window_output_preview_toggle",previewToggle&&!previewToggle->isChecked()&&!outputControl("aftermarket-graph-output-preview"));
  if(previewToggle)previewToggle->click();wait(900);
  auto previewPixel=[&]{
-  auto*l=qobject_cast<QLabel*>(outputControl("aftermarket-graph-output-preview"));
-  auto pix=l?l->pixmap():QPixmap{};
-  if(pix.isNull())return QColor();
-  auto image=pix.toImage();return image.pixelColor(image.width()/2,image.height()/2);
+  if(!nativePreview||!nativePreview->isVisible()||!nativePreview->screen())return QColor();
+  const auto pix=nativePreview->screen()->grabWindow(0);
+  const auto im=pix.toImage();
+  const auto pt=nativePreview->mapToGlobal(nativePreview->rect().center())-nativePreview->screen()->geometry().topLeft();
+  return im.rect().contains(pt)?im.pixelColor(pt):QColor{};
  };
  // Keep the output endpoint on screen.
  auto revealOutput=[&]{if(auto*w=outputControl("aftermarket-graph-output-preview"))
   for(auto*i:v->scene()->items())if(auto*p=qgraphicsitem_cast<QGraphicsProxyWidget*>(i);p&&p->widget()->isAncestorOf(w)){v->centerOn(p->sceneBoundingRect().center());break;}};
  revealOutput();wait(850);
+ check("window_output_preview_native_identity",nativePreview&&nativePreview->isVisible()&&nativePreview->parentWidget()==v->viewport()&&dlg->findChild<QWidget*>("preview")==nativePreview);
+ const auto nativeSize=nativePreview?nativePreview->size():QSize{};
+ auto zoomPoint=v->viewport()->rect().center();
+ QWheelEvent zoomOut(QPointF(zoomPoint),QPointF(v->viewport()->mapToGlobal(zoomPoint)),QPoint(),QPoint(0,-240),Qt::NoButton,Qt::NoModifier,Qt::NoScrollPhase,false);
+ QApplication::sendEvent(v->viewport(),&zoomOut);wait(200);revealOutput();wait(200);
+ check("window_output_preview_zoom",nativePreview&&nativePreview->isVisible()&&nativePreview->width()<nativeSize.width()&&nativePreview->parentWidget()==v->viewport());
+
  auto red=previewPixel();
  auto *filterSettings=obs_source_get_settings(first);
  obs_data_set_double(filterSettings,"hue_shift",120.);obs_source_update(first,filterSettings);obs_data_release(filterSettings);
@@ -557,8 +570,15 @@ static void nativeWindowProbe(){
  obs_source_set_enabled(first,true);
  filterSettings=obs_source_get_settings(first);obs_data_set_double(filterSettings,"hue_shift",0.);obs_source_update(first,filterSettings);obs_data_release(filterSettings);
  wait(350);
+ t->click();wait(350);
+ check("window_output_preview_active_list",nativePreview&&nativePreview->parentWidget()==nativePreviewParent&&nativePreview->isVisible()&&nativePreview->minimumSize()==nativePreviewMinimum);
+ t->click();wait(350);revealOutput();wait(350);
+ check("window_output_preview_active_reopen",nativePreview&&nativePreview->parentWidget()==v->viewport()&&nativePreview->isVisible());
  previewToggle=qobject_cast<QToolButton*>(outputControl("aftermarket-graph-output-preview-toggle"));if(previewToggle)previewToggle->click();wait(300);
- check("window_output_preview_off",previewToggle&&!outputControl("aftermarket-graph-output-preview"));
+ check("window_output_preview_off",previewToggle&&!outputControl("aftermarket-graph-output-preview")&&nativePreview&&nativePreview->parentWidget()==nativePreviewParent&&!nativePreview->isVisible());
+ t->click();wait(350);
+ check("window_output_preview_list_restore",nativePreview&&nativePreview->parentWidget()==nativePreviewParent&&nativePreview->isVisible()&&nativePreview->minimumSize()==nativePreviewMinimum&&nativePreviewParent->layout()->indexOf(nativePreview)>=0);
+ t->click();wait(350);
 
  auto*initialFree=dlg->findChild<QPushButton*>("aftermarket-native-filter-graph-free");
  check("window_free_default",initialFree&&initialFree->isChecked());

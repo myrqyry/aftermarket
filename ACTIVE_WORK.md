@@ -1,5 +1,9 @@
 # Active work
 
+## 2026-12-14 — Reuse the native List preview inside the Output node
+
+User pointed out native Filters List already previews the source. Native graph now temporarily reparents that same OBSQTDisplay into viewport overlay aligned to the Output placeholder; restores original parent, layout index/stretch/alignment, min/max and mouse transparency on disable/hide/List. No CPU image readback or extra capture for native host. OBS owns display rendering/cadence; no output-active pause for native display. Hide native surface if clipped, too small, under minimap or during node/wire drag. Source Inspector retains prior opt-in idle-only capture because it has no native preview. RED native identity/pixels failed prior build; GREEN actual native widget identity, color change, bypass restoration, wheel-zoom geometry, active List restore/reopen and toggle off; 61/61 CTests. Native final log /tmp/am-native-output-final.log (70 expected), prior 67/67 run; X11 only, active-output runtime not separately exercised. No install/push.
+
 ## 2026-12-14 — Optional post-filter Output node preview
 
 User requested video preview in Output node. Shared graph adds video-only Preview toggle and context action, session-local off by default; bounded 256x144 aspect-preserving RGBA capture at 4 Hz, GUI-thread reuse of texrender/stage workspace, filtered source UUID (not Program), no new showing/active refs. Skip hidden/offscreen/drag, pause on active OBS outputs and stream/record/replay transition events. RED four missing-monitor tests; GREEN 65/65 native Filters checks including actual red source pixels, hue-shifted output, bypass restoration and toggle removal. Prior low-zoom Source Inspector regression completed 112/112. Live-output pause and non-Linux backend not separately exercised; extra render/readback can still cost GPU time while idle. Logs /tmp/am-output-preview-{red,build,green,ctest}.log. No install/push.

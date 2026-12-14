@@ -28,6 +28,7 @@ public:
  std::function<void(const QString&)> openNative;
  std::function<void(const QString&,const QString&,const QStringList&,int)> reorder;
  std::function<void(const QString&,const QString&,int,const QString&,const QByteArray&)> bindAux;
+ void setNativeOutputPreview(QWidget *display);
  void setChain(const QString&owner,const QString&name,const QList<FilterGraphRow>&rows,const QString&selection,uint32_t sourceMedia);
  void refreshSettings();
  void openFilterPicker();

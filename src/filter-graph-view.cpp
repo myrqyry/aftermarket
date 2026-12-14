@@ -426,11 +426,74 @@ public:
  ~OutputPreview(){
   obs_frontend_remove_event_callback(frontend,this);stop();
  }
- bool enabled=false;
+ bool enabled=false,nativeHost=false;
  QPointer<QLabel> label;
- void start(){if(enabled&&label&&view_->isVisible()&&!timer_.isActive())timer_.start();}
+ QPointer<QWidget> native,originalParent;
+ QPointer<QBoxLayout> originalLayout;
+ QSize originalMin,originalMax;
+ int originalIndex=-1,originalStretch=0;
+ Qt::Alignment originalAlignment;
+ bool originalHidden=false,originalTransparent=false,mounted=false;
+ void setNative(QWidget *display){
+  stop();nativeHost=true;native=display;
+  if(!native)return;
+  originalParent=native->parentWidget();
+  originalLayout=originalParent?qobject_cast<QBoxLayout*>(originalParent->layout()):nullptr;
+  originalIndex=originalLayout?originalLayout->indexOf(native):-1;
+  if(originalIndex<0){native=nullptr;return;}
+  originalMin=native->minimumSize();originalMax=native->maximumSize();
+  originalStretch=originalLayout->stretch(originalIndex);
+  originalAlignment=originalLayout->itemAt(originalIndex)->alignment();
+  originalHidden=native->isHidden();
+  originalTransparent=native->testAttribute(Qt::WA_TransparentForMouseEvents);
+ }
+ void mount(){
+  if(mounted||!native||!originalLayout||!originalParent)return;
+  native->hide();originalLayout->removeWidget(native);
+  native->setParent(view_->viewport());
+  native->setMinimumSize(0,0);native->setMaximumSize(QWIDGETSIZE_MAX,QWIDGETSIZE_MAX);
+  native->setAttribute(Qt::WA_TransparentForMouseEvents,true);
+  mounted=true;
+ }
+ void restore(){
+  if(!mounted)return;
+  mounted=false;
+  if(!native)return;
+  native->hide();
+  if(originalParent&&originalLayout){
+   native->setParent(originalParent);
+   native->setMinimumSize(originalMin);native->setMaximumSize(originalMax);
+   native->setAttribute(Qt::WA_TransparentForMouseEvents,originalTransparent);
+   originalLayout->insertWidget(qBound(0,originalIndex,originalLayout->count()),native,originalStretch,originalAlignment);
+   native->setVisible(!originalHidden);
+  }
+ }
+ void start(){
+  if(!enabled||!label||!view_->isVisible())return;
+  if(nativeHost){if(!native)return;mount();timer_.setInterval(16);syncNative();}
+  else timer_.setInterval(250);
+  if(!timer_.isActive())timer_.start();
+ }
+ void syncNative(){
+  if(!mounted||!native)return;
+  if(!enabled||!label||!view_->isVisible()||view_->rebuilding_||exiting_.load()){
+   native->hide();return;
+  }
+  auto *proxy=label->window()->graphicsProxyWidget();
+  if(!proxy){native->hide();return;}
+  auto rect=view_->mapFromScene(proxy->mapToScene(proxy->subWidgetRect(label))).boundingRect().adjusted(1,1,-1,-1);
+  // A native surface cannot be painted or clipped by the scene. Hide
+  // when clipped, too small, or under the minimap instead of covering UI.
+  if(rect.width()<24||rect.height()<14||!view_->viewport()->rect().contains(rect)||
+     (view_->minimap_&&view_->minimap_->isVisible()&&view_->minimap_->geometry().intersects(rect))||
+     !view_->dragId_.isEmpty()||!view_->wireTag_.isEmpty()){
+   native->hide();return;
+  }
+  if(native->geometry()!=rect)native->setGeometry(rect);
+  if(native->isHidden()){native->show();native->raise();}
+ }
  void stop(){
-  timer_.stop();
+  timer_.stop();restore();
   if(render_||stage_){
    obs_enter_graphics();
    if(stage_)gs_stagesurface_destroy(stage_);
@@ -462,6 +525,7 @@ private:
  }
  void status(const QString &message){if(label&&label->text()!=message)label->setText(message);}
  void tick(){
+  if(nativeHost){syncNative();return;}
   if(!enabled||!label||!view_->isVisible()||exiting_.load())return;
   if(transitions_.load()||obs_frontend_streaming_active()||obs_frontend_recording_active()||
      obs_frontend_replay_buffer_active()||obs_frontend_virtualcam_active()){
@@ -534,6 +598,7 @@ void FilterGraphView::setNodeExpanded(const QString&id,bool checked){
  else if(checked){collapsed_.remove(id);expanded_.insert(id);}else{collapsed_.insert(id);expanded_.remove(id);}
  queueRebuild({id});
 }
+void FilterGraphView::setNativeOutputPreview(QWidget *display){outputPreview_->setNative(display);}
 void FilterGraphView::setOutputPreview(bool enabled){
  if(outputPreview_->enabled==enabled)return;
  outputPreview_->enabled=enabled;
@@ -1064,12 +1129,12 @@ void FilterGraphView::rebuild(bool retainCards,const QSet<QString>&discard){
   auto*w=card(sourceMedia_);auto*l=new QVBoxLayout(w);l->setContentsMargins(1,1,1,1);l->setSpacing(2);
   auto*header=nodeHeader(w,l);auto*head=new QHBoxLayout(header);head->setContentsMargins(10,4,10,4);
   auto*heading=plain(title,header);auto font=heading->font();font.setBold(true);heading->setFont(font);head->addWidget(heading);
-  const bool videoOutput=input&&!output&&(sourceMedia_&OBS_SOURCE_VIDEO);
+  const bool videoOutput=input&&!output&&(sourceMedia_&OBS_SOURCE_VIDEO)&&(!outputPreview_->nativeHost||outputPreview_->native);
   if(videoOutput){
    auto *preview=new QToolButton(header);
    preview->setObjectName("aftermarket-graph-output-preview-toggle");
    preview->setText("Preview");preview->setCheckable(true);preview->setChecked(outputPreview_->enabled);
-   preview->setToolTip("Show filtered source video (4 fps, idle outputs only)");
+   preview->setToolTip(outputPreview_->nativeHost?"Show the native OBS filter preview":"Show filtered source video (4 fps, idle outputs only)");
    head->addWidget(preview);
    connect(preview,&QToolButton::toggled,this,[this](bool checked){setOutputPreview(checked);});
   }
@@ -1078,7 +1143,7 @@ void FilterGraphView::rebuild(bool retainCards,const QSet<QString>&discard){
   if(!detail.isEmpty())inner->addWidget(plain(detail,body));
   addIoRows(body,inner,sourceMedia_,input,output,horizontal_);
   if(videoOutput&&outputPreview_->enabled){
-   auto *monitor=new QLabel("Waiting for video",body);
+   auto *monitor=new QLabel(outputPreview_->nativeHost?"Native preview · scroll into view":"Waiting for video",body);
    monitor->setObjectName("aftermarket-graph-output-preview");
    monitor->setAccessibleName("Filtered source output preview");
    monitor->setAlignment(Qt::AlignCenter);monitor->setWordWrap(true);
@@ -1531,7 +1596,7 @@ void FilterGraphView::contextMenuEvent(QContextMenuEvent*e){
   menu->addSeparator();
  }
  action("Fit entire graph","fit",[this]{fitAll();});
- if(sourceMedia_&OBS_SOURCE_VIDEO){
+ if((sourceMedia_&OBS_SOURCE_VIDEO)&&(!outputPreview_->nativeHost||outputPreview_->native)){
   auto *preview=action("Show output preview","output-preview",[this]{setOutputPreview(!outputPreview_->enabled);});
   preview->setCheckable(true);preview->setChecked(outputPreview_->enabled);
  }

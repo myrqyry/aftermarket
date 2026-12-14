@@ -1024,14 +1024,22 @@ graph mode; apply or discard a pending transform draft before switching.
 | Native Filters… | Return to List and open the selected node's complete native editor. |
 | Output → Preview | Toggle a small live monitor of the selected source after its complete native filter chain. Also available from the canvas context menu. |
 
-The Output monitor is optional and off by default. It samples the already
-showing video source at up to four frames per second, within 256 × 144
-pixels and preserving aspect ratio. It is not the OBS Program feed.
-Capture stops when the graph is hidden or the monitor is disabled, and
-skips offscreen monitors and active drag gestures. Streaming, recording,
-replay buffer and virtual camera activity pause the preview rather than
-adding an extra source render during output. A source that is not showing
-is not activated just to generate a preview. The toggle is session-local.
+The Output monitor is optional and off by default. In the native Filters
+window, Graph mode temporarily moves the existing List-mode OBS preview
+display into the Output node, retaining OBS's native renderer and frame
+cadence. Switching to List or disabling the monitor restores its original
+parent, layout and constraints. No separate capture or readback runs in
+this host, and the monitor is not suspended simply because OBS is live.
+It follows the graph zoom and position, and hides if its native surface
+would be clipped, too small, covered by the minimap, or interfere with a
+node/wire drag. The toggle is session-local.
+
+Source Inspector has no native List-mode preview to borrow. Its optional
+monitor retains the separate bounded capture of already-showing video,
+up to four frames per second within 256 × 144 pixels, preserving aspect
+ratio. That capture pauses while outputs are active and skips hidden,
+offscreen and active-drag monitors; it never activates a source. Both
+hosts show the selected source after its filters, not OBS Program.
 
 
 Overview is a presentation-only mode in both graph hosts. Its per-node

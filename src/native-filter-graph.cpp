@@ -84,7 +84,10 @@ public:
   auto*add=new QPushButton("Add filter…",body),*remove=new QPushButton("Remove selected…",body);
   add->setAutoDefault(false);remove->setAutoDefault(false);tools->addWidget(add);tools->addWidget(remove);bodyLayout->addLayout(tools);
   add->setObjectName("aftermarket-native-filter-graph-add");remove->setObjectName("aftermarket-native-filter-graph-remove");
-  graph=new FilterGraphView(body,path);bodyLayout->addWidget(graph,1);direction->click();free->click();
+  graph=new FilterGraphView(body,path);
+  auto *preview=d->findChild<QWidget*>("preview");
+  graph->setNativeOutputPreview(preview&&preview->inherits("OBSQTDisplay")?preview:nullptr);
+  bodyLayout->addWidget(graph,1);direction->click();free->click();
   graph->minimapChanged=[map](bool enabled){map->setChecked(enabled);};
   feedback=new QLabel(body);feedback->setObjectName("aftermarket-native-filter-graph-feedback");feedback->setTextFormat(Qt::PlainText);feedback->setWordWrap(true);bodyLayout->addWidget(feedback);
   root->addWidget(body,1);body->hide();
