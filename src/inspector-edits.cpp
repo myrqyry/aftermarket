@@ -8,6 +8,7 @@
 #include <QMainWindow>
 #include <QStatusBar>
 #include <cmath>
+#include <cstring>
 #include <algorithm>
 namespace augment {
 namespace {
@@ -77,6 +78,45 @@ bool compatible(obs_source_t *parent,const QString &type,bool creating){
  return (obs_source_get_output_flags(parent)&needed)==needed;
 }
 constexpr qsizetype snapshotLimit=1024*1024;
+// OBS reset_settings can change insertion order without changing any value.
+bool sameSettingsObject(obs_data_t *a,obs_data_t *b,unsigned depth){
+ if(!a||!b||depth>64)return false;
+ size_t count=0;
+ for(auto *item=obs_data_first(a);item;obs_data_item_next(&item)){
+  ++count;
+  auto *other=obs_data_item_byname(b,obs_data_item_get_name(item));
+  bool same=other&&obs_data_item_gettype(item)==obs_data_item_gettype(other);
+  if(same)switch(obs_data_item_gettype(item)){
+   case OBS_DATA_STRING:same=std::strcmp(obs_data_item_get_string(item),obs_data_item_get_string(other))==0;break;
+   case OBS_DATA_BOOLEAN:same=obs_data_item_get_bool(item)==obs_data_item_get_bool(other);break;
+   case OBS_DATA_NUMBER:
+    same=obs_data_item_numtype(item)==obs_data_item_numtype(other);
+    if(same)same=obs_data_item_numtype(item)==OBS_DATA_NUM_INT?
+     obs_data_item_get_int(item)==obs_data_item_get_int(other):
+     obs_data_item_get_double(item)==obs_data_item_get_double(other);
+    break;
+   case OBS_DATA_OBJECT:{
+    OBSDataAutoRelease x=obs_data_item_get_obj(item),y=obs_data_item_get_obj(other);
+    same=sameSettingsObject(x,y,depth+1);break;
+   }
+   case OBS_DATA_ARRAY:{
+    OBSDataArrayAutoRelease x=obs_data_item_get_array(item),y=obs_data_item_get_array(other);
+    same=x&&y&&obs_data_array_count(x)==obs_data_array_count(y);
+    for(size_t j=0;same&&j<obs_data_array_count(x);++j){
+     OBSDataAutoRelease l=obs_data_array_item(x,j),r=obs_data_array_item(y,j);
+     same=sameSettingsObject(l,r,depth+1);
+    }
+    break;
+   }
+   default:same=false;break;
+  }
+  if(other)obs_data_item_release(&other);
+  if(!same){obs_data_item_release(&item);return false;}
+ }
+ size_t otherCount=0;
+ for(auto *item=obs_data_first(b);item;obs_data_item_next(&item))++otherCount;
+ return count==otherCount;
+}
 QByteArray filterSnapshot(obs_source_t *filter){
  if(!filter||obs_source_removed(filter))return {};
  OBSDataAutoRelease saved=obs_save_source(filter);
@@ -155,7 +195,7 @@ QString replayEdit(const QJsonObject &o){
  }
  if(kind=="settings"){
   OBSDataAutoRelease live=obs_source_get_settings(filter);
-  if(!live||QByteArray(obs_data_get_json(live))!=o.value("settingsExpected").toString().toUtf8())return "filter settings changed externally";
+  if(!live||!equalInspectorSettingsSnapshots(QByteArray(obs_data_get_json(live)),o.value("settingsExpected").toString().toUtf8()))return "filter settings changed externally";
   const auto bytes=o.value("settingsDesired").toString().toUtf8();
   if(bytes.isEmpty()||bytes.size()>snapshotLimit)return "invalid filter settings snapshot";
   OBSDataAutoRelease desired=obs_data_create_from_json(bytes.constData());
@@ -322,6 +362,15 @@ bool recordInspectorGraphRouting(const QString &source,const QString &id,const Q
  u["settingsExpected"]=QString::fromUtf8(after);u["settingsDesired"]=QString::fromUtf8(before);
  r["settingsExpected"]=QString::fromUtf8(before);r["settingsDesired"]=QString::fromUtf8(after);
  history("Aftermarket: Edit graph modulation route",u,r);return true;
+}
+bool equalInspectorSettingsSnapshots(const QByteArray &a,const QByteArray &b){
+ if(a.isEmpty()||b.isEmpty()||a.size()>snapshotLimit||b.size()>snapshotLimit)return false;
+ const auto left=QJsonDocument::fromJson(a),right=QJsonDocument::fromJson(b);
+ if(!left.isObject()||!right.isObject()||left!=right)return false;
+ if(a==b)return true;
+ // Preserve OBS numeric storage types and full signed integer precision.
+ OBSDataAutoRelease x=obs_data_create_from_json(a.constData()),y=obs_data_create_from_json(b.constData());
+ return sameSettingsObject(x,y,0);
 }
 bool recordInspectorFilterSettings(const QString &source,const QString &id,const QByteArray &before,const QByteArray &after){
  OBSSourceAutoRelease parent=obs_get_source_by_uuid(source.toUtf8().constData());

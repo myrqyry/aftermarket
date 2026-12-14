@@ -58,7 +58,7 @@ exercised with OBS 32.2.0 on Linux. The Source Dock fork requires its own
 build and replaces the stock Source Dock module, not a second copy; back
 up the stock binary outside the OBS plugin directory. Its versioned API
 and preview properties are optional capabilities, detected at runtime.
-Aftermarket's installer does not download companion plugins. The native filter graph works without companion plugins; optional HyperShaderFX and HyperDSP sockets appear only for supported filter instances and their declared inputs.
+Aftermarket's installer does not download companion plugins. The native filter graph works without companion plugins; optional HyperShaderFX, HyperDSP and compatible Framerot sockets appear only for supported filter instances and their declared inputs.
 
 ### Optional Colorway plugin icons
 
@@ -1091,6 +1091,23 @@ chain. Other graph settings and macro values are not overwritten. Graph
 reconfiguration is structural; HyperDSP's existing crossfade and latency
 rules apply. Create new routes in the Effect Builder; Aftermarket does
 not invent macro destinations or silently create routes.
+
+**HyperDSP → Framerot control:** Set HyperDSP Transient to multiband
+on an external audio input. On the video source, select Framerot
+Instrument and enable Packet editing. Its graph exposes a purple
+Transient → Spectral low/mid/high input. Drag from the matching external
+control card to this input. The cable configures Framerot's native source
+and attached-filter UUID binding, not the OBS processing chain. Use
+Framerot's native Audio modulation depth to set the strength (0–200%);
+each signed contour modulates its corresponding spectral control, with
+manual values retained and effective values clamped. The × action clears
+only the source/filter binding; undo restores it. Eligible producers are
+enabled multiband HyperDSP Transient filters on enabled external audio
+inputs, up to the graph's existing 64-candidate limit. New UUID-aware
+Framerot builds are required; older versions do not expose this socket.
+Renaming a producer retains its identity; disabled, removed or stale
+providers fall back to manual values. This is one provider-owned
+three-band route, not arbitrary per-parameter modulation.
 
 This does not support arbitrary intermediate textures, scene branching,
 Sight outputs or Timeline control ports yet.

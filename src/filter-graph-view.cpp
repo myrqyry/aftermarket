@@ -171,6 +171,7 @@ QColor socketColor(const QPalette&palette,uint32_t media){
  const bool light=palette.color(QPalette::Window).lightness()>140;
  if(media==OBS_SOURCE_VIDEO)return QColor::fromHslF(.54,.65,light?.36:.65);
  if(media==OBS_SOURCE_AUDIO)return QColor::fromHslF(.105,.76,light?.34:.67);
+ if(media==FilterGraphControlSignal)return QColor::fromHslF(.76,.60,light?.40:.73);
  return palette.color(QPalette::Text);
 }
 class NodeCard final:public QFrame {
@@ -700,7 +701,7 @@ QWidget *FilterGraphView::makeAuxRows(QWidget *parent,const QString &id,const QL
      auto*row=new QHBoxLayout(line);row->setContentsMargins(4,0,0,0);row->setSpacing(3);
      auto*desc=plain(slot.label+" · "+binding,line);row->addWidget(desc,1);
      if(slot.mode==2){
-      auto*clear=new QPushButton("×",line);clear->setObjectName(controlName(id,"aux-clear-"+QString::number(slot.index)));clear->setToolTip(slot.removesRoute?"Remove this sidechain route (undo restores it)":slot.media==OBS_SOURCE_AUDIO?"Disconnect sidechain source":"Disconnect texture source");clear->setFixedWidth(24);row->addWidget(clear);
+      auto*clear=new QPushButton("×",line);clear->setObjectName(controlName(id,"aux-clear-"+QString::number(slot.index)));clear->setToolTip(slot.removesRoute?"Remove this sidechain route (undo restores it)":slot.media==FilterGraphControlSignal?"Disconnect modulation signal":slot.media==OBS_SOURCE_AUDIO?"Disconnect sidechain source":"Disconnect texture source");clear->setFixedWidth(24);row->addWidget(clear);
       connect(clear,&QPushButton::clicked,this,[this,owner,id,i=slot.index]{if(owner_==owner&&bindAux){bindAux(owner,id,i,{},revisions_.value(id));queueSettingsSync(id);}});
      }
      l->addWidget(line);
@@ -755,7 +756,7 @@ void FilterGraphView::rebuild(bool retainCards,const QSet<QString>&discard){
   if(!available.isEmpty()){
    if(!reuse)auxiliary_.insert(r.id,available);
    for(const auto&slot:available)for(const auto&src:slot.sources){
-    const QString tag=src.id+(src.media==OBS_SOURCE_AUDIO?":audio":"");
+    const QString tag=src.id+(src.media==FilterGraphControlSignal?":control":src.media==OBS_SOURCE_AUDIO?":audio":"");
     if(external.size()<64||external.contains(tag))external.insert(tag,src);
    }
   }
@@ -913,7 +914,7 @@ void FilterGraphView::rebuild(bool retainCards,const QSet<QString>&discard){
     QColor color=socketColor(colors,slot.media);
     auto*item=ellipseItem("port:"+tag,QRectF(point.x()-6,point.y()-6,12,12),QPen(outline,1.3),QBrush(color));
     portItems_.insert(tag,item);item->setData(0,tag);item->setData(1,slot.media);item->setData(2,id);item->setData(3,color);item->setData(4,slot.index);
-    item->setZValue(3);item->setCursor(Qt::CrossCursor);item->setToolTip(slot.label+(slot.media==OBS_SOURCE_AUDIO?" · External audio peak input":" · External texture input"));
+    item->setZValue(3);item->setCursor(Qt::CrossCursor);item->setToolTip(slot.label+(slot.media==FilterGraphControlSignal?" · Normalized bipolar control signal":slot.media==OBS_SOURCE_AUDIO?" · External audio peak input":" · External texture input"));
    }
   }
   endpoint("Output","Native OBS processing order",true,false);
@@ -925,7 +926,7 @@ void FilterGraphView::rebuild(bool retainCards,const QSet<QString>&discard){
    auto*l=new QVBoxLayout(w);l->setContentsMargins(1,1,1,1);l->setSpacing(2);
    const auto&src=it.value();auto*header=nodeHeader(w,l);auto*head=new QHBoxLayout(header);head->setContentsMargins(8,3,8,3);
    auto*title=plain(src.name,header);auto f=title->font();f.setBold(true);title->setFont(f);head->addWidget(title);
-   auto*detail=plain(src.media==OBS_SOURCE_AUDIO?"External audio source":"External video source",w);detail->setContentsMargins(8,3,8,6);l->addWidget(detail);w->ensurePolished();w->adjustSize();
+   auto*detail=plain(src.media==FilterGraphControlSignal?"Control · Low / mid / high":src.media==OBS_SOURCE_AUDIO?"External audio source":"External video source",w);detail->setContentsMargins(8,3,8,6);l->addWidget(detail);w->ensurePolished();w->adjustSize();
    auto*p=scene()->addWidget(w);
    p->setPos(horizontal_?margin+i*238:shelfX,horizontal_?margin:margin+i*100);
    const auto rect=p->sceneBoundingRect();anchors_.append(rect);
@@ -935,10 +936,10 @@ void FilterGraphView::rebuild(bool retainCards,const QSet<QString>&discard){
    QColor color=socketColor(colors,src.media);
    auto*item=ellipseItem("port:"+tag,QRectF(point.x()-6,point.y()-6,12,12),QPen(outline,1.3),QBrush(color));
    portItems_.insert(tag,item);item->setData(0,tag);item->setData(1,src.media);item->setData(2,src.id);item->setData(3,color);
-   item->setZValue(3);item->setCursor(Qt::CrossCursor);item->setToolTip(src.media==OBS_SOURCE_AUDIO?"External sidechain peak output":"External texture source output");
+   item->setZValue(3);item->setCursor(Qt::CrossCursor);item->setToolTip(src.media==FilterGraphControlSignal?"HyperDSP signed transient contours (−1 to +1)":src.media==OBS_SOURCE_AUDIO?"External sidechain peak output":"External texture source output");
   }
   for(auto it=auxiliary_.cbegin();it!=auxiliary_.cend();++it)for(const auto&slot:it.value()){
-   const auto from="am-aux-out:"+slot.bound+(slot.media==OBS_SOURCE_AUDIO?":audio":""),to="am-aux-in:"+it.key()+":"+QString::number(slot.index);
+   const auto from="am-aux-out:"+slot.bound+(slot.media==FilterGraphControlSignal?":control":slot.media==OBS_SOURCE_AUDIO?":audio":""),to="am-aux-in:"+it.key()+":"+QString::number(slot.index);
    if(slot.mode!=2||!ports_.contains(from)||!ports_.contains(to))continue;
    auto a=ports_.value(from),b=ports_.value(to);
    auto*edge=pathItem("aux:"+from+"->"+to,linkCurve(a,b,horizontal_?QPointF(0,1):QPointF(-1,0),horizontal_?QPointF(-1,0):QPointF(1,0)),linkPen(socketColor(colors,slot.media),true));edge->setZValue(-1);

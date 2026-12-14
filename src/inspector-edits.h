@@ -20,6 +20,7 @@ struct InspectorFilterType {QString id,name;};
 QList<InspectorFilterType> inspectorFilterTypes(const QString &source);
 bool addInspectorFilter(const QString &source,const QString &type);
 bool removeInspectorFilter(const QString &source,const QString &filter);
+bool equalInspectorSettingsSnapshots(const QByteArray &,const QByteArray &);
 bool recordInspectorFilterSettings(const QString &source,const QString &filter,const QByteArray &before,const QByteArray &after);
 bool applyInspectorGraphRouting(obs_source_t *filter,const QByteArray &expected,const QByteArray &desired);
 bool recordInspectorGraphRouting(const QString &source,const QString &filter,const QByteArray &before,const QByteArray &after);

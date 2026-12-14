@@ -332,6 +332,73 @@ static void sidechainProbe(){
  check("side_affected_identity",affectedIdentity&&affectedIdentity==affectedControl());
  finish();
 }
+// Actual HyperDSP and Framerot modules, with a graph-authored control route.
+static void modulationProbe(){
+ auto*m=static_cast<QMainWindow*>(obs_frontend_get_main_window());
+ auto*d=m?m->findChild<QDockWidget*>("aftermarket-source-inspector-dock"):nullptr;
+ auto*scene=obs_frontend_get_current_scene();auto*sc=scene?obs_scene_from_source(scene):nullptr;
+ obs_source_info info{};info.id="am_modulation_audio";info.type=OBS_SOURCE_TYPE_INPUT;info.output_flags=OBS_SOURCE_AUDIO;
+ info.get_name=fixtureName;info.create=fixtureCreate;info.destroy=fixtureDestroy;obs_register_source(&info);
+ auto*audio=obs_source_create(info.id,"Modulation audio",nullptr,nullptr);
+ auto*video=obs_source_create("color_source_v3","Modulation video",nullptr,nullptr);
+ auto*hs=obs_data_create();obs_data_set_int(hs,"mode",2);
+ auto*provider=obs_source_create_private("hyperdsp_transient_filter","Control producer",hs);obs_data_release(hs);
+ auto*fs=obs_data_create();obs_data_set_int(fs,"mode",9);obs_data_set_bool(fs,"layer_compressed",true);
+ obs_data_set_int(fs,"frequency_low",10);obs_data_set_int(fs,"frequency_mid",20);obs_data_set_int(fs,"frequency_high",30);
+ obs_data_set_int(fs,"audio_depth",100);obs_data_set_string(fs,"audio_source","");
+ auto*target=obs_source_create_private("framerot_filter","Control destination",fs);obs_data_release(fs);
+ auto finish=[&]{if(target)obs_source_release(target);if(provider)obs_source_release(provider);if(video)obs_source_release(video);if(audio)obs_source_release(audio);if(scene)obs_source_release(scene);if(m)m->close();};
+ if(!d||!sc||!audio||!video||!provider||!target){check("mod_setup",false);finish();return;}
+ obs_source_filter_add(audio,provider);obs_source_filter_add(video,target);
+ auto*ai=obs_scene_add(sc,audio);auto*vi=obs_scene_add(sc,video);obs_sceneitem_select(ai,false);obs_sceneitem_select(vi,true);
+ obs_source_set_audio_active(audio,true);
+ d->show();d->setFloating(true);d->resize(1300,800);wait(1100);
+ auto*t=d->findChild<QPushButton*>("aftermarket-inspect-filter-graph-toggle");if(t&&!t->isChecked())t->click();wait(350);
+ auto*v=d->findChild<QGraphicsView*>("aftermarket-filter-graph");
+ auto uid=[](obs_source_t*f){return QString::fromUtf8(obs_source_get_uuid(f));};
+ auto port=[&](const QString&tag){if(v)for(auto*i:v->scene()->items())if(i->data(0).toString()==tag)return i;return static_cast<QGraphicsItem*>(nullptr);};
+ const auto out="am-aux-out:"+uid(audio)+"/"+uid(provider)+":control",in="am-aux-in:"+uid(target)+":0";
+ check("mod_discovery",port(out)&&port(in)&&port(out)->data(1).toUInt()==port(in)->data(1).toUInt()&&port(in)->data(1).toUInt()!=OBS_SOURCE_AUDIO&&port(in)->data(1).toUInt()!=OBS_SOURCE_VIDEO);
+ auto bound=[&]{auto*s=obs_source_get_settings(target);bool ok=QString::fromUtf8(obs_data_get_string(s,"audio_source"))==uid(audio)&&QString::fromUtf8(obs_data_get_string(s,"audio_filter"))=="hdsp-filter:v1:"+uid(provider)&&obs_data_get_int(s,"audio_depth")==100;obs_data_release(s);return ok;};
+ auto wire=[&](const QString&from,const QString&to,std::function<void()> concurrent={}){
+  auto*g=port(from),*h=port(to);if(!g||!h)return false;
+  const auto a=g->sceneBoundingRect().center(),b=h->sceneBoundingRect().center(),delta=b-a;
+  const qreal scale=std::min({1.,(v->viewport()->width()-40.)/std::max(1.,std::abs(delta.x())),(v->viewport()->height()-40.)/std::max(1.,std::abs(delta.y()))});
+  v->resetTransform();v->scale(scale,scale);v->centerOn((a+b)/2);
+  auto start=v->mapFromScene(a),end=v->mapFromScene(b);
+  if(!v->viewport()->rect().contains(start)||!v->viewport()->rect().contains(end))return false;
+  auto send=[&](QEvent::Type type,QPoint pos,Qt::MouseButton button,Qt::MouseButtons buttons){QMouseEvent e(type,QPointF(pos),QPointF(v->viewport()->mapToGlobal(pos)),button,buttons,Qt::NoModifier);QApplication::sendEvent(v->viewport(),&e);};
+  send(QEvent::MouseButtonPress,start,Qt::LeftButton,Qt::LeftButton);send(QEvent::MouseMove,end,Qt::NoButton,Qt::LeftButton);
+  if(concurrent)concurrent();send(QEvent::MouseButtonRelease,end,Qt::LeftButton,Qt::NoButton);return true;
+ };
+ bool lit=false;bool wired=wire(out,in,[&]{auto*a=port(in),*b=port("am-in:"+uid(target));lit=a&&b&&a->opacity()>.9&&b->opacity()<.6;});wait(600);
+ check("mod_typed_wire",wired&&lit&&bound()&&obs_source_filter_get_index(video,target)==0);
+ check("mod_undo",bound()&&history(m,true)&&!bound());wait(650);
+ check("mod_redo",history(m,false)&&bound());wait(650);
+ // Real signal path: pulse the actual DSP, then observe actual Framerot effective values.
+ bool changed=false;obs_audio_info aiInfo{};
+ if(obs_get_audio_info(&aiInfo)){
+  std::vector<float> samples(aiInfo.samples_per_sec/100);
+  for(int k=0;k<110;++k){
+   for(size_t j=0;j<samples.size();++j)samples[j]=(k%14<7?.7f:0.f)*std::sin(float(j)*6.2831853f*80/aiInfo.samples_per_sec);
+   obs_source_audio a{};a.frames=samples.size();a.speakers=aiInfo.speakers;a.format=AUDIO_FORMAT_FLOAT_PLANAR;a.samples_per_sec=aiInfo.samples_per_sec;a.timestamp=os_gettime_ns();
+   for(unsigned c=0;c<get_audio_channels(aiInfo.speakers);++c)a.data[c]=reinterpret_cast<uint8_t*>(samples.data());
+   obs_source_output_audio(audio,&a);wait(12);
+   calldata_t data{};auto ready=proc_handler_call(obs_source_get_proc_handler(target),"framerot_audio_status_v1",&data);
+   changed|=ready&&calldata_bool(&data,"available")&&(calldata_int(&data,"low")!=10||calldata_int(&data,"mid")!=20||calldata_int(&data,"high")!=30);calldata_free(&data);
+  }
+ }
+ check("mod_effective_signal",changed);
+ obs_source_set_name(provider,"Renamed producer");wait(1900);
+ check("mod_rename_identity",bound()&&port(out));
+ if(v)v->grab().save(QString::fromUtf8(qgetenv("PRESET_ROOT"))+"/modulation.png");
+ QPushButton*clear=nullptr;if(v)for(auto*item:v->scene()->items())if(auto*p=qgraphicsitem_cast<QGraphicsProxyWidget*>(item))if(auto*b=p->widget()->findChild<QPushButton*>("aftermarket-graph-"+uid(target)+"-aux-clear-0")){clear=b;break;}
+ if(clear)clear->click();wait(600);
+ auto*s=obs_source_get_settings(target);check("mod_disconnect",clear&&!bound()&&obs_data_get_int(s,"frequency_low")==10&&obs_data_get_int(s,"frequency_mid")==20&&obs_data_get_int(s,"frequency_high")==30&&obs_data_get_int(s,"audio_depth")==100);obs_data_release(s);
+ bool stale=wire(out,in,[&]{obs_source_set_enabled(provider,false);});wait(2000);
+ check("mod_stale_provider",stale&&!bound()&&!port(out));
+ finish();
+}
 static void builderSidechainProbe(){
  auto*m=static_cast<QMainWindow*>(obs_frontend_get_main_window());
  auto*d=m?m->findChild<QDockWidget*>("aftermarket-source-inspector-dock"):nullptr;
@@ -820,6 +887,7 @@ static void run(){
  if(qgetenv("PRESET_SIDECHAIN")=="1"){sidechainProbe();return;}
 
  if(qgetenv("PRESET_AUX")=="1"){auxiliaryProbe();return;}
+ if(qgetenv("PRESET_MODULATION")=="1"){modulationProbe();return;}
 
  const auto restart=qgetenv("PRESET_RESTART");
  if(restart=="seed"||restart=="read"){restartProbe(restart=="seed");return;}

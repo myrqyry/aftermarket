@@ -204,10 +204,56 @@ QList<FilterGraphAuxSlot> graphSidechainSlots(obs_source_t*parent,obs_data_t*d){
  }
  return result;
 }
+constexpr auto transientToken="hdsp-filter:v1:";
+QList<FilterGraphAuxSlot> framerotControlSlots(obs_source_t*parent,obs_properties_t*p,obs_data_t*d){
+ // Require the UUID-aware receiver schema. Older Framerot uses editable names.
+ auto*source=obs_properties_get(p,"audio_source");
+ auto*filter=obs_properties_get(p,"audio_filter");
+ auto*depth=obs_properties_get(p,"audio_depth");
+ auto validList=[](obs_property_t*q){return q&&obs_property_visible(q)&&obs_property_enabled(q)&&
+   obs_property_get_type(q)==OBS_PROPERTY_LIST&&obs_property_list_type(q)==OBS_COMBO_TYPE_LIST&&
+   obs_property_list_format(q)==OBS_COMBO_FORMAT_STRING;};
+ if(!validList(source)||!validList(filter)||!depth||!obs_property_visible(depth)||
+    !obs_property_enabled(depth)||obs_property_get_type(depth)!=OBS_PROPERTY_INT)return {};
+ FilterGraphAuxSlot slot;slot.index=0;slot.media=FilterGraphControlSignal;
+ slot.label="Transient → Spectral low/mid/high";
+ const auto savedParent=utf(obs_data_get_string(d,"audio_source"));
+ const auto savedFilter=utf(obs_data_get_string(d,"audio_filter"));
+ slot.mode=savedParent.isEmpty()?0:2;
+ if(slot.mode==2){
+  slot.bound=savedParent+"/"+(savedFilter.startsWith(transientToken)?savedFilter.mid(int(strlen(transientToken))):savedFilter);
+ }
+ struct Context{obs_source_t*receiver;QString parentId,filterId;FilterGraphAuxSlot&slot;};
+ for(size_t i=0;i<obs_property_list_item_count(source)&&slot.sources.size()<64;++i){
+  if(obs_property_list_item_disabled(source,i))continue;
+  const auto uuid=utf(obs_property_list_item_string(source,i));
+  if(uuid.isEmpty())continue;
+  OBSSourceAutoRelease src=obs_get_source_by_uuid(uuid.toUtf8().constData());
+  if(!src||src==parent||obs_source_removed(src)||!obs_source_enabled(src)||
+     obs_source_get_type(src)!=OBS_SOURCE_TYPE_INPUT||!(obs_source_get_output_flags(src)&OBS_SOURCE_AUDIO))continue;
+  Context ctx{parent,savedParent,savedFilter,slot};
+  obs_source_enum_filters(src,[](obs_source_t*owner,obs_source_t*f,void*data){
+   auto&c=*static_cast<Context*>(data);
+   if(c.slot.sources.size()>=64||!f||obs_source_removed(f)||!obs_source_enabled(f)||
+      utf(obs_source_get_unversioned_id(f))!="hyperdsp_transient_filter")return;
+   OBSDataAutoRelease settings=obs_source_get_settings(f);
+   if(!settings||obs_data_get_int(settings,"mode")!=2)return;
+   const auto parentId=utf(obs_source_get_uuid(owner)),id=utf(obs_source_get_uuid(f));
+   if(parentId.isEmpty()||id.isEmpty())return;
+   const auto key=parentId+"/"+id;
+   if(std::none_of(c.slot.sources.begin(),c.slot.sources.end(),[&](const auto&s){return s.id==key;}))
+    c.slot.sources.append({key,utf(obs_source_get_name(owner))+" / "+utf(obs_source_get_name(f)),FilterGraphControlSignal});
+   if(c.slot.mode==2&&parentId==c.parentId&&!c.filterId.startsWith(transientToken)&&
+      utf(obs_source_get_name(f))==c.filterId)c.slot.bound=key;
+  },&ctx);
+ }
+ return {slot};
+}
 QList<FilterGraphAuxSlot> auxSlots(obs_source_t*parent,obs_source_t*f,obs_properties_t*p,obs_data_t*d){
  QList<FilterGraphAuxSlot> result;
  if(!f||!p||!d)return result;
  const auto typeId=utf(obs_source_get_unversioned_id(f));
+ if(typeId=="framerot_filter")return framerotControlSlots(parent,p,d);
  if(dspAuxSupported(typeId))return sidechainSlots(parent,p,d);
  if(typeId=="hyperdsp_graph_filter")return graphSidechainSlots(parent,d);
  if(typeId!="hypershader_filter")return result;
@@ -246,7 +292,7 @@ QList<FilterGraphAuxSlot> auxSlots(obs_source_t*parent,obs_source_t*f,obs_proper
  return result;
 }
 }
-bool filterGraphAuxSupported(const QString&type){return type=="hypershader_filter"||type=="hyperdsp_graph_filter"||dspAuxSupported(type);}
+bool filterGraphAuxSupported(const QString&type){return type=="framerot_filter"||type=="hypershader_filter"||type=="hyperdsp_graph_filter"||dspAuxSupported(type);}
 FilterGraphSnapshot readFilterGraphSnapshot(const QString&owner,const QString&filter,bool includeSettings,bool includeAux){
  OBSSourceAutoRelease parent=obs_get_source_by_uuid(owner.toUtf8().constData());
  auto f=attached(parent,filter);if(!f)return {};
@@ -293,7 +339,17 @@ bool bindFilterGraphAux(const QString&owner,const QString&filter,int index,const
   if(!applyInspectorGraphRouting(f,raw,desired))return false;
   return recordInspectorGraphRouting(owner,filter,raw,desired);
  }
- if(it->media==OBS_SOURCE_AUDIO){
+ if(it->media==FilterGraphControlSignal){
+  if(source.isEmpty()){
+   obs_data_set_string(d,"audio_source","");
+   obs_data_set_string(d,"audio_filter","");
+  }else{
+   const auto parts=source.split('/');
+   if(parts.size()!=2||parts[0].isEmpty()||parts[1].isEmpty())return false;
+   obs_data_set_string(d,"audio_source",parts[0].toUtf8().constData());
+   obs_data_set_string(d,"audio_filter",(QString(transientToken)+parts[1]).toUtf8().constData());
+  }
+ }else if(it->media==OBS_SOURCE_AUDIO){
   const QByteArray key="route"+QByteArray::number(index+1)+"_audio_source";
   obs_data_set_string(d,key.constData(),source.toUtf8().constData());
  }else{

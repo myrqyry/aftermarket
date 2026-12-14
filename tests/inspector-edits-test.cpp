@@ -21,5 +21,12 @@ int main(int argc,char **argv){
  CHECK(!decodeTransform(QJsonDocument(broken).toJson(),decoded,dc));
  broken=QJsonDocument::fromJson(saved).object();broken["crop"]=QJsonArray{0,-1,0,0};
  CHECK(!decodeTransform(QJsonDocument(broken).toJson(),decoded,dc));
+ CHECK(equalInspectorSettingsSnapshots(R"({"a":1,"b":{"x":2,"y":3},"c":[{"z":4,"w":5}]})",R"({"c":[{"w":5,"z":4}],"b":{"y":3,"x":2},"a":1})"));
+ CHECK(!equalInspectorSettingsSnapshots(R"({"a":9007199254740992})",R"({"a":9007199254740993})"));
+ CHECK(!equalInspectorSettingsSnapshots(R"({"a":1})",R"({"a":1.0})"));
+ CHECK(!equalInspectorSettingsSnapshots(R"({"a":1,"b":2})",R"({"a":1,"b":3})"));
+ CHECK(!equalInspectorSettingsSnapshots(R"({"a":1})",R"({"a":1,"b":2})"));
+ CHECK(!equalInspectorSettingsSnapshots(R"({"a":[{"x":1},{"x":2}]})",R"({"a":[{"x":2},{"x":1}]})"));
+ CHECK(!equalInspectorSettingsSnapshots("invalid","invalid"));
  return 0;
 }

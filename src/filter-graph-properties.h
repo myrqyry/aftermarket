@@ -19,6 +19,8 @@ struct FilterGraphProperty {
  struct Choice{QString label;QVariant value;bool enabled;};
  QList<Choice> choices;
 };
+// Graph-only lane ID, never passed to OBS as media flags.
+inline constexpr uint32_t FilterGraphControlSignal=0x80000000u;
 struct FilterGraphAuxSource {
  QString id,name;
  uint32_t media=OBS_SOURCE_VIDEO;

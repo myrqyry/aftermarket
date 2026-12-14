@@ -314,7 +314,9 @@ cards, a compact header and labeled, colored audio/video sockets.*
   HyperDSP standalone modulation routes and existing Effect Builder
   sidechain routes expose audio-peak inputs. Builder edits use its
   validated apply procedure; disconnect removes a Builder route, while
-  standalone disconnect clears its source binding only.
+  standalone disconnect clears its source binding only. Compatible Framerot
+  Instrument filters expose a purple control input for HyperDSP multiband
+  transient contours, independent of native processing order.
 - Guarded OBS undo/redo records settings, order and membership changes;
   stale or incompatible edits are refused. Native chain wiring is not
   an arbitrary parallel-processing graph. Sight and Timeline control

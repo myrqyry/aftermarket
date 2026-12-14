@@ -1,5 +1,12 @@
 # Active work
 
+## 2026-12-14 — First visual control-signal connection
+
+- Purple typed control lane for UUID-aware Framerot Instrument Packet editing → existing HyperDSP multiband transient route. External producer cards use parent/filter UUID pair; drag writes only existing receiver source/filter settings, native undo/redo, disconnect preserves depth/manual values. Revalidate candidate eligibility at drop; no arbitrary live OBS setting writes. Native Framerot retains signed contour mapping and stale fallback.
+- RED all eight native modulation assertions on old modules; GREEN actual Aftermarket + freshly built Framerot + installed HyperDSP, 8/8 native modulation checks including discovery, typed wire, order, undo/redo, observed effective signal, rename, disconnect and stale provider refusal. Redo exposed OBS reset_settings changing JSON member order; history compares parsed objects plus exact libobs numeric types/values, preserves array order and rejects changed/missing keys. Focused tests cover reordered nested objects, large integers, numeric types, array order, malformed snapshots. Full build and 61/61 CTests passed. Logs /tmp/am-modulation-{red,green2,final-ctest}.log. No installation or push.
+- General per-parameter registry, scalar fanout, range/curve/smoothing UI, live readout and other provider routes are still unimplemented. Linux isolated OBS test only; two existing unattributed shutdown leaks remain.
+
+
 ## 2026-12-14 — Requested cross-plugin control signal routing
 
 Mat wants the level/output of one plugin to drive a parameter of another, normalized as appropriate, in the context of the native Filters graph. Existing native chain sockets and auxiliary texture/audio taps are not the generic capability. Owner direction: reuse Synapse/Renderloom's existing provider contracts, with Aftermarket as the patching UI. Canonical modulation mapping helper and Framerot adoption are verified separately (see ../renderloom/docs/modulation-map-v1.md and ../framerot/ACTIVE_WORK.md). General graph control ports, provider discovery across sources, per-parameter compatible destination registry, mapping/range/curve/smoothing UI, live status, route ownership/persistence and native integration are not implemented. First candidate is one proven provider-owned route (HyperDSP -> Framerot or Sound/Sight -> HyperDSP); do not repeatedly rewrite arbitrary OBS settings, conflate audio/video wires with modulation, or store effective values over manual bases. This is requested scope with proposed implementation details, not a completed feature.

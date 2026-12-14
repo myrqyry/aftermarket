@@ -56,6 +56,19 @@ if [[ "${2:-}" == "--sidechain" || "${2:-}" == "--builder-sidechain" ]]; then
   ! grep -q 'GRAPHCHECK .*=[0]$' "$root/obs.log"
   exit 0
 fi
+if [[ "${2:-}" == "--modulation" ]]; then
+  dsp="$(realpath "${3:?HyperDSP plugin directory required}")"
+  framerot="$(realpath "${4:?Framerot module required}")"
+  mkdir -p "$cfg/plugins/hyperdsp/bin/64bit" "$cfg/plugins/framerot/bin/64bit"
+  cp "$dsp/bin/64bit/hyperdsp.so" "$cfg/plugins/hyperdsp/bin/64bit/"
+  cp -a "$dsp/data" "$cfg/plugins/hyperdsp/data"
+  cp "$framerot" "$cfg/plugins/framerot/bin/64bit/framerot.so"
+  launch_obs 65s "$root/obs.log" PRESET_MODULATION=1
+  grep -E 'GRAPHCHECK mod_' "$root/obs.log"
+  [[ $(grep -c 'GRAPHCHECK mod_.*=1$' "$root/obs.log") == 8 ]]
+  ! grep -q 'GRAPHCHECK .*=[0]$' "$root/obs.log"
+  exit 0
+fi
 if [[ "${2:-}" == "--aux" ]]; then
   hs="$(realpath "${3:?HyperShaderFX installed plugin directory required}")"
   mkdir -p "$cfg/plugins/hypershader/bin/64bit"
