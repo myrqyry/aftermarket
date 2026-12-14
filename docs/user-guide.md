@@ -1029,6 +1029,14 @@ custom buttons, editable lists and other unsupported widgets remain in
 the native List editor. Changes use guarded native undo rather than
 writing through a separate settings store.
 
+Property rows use a compact label/control layout when the full label and
+editor fit. Native sliders can share a row with their caption and precise
+numeric input; the slider track retains at least 80 logical pixels and
+the numeric field retains its required size. Long captions or wide numeric
+ranges fall back to stacked rows. Groups retain their headings, and file,
+font and multiline editors keep a full-width button. No properties are
+removed to make the cards smaller.
+
 Select a node and use its checkbox for the actual filter enabled state.
 Bypassed nodes fade to 60% opacity, including their settings and drag grip.
 They remain editable, selectable and connectable; re-enabling restores full

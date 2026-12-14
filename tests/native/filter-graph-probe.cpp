@@ -80,6 +80,9 @@ static obs_properties_t*fixtureProps(void*){
  obs_properties_add_color_alpha(g,"tint","Tint");obs_properties_add_text(g,"caption","A & B <1>",OBS_TEXT_MULTILINE);obs_properties_add_text(g,"password","Password",OBS_TEXT_PASSWORD);obs_properties_add_path(g,"file","File",OBS_PATH_FILE,"Text (*.txt)",qgetenv("PRESET_ROOT").constData());
  obs_properties_add_path(g,"directory","Directory",OBS_PATH_DIRECTORY,nullptr,qgetenv("PRESET_ROOT").constData());
  obs_properties_add_font(g,"font","Font");
+ auto*longSlider=obs_properties_add_int_slider(g,"long_slider","Detailed frequency crossover compensation",0,100000,1);
+ obs_property_int_set_suffix(longSlider," Hz");
+
  obs_properties_add_group(p,"group","Advanced",OBS_GROUP_NORMAL,g);
  return p;
 }
@@ -813,6 +816,15 @@ static void nativeWindowProbe(){
  check("window_middle_header_drag",control(first,"property-gamma")&&obs_source_filter_get_index(source,first)==firstIndex);
  auto*slider=qobject_cast<QSlider*>(control(first,"slider-gamma"));
  auto*number=qobject_cast<QDoubleSpinBox*>(control(first,"property-gamma"));
+ auto*shortLabel=qobject_cast<QLabel*>(control(first,"label-gamma"));
+ auto*contrastControl=control(first,"property-contrast");
+ auto*contrastCaption=control(first,"label-contrast");
+ check("window_compact_slider",shortLabel&&slider&&number&&shortLabel->buddy()==number&&
+   shortLabel->geometry().right()<slider->geometry().left()&&slider->geometry().right()<number->geometry().left()&&
+   std::abs(shortLabel->geometry().center().y()-number->geometry().center().y())<5&&slider->width()>=80&&number->width()>=76);
+ check("window_compact_slider_alignment",contrastControl&&contrastCaption&&shortLabel&&number&&
+   contrastControl->geometry().left()==number->geometry().left()&&contrastCaption->geometry().left()==shortLabel->geometry().left());
+
  const double oldGamma=gamma(first);
  if(slider){slider->setSliderDown(true);slider->setSliderPosition(slider->minimum()+slider->maximum()/3);slider->setSliderDown(false);}wait(350);
  const double newGamma=gamma(first);
@@ -938,11 +950,14 @@ static void run(){
  check("inline_gamma",control&&control->isVisible());
  auto*gammaLabel=control?control->parentWidget()->findChild<QLabel*>(QString("aftermarket-graph-%1-label-gamma").arg(QString::fromUtf8(obs_source_get_uuid(a)))):nullptr;
  auto*gammaSlider=qobject_cast<QSlider*>(find("slider-gamma"));
- check("stacked_gamma_label",gammaLabel&&gammaLabel->buddy()==control&&gammaLabel->geometry().bottom()<control->geometry().top()&&gammaSlider&&gammaSlider->width()>75&&gammaSlider->geometry().right()<control->geometry().left());
- const int gammaGap=control&&gammaLabel?control->geometry().top()-gammaLabel->geometry().bottom()-1:999;
+ check("compact_gamma_label",gammaLabel&&gammaLabel->buddy()==control&&gammaSlider&&gammaSlider->width()>=80&&
+  gammaLabel->geometry().right()<gammaSlider->geometry().left()&&gammaSlider->geometry().right()<control->geometry().left()&&
+  std::abs(gammaLabel->geometry().center().y()-control->geometry().center().y())<5);
+ auto*contrastControl=find("property-contrast");
  auto*contrastLabel=qobject_cast<QLabel*>(find("label-contrast"));
- const int nextGap=control&&contrastLabel?contrastLabel->geometry().top()-control->geometry().bottom()-1:-1;
- check("tight_graph_caption_gap",gammaGap>=0&&gammaGap<=2&&nextGap>=4);
+ const int nextGap=control&&contrastControl?contrastControl->geometry().top()-control->geometry().bottom()-1:-1;
+ check("tight_graph_caption_gap",nextGap>=3&&nextGap<=8&&contrastLabel&&gammaLabel&&contrastLabel->geometry().left()==gammaLabel->geometry().left());
+
 
 
  QPointer<QDoubleSpinBox> gammaIdentity=control;
@@ -1055,6 +1070,13 @@ static void run(){
  auto*mode=qobject_cast<QComboBox*>(findFor(dynamic,"property-mode"));
  auto*modeLabel=qobject_cast<QLabel*>(findFor(dynamic,"label-mode"));
  check("compact_mode_row",mode&&modeLabel&&modeLabel->geometry().right()<mode->geometry().left()&&std::abs(modeLabel->geometry().center().y()-mode->geometry().center().y())<5);
+ auto*longLabel=qobject_cast<QLabel*>(findFor(dynamic,"label-long_slider"));
+ auto*longSlider=qobject_cast<QSlider*>(findFor(dynamic,"slider-long_slider"));
+ auto*longSpin=qobject_cast<QSpinBox*>(findFor(dynamic,"property-long_slider"));
+ check("long_slider_stacked",longLabel&&longSlider&&longSpin&&longLabel->buddy()==longSpin&&
+  longLabel->geometry().bottom()<longSlider->geometry().top()&&longSlider->width()>=80&&
+  longSpin->width()>=longSpin->minimumSizeHint().width()&&longSlider->geometry().right()<longSpin->geometry().left());
+
  QPointer<QComboBox> modeIdentity=mode;
  if(mode){mode->setCurrentIndex(1);QMetaObject::invokeMethod(mode,"activated",Q_ARG(int,1));}wait(300);
  data=obs_source_get_settings(dynamic);check("list_setting",QString::fromUtf8(obs_data_get_string(data,"mode"))=="b");obs_data_release(data);

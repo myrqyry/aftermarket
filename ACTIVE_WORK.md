@@ -1,5 +1,9 @@
 # Active work
 
+## 2026-12-14 — Compact and readable filter property rows
+
+Short slider captions, tracks and exact numeric controls now share a row when measured label/number/track widths fit; reserve at least 80 logical pixels for the track and the numeric editor size hint (minimum target 88). Long captions and wide controls stack instead. Non-slider compact rows use a common label width floor; group spacing and card padding tightened without reducing font size. File/font/multiline controls retain full width. RED old graph failed compact slider test; GREEN 59/59 native Filters, 112/112 Source Inspector (including long-label Hz slider fixture), 61/61 CTests, 8/8 real HyperDSP–Framerot modulation checks. Inspected real magnified color correction capture; DDSP and other themes/DPI not separately qualified. Logs /tmp/am-compact-{red,green,dock,ctest,modulation}.log. Prior zoom checkpoint fd6c858 committed separately. No install/push.
+
 ## 2026-12-14 — Sharp magnified graph controls
 
 Graph-local vector checkbox and chevron drawing replaces blurred theme assets while preserving Qt controls, native hit testing, palette and value callbacks. Explicit no-cache proxies and filtered/text-antialiased view. Before/after actual 200% capture inspected; expensive supersampling experiment discarded because little benefit. RED zoom-quality assertion, GREEN 57/57 native Filters, 111/111 Source Inspector and 61/61 CTests; logs /tmp/am-zoom-vector-{native,dock,ctest}.log. Zoom limit 200% unchanged. No install/push.

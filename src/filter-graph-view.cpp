@@ -51,6 +51,7 @@
 namespace augment {
 namespace {
 constexpr qreal cardWidth=278,margin=18,gap=38;
+constexpr int propertyWidth=int(cardWidth)-20,propertyGap=5,compactLabelWidth=76,minSliderWidth=80,minNumericWidth=88;
 QLabel* plain(const QString&value,QWidget*parent){
  auto*w=new QLabel(value,parent);w->setTextFormat(Qt::PlainText);w->setWordWrap(true);return w;
 }
@@ -622,10 +623,13 @@ QWidget *FilterGraphView::makePropertyForm(QWidget *parent,const QString &id,con
      const auto expected=revisions_.value(id);
      return [apply,expected](QString key,QVariant value){apply(key,value,expected);};
     };
-    auto*form=new QVBoxLayout;form->setContentsMargins(0,0,0,0);form->setSpacing(6);
+    auto*form=new QVBoxLayout;form->setContentsMargins(0,0,0,0);form->setSpacing(4);
     for(const auto&p:model.properties){
      if(displayed++>=maxRows)break;
-     if(group!=p.group){group=p.group;if(!group.isEmpty()){auto*g=plain(group,w);auto f=g->font();f.setBold(true);g->setFont(f);form->addWidget(g);}}
+     if(group!=p.group){group=p.group;if(!group.isEmpty()){
+      if(form->count())form->addSpacing(3);
+      auto*g=plain(group,w);auto f=g->font();f.setBold(true);g->setFont(f);form->addWidget(g);
+     }}
      QWidget*field=nullptr;
      if(p.kind==OBS_PROPERTY_BOOL){
       auto*c=new GraphCheck(w);c->setChecked(p.value.toBool());field=c;
@@ -715,7 +719,10 @@ QWidget *FilterGraphView::makePropertyForm(QWidget *parent,const QString &id,con
      if(auto*check=qobject_cast<QCheckBox*>(field)){
       check->setText(p.label);form->addWidget(check);
      }else{
-      auto*caption=plain(p.label,w);caption->setObjectName(controlName(id,"label-"+p.key));caption->setBuddy(field);caption->setToolTip(p.tooltip);
+      auto*caption=plain(p.label,w);caption->setObjectName(controlName(id,"label-"+p.key));caption->setBuddy(field);caption->setToolTip(p.tooltip.isEmpty()?p.label:p.label+"\n"+p.tooltip);
+      const int measuredLabel=caption->fontMetrics().horizontalAdvance(p.label)+4;
+      const bool singleLine=!p.label.contains('\n');
+      const int labelWidth=std::max(compactLabelWidth,measuredLabel);
       const int steps=sliderSteps(p);
       if(steps){
        auto*slider=new QSlider(Qt::Horizontal,w);
@@ -741,17 +748,33 @@ QWidget *FilterGraphView::makePropertyForm(QWidget *parent,const QString &id,con
         const auto value=sliderValue(p,slider->sliderPosition());setSpin(value);
         if(value!=field->property("aftermarket-graph-value"))apply(p.key,value,slider->property("amGraphPressRevision").toByteArray());
        });
-       auto*pair=new QVBoxLayout;pair->setContentsMargins(0,0,0,0);pair->setSpacing(1);pair->addWidget(caption);
-       auto*line=new QHBoxLayout;line->setContentsMargins(0,0,0,0);line->setSpacing(5);
-       field->setFixedWidth(std::clamp(field->sizeHint().width(),76,122));
-       line->addWidget(slider,1);line->addWidget(field);pair->addLayout(line);form->addLayout(pair);
+       // Pack a label, track and precise number onto one row only if all
+       // three fit; long labels and wide numeric ranges get their own line.
+       field->ensurePolished();
+       const int numberWidth=std::max({minNumericWidth,field->sizeHint().width(),field->minimumSizeHint().width()});
+       const int trackWidth=std::max(minSliderWidth,slider->minimumSizeHint().width());
+       const bool inlineLabel=singleLine&&labelWidth<=100&&
+        labelWidth+trackWidth+numberWidth+2*propertyGap<=propertyWidth;
+       const bool inlineNumber=trackWidth+numberWidth+propertyGap<=propertyWidth;
+       auto*line=new QHBoxLayout;line->setContentsMargins(0,0,0,0);line->setSpacing(propertyGap);
+       slider->setMinimumWidth(trackWidth);
+       if(inlineLabel){caption->setFixedWidth(labelWidth);caption->setWordWrap(false);line->addWidget(caption);}
+       line->addWidget(slider,1);
+       if(inlineNumber){field->setFixedWidth(numberWidth);line->addWidget(field);}
+       if(inlineLabel)form->addLayout(line);
+       else{
+        auto*pair=new QVBoxLayout;pair->setContentsMargins(0,0,0,0);pair->setSpacing(1);
+        pair->addWidget(caption);pair->addLayout(line);
+        if(!inlineNumber)pair->addWidget(field);
+        form->addLayout(pair);
+       }
       }else{
-       const int labelWidth=caption->fontMetrics().horizontalAdvance(p.label)+4;
-       const bool compact=!p.multiline&&p.kind!=OBS_PROPERTY_PATH&&p.kind!=OBS_PROPERTY_FONT&&
-        labelWidth<=100&&field->sizeHint().width()+labelWidth+6<=int(cardWidth)-20;
+       field->ensurePolished();
+       const bool compact=singleLine&&!p.multiline&&p.kind!=OBS_PROPERTY_PATH&&p.kind!=OBS_PROPERTY_FONT&&
+        labelWidth<=100&&std::max(field->sizeHint().width(),field->minimumSizeHint().width())+labelWidth+propertyGap<=propertyWidth;
        if(compact){
-        auto*pair=new QHBoxLayout;pair->setContentsMargins(0,0,0,0);pair->setSpacing(6);
-        caption->setFixedWidth(labelWidth);pair->addWidget(caption);pair->addWidget(field,1);form->addLayout(pair);
+        auto*pair=new QHBoxLayout;pair->setContentsMargins(0,0,0,0);pair->setSpacing(propertyGap);
+        caption->setFixedWidth(labelWidth);caption->setWordWrap(false);pair->addWidget(caption);pair->addWidget(field,1);form->addLayout(pair);
        }else{
         auto*pair=new QVBoxLayout;pair->setContentsMargins(0,0,0,0);pair->setSpacing(1);
         pair->addWidget(caption);pair->addWidget(field);form->addLayout(pair);
@@ -948,7 +971,7 @@ void FilterGraphView::rebuild(bool retainCards,const QSet<QString>&discard){
    cards_.insert(id,w);w->select(selected_==id);w->setAccent(nodeColors_.value(id));
    auto*root=new QVBoxLayout(w);root->setContentsMargins(1,1,1,1);root->setSpacing(0);
    auto*bar=nodeHeader(w,root);auto*header=new QHBoxLayout(bar);header->setContentsMargins(7,3,7,3);header->setSpacing(3);
-   auto*body=new QWidget(w);auto*l=new QVBoxLayout(body);l->setContentsMargins(9,6,9,8);l->setSpacing(4);root->addWidget(body,1);
+   auto*body=new QWidget(w);auto*l=new QVBoxLayout(body);l->setContentsMargins(9,5,9,6);l->setSpacing(3);root->addWidget(body,1);
    auto*title=new QPushButton(r.name,w);title->setObjectName(controlName(id,"select"));title->setCheckable(true);title->setChecked(selected_==id);
    titleStyle(title,colors);title->setToolTip(r.name+(freeLayout_?" · Drag to move freely":" · Drag to reorder native filters"));title->setCursor(Qt::OpenHandCursor);title->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);header->addWidget(title,1);
    connect(title,&QPushButton::clicked,this,[this,owner,id]{if(owner_==owner&&select){select(owner,id);setSelected(id);}});
