@@ -409,6 +409,7 @@ private:
 };
 void FilterGraphView::toggleMinimap(){minimapEnabled_=!minimapEnabled_;updateMinimap();if(minimapChanged)minimapChanged(minimapEnabled_);}
 void FilterGraphView::updateMinimap(){
+ if(zoomChanged)zoomChanged(transform().m11());
  if(!minimap_)return;
  const bool show=minimapEnabled_&&!owner_.isEmpty()&&viewport()->width()>=460&&viewport()->height()>=250;
  minimap_->move(std::max(0,viewport()->width()-minimap_->width()-10),std::max(0,viewport()->height()-minimap_->height()-10));
@@ -1399,9 +1400,17 @@ void FilterGraphView::tidyLayout(){
  if(!saveLayout()){positions_=old;if(layoutFeedback)layoutFeedback("Could not save repaired layout.");return;}
  rebuild();if(layoutFeedback)layoutFeedback(QString("Moved %1 overlapping node(s); filter order unchanged.").arg(moved));
 }
-void FilterGraphView::zoomBy(double ratio){
+void FilterGraphView::zoomBy(double ratio){zoomAt(ratio,viewport()->rect().center());}
+void FilterGraphView::actualSize(){if(transform().m11()>0)zoomBy(1./transform().m11());}
+void FilterGraphView::zoomAt(double ratio,QPoint pos){
+ if(middlePanning_||!dragId_.isEmpty()||!wireTag_.isEmpty()||!std::isfinite(ratio)||ratio<=0||transform().m11()<=0)return;
+ const auto anchor=mapToScene(pos);
  const auto target=std::clamp(transform().m11()*ratio,0.0001,2.0);autoFit_=false;
- if(transform().m11()>0)scale(target/transform().m11(),target/transform().m11());
+ const auto previousAnchor=transformationAnchor();
+ setTransformationAnchor(NoAnchor);
+ scale(target/transform().m11(),target/transform().m11());
+ setTransformationAnchor(previousAnchor);
+ centerCanvas(mapToScene(viewport()->rect().center())+anchor-mapToScene(pos));
  updateMinimap();
 }
 void FilterGraphView::resetCanvasExtent(){
@@ -1426,15 +1435,7 @@ void FilterGraphView::wheelEvent(QWheelEvent*e){
  const qreal steps=e->angleDelta().y()!=0?e->angleDelta().y()/120.:e->pixelDelta().y()/120.;
  if(steps==0){e->accept();return;}
  if(middlePanning_||!dragId_.isEmpty()||!wireTag_.isEmpty()){e->accept();return;}
- const auto pos=e->position().toPoint();
- const auto anchor=mapToScene(pos);
- const auto previousAnchor=transformationAnchor();
- setTransformationAnchor(NoAnchor);
- zoomBy(std::pow(1.15,std::clamp(steps,-20.,20.)));
- setTransformationAnchor(previousAnchor);
- // Preserve the scene point underneath the actual wheel event, not the
- // last mouse position Qt happened to record for its automatic anchor.
- centerCanvas(mapToScene(viewport()->rect().center())+anchor-mapToScene(pos));
+ zoomAt(std::pow(1.15,std::clamp(steps,-20.,20.)),e->position().toPoint());
  e->accept();
 }
 void FilterGraphView::resizeEvent(QResizeEvent*e){QGraphicsView::resizeEvent(e);if(autoFit_)fitWidth();updateMinimap();}

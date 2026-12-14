@@ -1,4 +1,5 @@
 #include "compact-action-button.h"
+#include "graph-toolbar-controls.h"
 #include "source-inspector-dock.h"
 #include "shared-inspector/transform-editor.hpp"
 #include "obs-note-targets.h"
@@ -138,44 +139,50 @@ SourceInspectorDock::SourceInspectorDock(QMainWindow *main,QString presetFile,st
  });
  search_=new QLineEdit(this);search_->setPlaceholderText("Search filters…");search_->setClearButtonEnabled(true);
  auto *viewRow=new QHBoxLayout;viewRow->addWidget(search_,1);
- graphToggle_=new QPushButton("Graph",this);graphToggle_->setObjectName("aftermarket-inspect-filter-graph-toggle");graphToggle_->setCheckable(true);graphToggle_->setToolTip("Switch native filter list / graph");viewRow->addWidget(graphToggle_);root->addLayout(viewRow);
+ graphToggle_=new QPushButton("Graph",this);graphToggle_->setObjectName("aftermarket-inspect-filter-graph-toggle");graphToggle_->setCheckable(true);graphController(graphToggle_,"Switch native filter list / graph");viewRow->addWidget(graphToggle_);root->addLayout(viewRow);
 
  filterList_=new QListWidget(this);filterList_->setObjectName("aftermarket-inspect-filter-list");root->addWidget(filterList_,1);
  filterGraph_=new FilterGraphView(this,QFileInfo(presetFile).dir().filePath("filter-graph-layouts.json"));root->addWidget(filterGraph_,1);filterGraph_->hide();
  graphToolbar_=new QWidget(this);auto *graphRows=new QVBoxLayout(graphToolbar_);graphRows->setContentsMargins(0,0,0,0);graphRows->setSpacing(3);
  auto *graphTools=new QHBoxLayout;graphTools->setSpacing(3);graphRows->addLayout(graphTools);
  auto *layoutTools=new QHBoxLayout;layoutTools->setSpacing(3);graphRows->addLayout(layoutTools);
- auto *zoomOut=new CompactActionButton("−",graphToolbar_),*zoomIn=new CompactActionButton("+",graphToolbar_);
- auto *fit=new QPushButton("Fit width",graphToolbar_);
- fit->setObjectName("aftermarket-filter-graph-fit-node");
- auto *fitAll=new QPushButton("All",graphToolbar_);fitAll->setObjectName("aftermarket-filter-graph-fit-all");fitAll->setToolTip("Fit entire graph in view");
- auto *focusNode=new QPushButton("Focus",graphToolbar_);focusNode->setObjectName("aftermarket-filter-graph-focus");focusNode->setToolTip("Focus selected filter");
- auto *direction=new QPushButton("Horizontal",graphToolbar_);direction->setObjectName("aftermarket-filter-graph-direction");direction->setCheckable(true);
- direction->setToolTip("Switch between vertical and horizontal filter flow");
- zoomOut->setAccessibleName("Zoom graph out");zoomIn->setAccessibleName("Zoom graph in");
- auto *reload=new QPushButton(graphToolbar_);reload->setIcon(style()->standardIcon(QStyle::SP_BrowserReload));reload->setAccessibleName("Reload graph settings");reload->setToolTip("Reload node settings and property metadata");
- connect(reload,&QPushButton::clicked,this,[this]{filterGraph_->reload();});
- auto *freeLayout=new QPushButton("Free",graphToolbar_);freeLayout->setObjectName("aftermarket-filter-graph-free");freeLayout->setCheckable(true);
- freeLayout->setToolTip("Free node placement; drag grips without changing processing order");
- auto *resetLayout=new QPushButton(graphToolbar_);resetLayout->setObjectName("aftermarket-filter-graph-reset");
- resetLayout->setIcon(style()->standardIcon(QStyle::SP_DialogResetButton));resetLayout->setAccessibleName("Reset graph layout");resetLayout->setToolTip("Reset positions for this source and direction");
- connect(freeLayout,&QPushButton::toggled,this,[this](bool on){filterGraph_->setFreeLayout(on);});
- connect(resetLayout,&QPushButton::clicked,this,[this]{filterGraph_->resetLayout();});
- auto *tidy=new QPushButton("Tidy",graphToolbar_);tidy->setObjectName("aftermarket-filter-graph-tidy");tidy->setToolTip("Separate overlapping cards without changing filter order");tidy->setEnabled(false);
- connect(freeLayout,&QPushButton::toggled,tidy,&QPushButton::setEnabled);
- connect(tidy,&QPushButton::clicked,this,[this]{filterGraph_->tidyLayout();});
- filterGraph_->layoutFeedback=[this](const QString&message){label(feedback_,message);};
- graphTools->addWidget(zoomOut);graphTools->addWidget(fit,1);graphTools->addWidget(zoomIn);graphTools->addWidget(fitAll);graphTools->addWidget(focusNode);
- auto *overview=new QPushButton("Overview",graphToolbar_);overview->setObjectName("aftermarket-filter-graph-overview");overview->setCheckable(true);
- overview->setToolTip("Compact signal-flow overview; expand individual filters without changing the normal detail layout");
- connect(overview,&QPushButton::toggled,this,[this](bool on){filterGraph_->setOverview(on);});
- layoutTools->addWidget(direction,1);layoutTools->addWidget(freeLayout);layoutTools->addWidget(resetLayout);layoutTools->addWidget(tidy);layoutTools->addWidget(overview);layoutTools->addWidget(reload);root->addWidget(graphToolbar_);graphToolbar_->hide();
+ auto make=[&](QHBoxLayout *row,const QString &text,const QString &key,const QString &tip,const QString &asset=QString()){
+  auto *b=new CompactActionButton(text,graphToolbar_);b->setObjectName("aftermarket-filter-graph-"+key);
+  graphController(b,tip,asset);row->addWidget(b);return b;
+ };
+ auto *zoomOut=make(graphTools,"","zoom-out","Zoom out (centered)","minus");
+ auto *zoom=make(graphTools,"100%","zoom-level","Current zoom · click to reset to 100%");
+ auto *zoomIn=make(graphTools,"","zoom-in","Zoom in (centered)","plus");
+ auto *fit=make(graphTools,"Fit node","fit-node","Fit node width at editable scale");
+ auto *fitAll=make(graphTools,"Fit all","fit-all","Fit entire graph in view");
+ auto *focusNode=make(graphTools,"Focus","focus","Focus selected filter");
+ auto *map=make(graphTools,"Map","map","Toggle graph minimap");map->setCheckable(true);
+ graphTools->addStretch();
+ auto *direction=make(layoutTools,"Vertical","direction","Switch flow direction");direction->setCheckable(true);graphDirection(direction,false);
+ auto *freeLayout=make(layoutTools,"Free","free","Free node placement without changing processing order");freeLayout->setCheckable(true);
+ auto *resetLayout=make(layoutTools,"","reset","Reset saved node positions","revert");
+ auto *tidy=make(layoutTools,"Tidy","tidy","Separate overlapping cards without changing filter order");tidy->setEnabled(false);
+ auto *overview=make(layoutTools,"Overview","overview","Compact signal-flow overview");overview->setCheckable(true);
+ auto *reload=make(layoutTools,"","reload","Reload node settings and property metadata","refresh");
+ layoutTools->addStretch();
+ root->addWidget(graphToolbar_);graphToolbar_->hide();
  connect(zoomOut,&QPushButton::clicked,this,[this]{filterGraph_->zoomBy(1/1.2);});
  connect(zoomIn,&QPushButton::clicked,this,[this]{filterGraph_->zoomBy(1.2);});
+ connect(zoom,&QPushButton::clicked,this,[this]{filterGraph_->actualSize();});
+ filterGraph_->zoomChanged=[zoom=QPointer<QPushButton>(zoom)](double scale){if(zoom)graphZoomReadout(zoom,scale);};
  connect(fit,&QPushButton::clicked,this,[this]{filterGraph_->fitWidth();});
  connect(fitAll,&QPushButton::clicked,this,[this]{filterGraph_->fitAll();});
  connect(focusNode,&QPushButton::clicked,this,[this]{filterGraph_->focusSelected();});
- connect(direction,&QPushButton::toggled,this,[this,direction,fit](bool horizontal){filterGraph_->setHorizontal(horizontal);direction->setText(horizontal?"Vertical":"Horizontal");fit->setText(horizontal?"Fit nodes":"Fit width");});
+ connect(map,&QPushButton::clicked,this,[this]{filterGraph_->toggleMinimap();});
+ filterGraph_->minimapChanged=[map](bool enabled){map->setChecked(enabled);};
+ connect(direction,&QPushButton::toggled,this,[this,direction](bool horizontal){filterGraph_->setHorizontal(horizontal);graphDirection(direction,horizontal);});
+ connect(freeLayout,&QPushButton::toggled,this,[this](bool on){filterGraph_->setFreeLayout(on);});
+ connect(resetLayout,&QPushButton::clicked,this,[this]{filterGraph_->resetLayout();});
+ connect(tidy,&QPushButton::clicked,this,[this]{filterGraph_->tidyLayout();});
+ connect(freeLayout,&QPushButton::toggled,tidy,&QPushButton::setEnabled);
+ connect(overview,&QPushButton::toggled,this,[this](bool on){filterGraph_->setOverview(on);});
+ connect(reload,&QPushButton::clicked,this,[this]{filterGraph_->reload();});
+ filterGraph_->layoutFeedback=[this](const QString&message){label(feedback_,message);};
  connect(graphToggle_,&QPushButton::toggled,this,[this,transformArea](bool graph){
   if(graph&&editor_->dirty()){
    QSignalBlocker blocker(graphToggle_);graphToggle_->setChecked(false);

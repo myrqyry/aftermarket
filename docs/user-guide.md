@@ -1007,16 +1007,18 @@ graph mode; apply or discard a pending transform draft before switching.
 | Control | Behavior |
 | --- | --- |
 | Horizontal / Vertical | Switch flow direction. Native Filters starts horizontally; Source Inspector starts vertically. |
-| − / +, mouse wheel | Zoom the canvas; wheel zoom follows the cursor without changing embedded property values. Text and vector control glyphs redraw at the current scale, up to 200%. |
-| Fit / Fit width | Fit node width at an editable scale. |
-| All | Fit the entire chain. Below half-size zoom, drag the whole node or its sockets; embedded property editors are protected. Double-click a node to focus it. |
+| − / +, mouse wheel | Toolbar zoom preserves the viewport center; wheel zoom follows the cursor without changing embedded property values. Text and vector control glyphs redraw at the current scale, up to 200%. |
+| Zoom percentage | Shows current magnification. Click to return to 100%. |
+| Fit node | Fit node width at an editable scale. |
+| Fit all | Fit the entire chain. Below half-size zoom, drag the whole node or its sockets; embedded property editors are protected. Double-click a node to focus it. |
 | Focus | Focus the selected filter. |
 | Overview | Fit the compact signal-flow cards, hiding property forms until an individual node is expanded. Toggle off to return to the previous detail-fold state. |
-| Map | Toggle the minimap in the native Filters window; click or drag to navigate without changing processing order. |
+| Map | Toggle the minimap in either graph host; click or drag to navigate without changing processing order. |
 | Middle-drag | Pan in either direction, including over embedded controls or when the entire graph fits. Fit and All return to the content bounds. |
 | Middle-click node header | Fold or expand settings without changing filter order, bypass or typed connections. A middle drag from the header pans instead. |
 | Free / Tidy / Reset | Position cards independently in both axes, repair overlaps, or reset saved positions. Native Filters opens with Free enabled; Source Inspector retains its automatic-layout default. |
 | Reload | Refresh settings and property metadata. |
+| Horizontal / Vertical | Shows the current flow direction. Click to switch. Toolbar icons and states use the active OBS theme. |
 | Add filter… / Remove selected… | Search compatible filter names/IDs and press Enter to add, or confirm undoable removal. |
 | Right-click empty canvas | Add a filter node, fit the graph, toggle the minimap, or tidy when Free is active. |
 | Right-click node title | Focus, open native properties, choose/reset node accent color, or confirm removal. |

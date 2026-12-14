@@ -1,6 +1,7 @@
 #include "native-filter-graph.h"
 #include "filter-graph-view.h"
 #include "compact-action-button.h"
+#include "graph-toolbar-controls.h"
 #include "inspector-edits.h"
 #include <obs.hpp>
 #include <obs-frontend-api.h>
@@ -57,38 +58,42 @@ public:
   auto*root=new QVBoxLayout(this);root->setContentsMargins(0,0,0,0);root->setSpacing(4);
   auto*header=new QHBoxLayout;header->setContentsMargins(0,0,0,0);
   header->addStretch();toggle=new QPushButton("Graph",this);toggle->setObjectName("aftermarket-native-filter-graph-toggle");
-  toggle->setCheckable(true);toggle->setAutoDefault(false);toggle->setToolTip("Switch between native Filters list and graph");header->addWidget(toggle);root->addLayout(header);
+  toggle->setCheckable(true);graphController(toggle,"Switch between native Filters list and graph");header->addWidget(toggle);root->addLayout(header);
   body=new QWidget(this);auto*bodyLayout=new QVBoxLayout(body);bodyLayout->setContentsMargins(0,0,0,0);bodyLayout->setSpacing(4);
   nav=new QWidget(this);nav->setObjectName("aftermarket-native-filter-graph-navigation");
   auto*tools=new QHBoxLayout(nav);tools->setContentsMargins(0,0,0,0);tools->setSpacing(4);header->insertWidget(0,nav);nav->hide();
   auto button=[&](QString label,QString key,auto callback){
-   auto*b=new CompactActionButton(label,tools->parentWidget()?tools->parentWidget():body);b->setObjectName("aftermarket-native-filter-graph-"+key);b->setAutoDefault(false);
+   auto*b=new CompactActionButton(label,tools->parentWidget()?tools->parentWidget():body);b->setObjectName("aftermarket-native-filter-graph-"+key);graphController(b,label);
    connect(b,&QPushButton::clicked,this,callback);tools->addWidget(b);return b;
   };
-  button("−","zoom-out",[this]{graph->zoomBy(1/1.2);});
-  button("+","zoom-in",[this]{graph->zoomBy(1.2);});
-  button("Fit","fit",[this]{graph->fitWidth();});
-  button("All","all",[this]{graph->fitAll();});
-  button("Focus","focus",[this]{graph->focusSelected();});
-  auto*map=button("Map","map",[this]{graph->toggleMinimap();});map->setCheckable(true);map->setToolTip("Toggle graph minimap");
-  auto*direction=button("Horizontal","direction",[this](bool on){graph->setHorizontal(on);});direction->setCheckable(true);
-  connect(direction,&QPushButton::toggled,this,[direction](bool on){direction->setText(on?"Vertical":"Horizontal");});
+  auto*out=button("","zoom-out",[this]{graph->zoomBy(1/1.2);});graphController(out,"Zoom out (centered)","minus");
+  auto*zoom=button("100%","zoom-level",[this]{graph->actualSize();});graphController(zoom,"Current zoom · click to reset to 100%");
+  auto*in=button("","zoom-in",[this]{graph->zoomBy(1.2);});graphController(in,"Zoom in (centered)","plus");
+  auto*fit=button("Fit node","fit",[this]{graph->fitWidth();});graphController(fit,"Fit node width at editable scale");
+  auto*all=button("Fit all","all",[this]{graph->fitAll();});graphController(all,"Fit entire graph in view");
+  auto*focus=button("Focus","focus",[this]{graph->focusSelected();});graphController(focus,"Focus selected filter");
+  auto*map=button("Map","map",[this]{graph->toggleMinimap();});map->setCheckable(true);graphController(map,"Toggle graph minimap");
+  auto*direction=button("Vertical","direction",[this](bool on){graph->setHorizontal(on);});direction->setCheckable(true);graphDirection(direction,false);
+  connect(direction,&QPushButton::toggled,this,[direction](bool on){graphDirection(direction,on);});
   auto*layoutTools=new QHBoxLayout;layoutTools->setSpacing(4);tools=layoutTools;
   auto*free=button("Free","free",[this](bool on){graph->setFreeLayout(on);});free->setCheckable(true);free->setToolTip("Free placement in both axes; turn off to reorder by dragging titles");
-  button("Reset","reset",[this]{graph->resetLayout();});
+  graphController(button("","reset",[this]{graph->resetLayout();}),"Reset saved node positions","revert");
   auto*tidy=button("Tidy","tidy",[this]{graph->tidyLayout();});tidy->setEnabled(false);
   connect(free,&QPushButton::toggled,tidy,&QPushButton::setEnabled);
   auto*overview=button("Overview","overview",[this](bool on){graph->setOverview(on);});
   overview->setCheckable(true);overview->setToolTip("Compact signal-flow overview; expand individual filters without changing the normal detail layout");
-  button("Reload","reload",[this]{graph->reload();});
+  graphController(button("","reload",[this]{graph->reload();}),"Reload settings and property metadata","refresh");
   tools->addStretch();
   auto*add=new QPushButton("Add filter…",body),*remove=new QPushButton("Remove selected…",body);
-  add->setAutoDefault(false);remove->setAutoDefault(false);tools->addWidget(add);tools->addWidget(remove);bodyLayout->addLayout(tools);
+  graphController(add,"Add compatible filter","plus");graphController(remove,"Remove selected filter","trash");tools->addWidget(add);tools->addWidget(remove);bodyLayout->addLayout(tools);
   add->setObjectName("aftermarket-native-filter-graph-add");remove->setObjectName("aftermarket-native-filter-graph-remove");
   graph=new FilterGraphView(body,path);
   auto *preview=d->findChild<QWidget*>("preview");
   graph->setNativeOutputPreview(preview&&preview->inherits("OBSQTDisplay")?preview:nullptr);
-  bodyLayout->addWidget(graph,1);direction->click();free->click();
+  bodyLayout->addWidget(graph,1);
+  graph->zoomChanged=[zoom=QPointer<QPushButton>(zoom)](double scale){if(zoom)graphZoomReadout(zoom,scale);};
+  direction->click();free->click();
+  graphZoomReadout(zoom,graph->transform().m11());
   graph->minimapChanged=[map](bool enabled){map->setChecked(enabled);};
   feedback=new QLabel(body);feedback->setObjectName("aftermarket-native-filter-graph-feedback");feedback->setTextFormat(Qt::PlainText);feedback->setWordWrap(true);bodyLayout->addWidget(feedback);
   root->addWidget(body,1);body->hide();

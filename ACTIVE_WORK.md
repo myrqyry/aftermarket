@@ -1,5 +1,9 @@
 # Active work
 
+## 2026-12-14 — Native graph controller toolbar
+
+User clarified toolbar zoom/fit/graph controls and correct OBS assets. Both graph hosts now use shared OBS btn-tool and icon-* theme classes with built-in resource fallback, matching theme-specific plus/minus, orientation, revert, refresh and trash art. Fit node / Fit all / Focus / Map labels remain where no exact native asset exists. Orientation shows current flow; centered toolbar zoom, cursor-anchored wheel zoom, live clickable percentage (100% reset), Source Inspector Map parity. RED four toolbar behavior checks; GREEN 76/76 default native run, 77/77 Colorway FluffyDark native run including exact icon pixmap comparison, 61/61 CTests. Native screenshots /tmp/am-filter-graph.6uvTw8/native-graph.png and /tmp/am-filter-graph.eZoGka/native-graph.png. Logs /tmp/am-toolbar-{red,green,colorway,ctest}.log. Source Inspector shares controller code but no separate final native run. No install/push.
+
 ## 2026-12-14 — Filter graph button behavior and polish
 
 User asked to fix graph buttons (no specific symptom supplied). Graph now supports visible default-type OBS_PROPERTY_BUTTON actions as full-width native callbacks; re-resolve owner/filter/schema, enabled state and exact revision before invocation. URL buttons retain native List handling. Callback bool requests refresh, not success; no fabricated Undo for side effects. Deferred rebuild and guarded host/view lifetime. Improved button hover/pressed/checked feedback and reused CompactActionButton for zoom/toolbar and disconnect controls. RED real viewport action absent; GREEN 72/72 native window checks and 61/61 CTests including stale, hidden, disabled, unrelated and detached action rejection. Final guarded build logs /tmp/am-graph-buttons-final-{build,ctest,native}.log. Separate Source Inspector interaction and alternative themes not runtime-tested. No install/push.

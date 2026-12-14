@@ -695,6 +695,32 @@ static void nativeWindowProbe(){
  // Plain wheel zoom must work even over an embedded control without editing it.
  auto*fit=dlg->findChild<QPushButton*>("aftermarket-native-filter-graph-fit");
  auto*all=dlg->findChild<QPushButton*>("aftermarket-native-filter-graph-all");
+ auto*toolbarOut=dlg->findChild<QPushButton*>("aftermarket-native-filter-graph-zoom-out");
+ auto*toolbarIn=dlg->findChild<QPushButton*>("aftermarket-native-filter-graph-zoom-in");
+ auto*zoomReadout=dlg->findChild<QPushButton*>("aftermarket-native-filter-graph-zoom-level");
+ if(fit)fit->click();wait(100);
+ check("window_toolbar_state",dir&&dir->isChecked()&&dir->text()=="Horizontal"&&zoomReadout&&zoomReadout->text()=="100%"&&toolbarOut&&toolbarIn&&toolbarOut->height()==toolbarIn->height()&&!fit->toolTip().isEmpty());
+ auto *reloadButton=dlg->findChild<QPushButton*>("aftermarket-native-filter-graph-reload");
+ auto *removeButton=dlg->findChild<QPushButton*>("aftermarket-native-filter-graph-remove");
+ auto *addButton=dlg->findChild<QPushButton*>("aftermarket-native-filter-graph-add");
+ auto themedAsset=[](QPushButton *button,const QString &asset){
+  if(!button||button->icon().isNull()||!button->property("class").toString().contains("icon-"+asset))return false;
+  const auto expected=QIcon("theme:icons/colorway/mingcute/normal/"+asset+".svg");
+  if(qgetenv("GRAPH_TEST_THEME")=="com.myrqyry.Colorway.FluffyDark")
+   return !expected.isNull()&&button->icon().pixmap(24,24).toImage()==expected.pixmap(24,24).toImage();
+  return true;
+ };
+ check("window_toolbar_native_assets",themedAsset(toolbarOut,"minus")&&themedAsset(toolbarIn,"plus")&&themedAsset(dir,"layout-horizontal")&&themedAsset(reset,"revert")&&themedAsset(reloadButton,"refresh")&&themedAsset(removeButton,"trash")&&themedAsset(addButton,"plus"));
+
+ v->centerOn(titlePoint(first)+QPointF(0,120));
+ const auto toolbarCenter=v->mapToScene(v->viewport()->rect().center());
+ if(toolbarIn)toolbarIn->click();wait(100);
+ check("window_toolbar_zoom_center",v->transform().m11()>1.1&&zoomReadout&&zoomReadout->text()=="120%"&&QLineF(toolbarCenter,v->mapToScene(v->viewport()->rect().center())).length()<5);
+ if(toolbarOut)toolbarOut->click();wait(100);
+ if(all)all->click();wait(100);
+ check("window_toolbar_fit_all",all&&zoomReadout&&zoomReadout->text()==QString::number(qRound(v->transform().m11()*100))+"%"&&v->viewport()->rect().adjusted(-2,-2,2,2).contains(v->mapFromScene(v->scene()->sceneRect()).boundingRect()));
+ if(zoomReadout)zoomReadout->click();wait(100);
+ check("window_toolbar_actual_size",zoomReadout&&zoomReadout->text()=="100%"&&std::abs(v->transform().m11()-1.)<.01);
  auto wheel=[&](QPoint pt,int dy){QWheelEvent ev(QPointF(pt),QPointF(v->viewport()->mapToGlobal(pt)),QPoint(),QPoint(0,dy),Qt::NoButton,Qt::NoModifier,Qt::NoScrollPhase,false);QApplication::sendEvent(v->viewport(),&ev);};
  if(v&&fit)fit->click();wait(100);v->centerOn(titlePoint(first)+QPointF(0,95));
  auto wheelPos=v->mapFromScene(titlePoint(first)+QPointF(0,95));

@@ -40,6 +40,8 @@ public:
  void reload(){queueRebuild();}
  void setSelected(const QString&id);
  void zoomBy(double ratio);
+ void actualSize();
+ std::function<void(double)> zoomChanged;
  void fitWidth();
  void fitAll();
  void setOverview(bool enabled);
@@ -96,6 +98,7 @@ private:
  bool placementClear(const QString&id,const QPointF&pos)const;
  bool navigationExpanded_=false;
  void centerCanvas(QPointF center);
+ void zoomAt(double ratio,QPoint position);
  void resetCanvasExtent();
  bool middlePanning_=false;
  QPoint panLast_,middleStart_;
