@@ -39,6 +39,7 @@ public:
  void zoomBy(double ratio);
  void fitWidth();
  void fitAll();
+ void setOverview(bool enabled);
  void focusSelected();
  void setHorizontal(bool);
  void setFreeLayout(bool);
@@ -65,7 +66,10 @@ private:
  void updateMinimap();
  QString owner_,name_,selected_;
  QList<FilterGraphRow> rows_;
- QSet<QString> collapsed_,expanded_;
+ QSet<QString> collapsed_,expanded_,overviewExpanded_;
+ bool overview_=false;
+ bool showsSettings(const QString&id,int count)const;
+ bool allSettings(const QString&id)const;
  QHash<QString,QByteArray> revisions_;
  QHash<QString,FilterGraphSettings> models_;
  QHash<QString,QWidget*> cards_;

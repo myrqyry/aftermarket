@@ -978,6 +978,7 @@ graph mode; apply or discard a pending transform draft before switching.
 | Fit / Fit width | Fit node width at an editable scale. |
 | All | Fit the entire chain; below half-size zoom, the canvas is a read-only overview. Double-click a node to focus it. |
 | Focus | Focus the selected filter. |
+| Overview | Fit the compact signal-flow cards, hiding property forms until an individual node is expanded. Toggle off to return to the previous detail-fold state. |
 | Map | Toggle the minimap in the native Filters window; click or drag to navigate without changing processing order. |
 | Middle-drag | Pan anywhere, including over embedded controls. |
 | Free / Tidy / Reset | Position cards independently, repair overlaps, or reset saved positions. |
@@ -987,6 +988,13 @@ graph mode; apply or discard a pending transform draft before switching.
 | Right-click node title | Focus, open native properties, choose/reset node accent color, or confirm removal. |
 | Drag node title or grip | Reorder in automatic layout, move visually in Free mode. |
 | Native Filters… | Return to List and open the selected node's complete native editor. |
+
+Overview is a presentation-only mode in both graph hosts. Its per-node
+expansion state is independent of normal detail mode and resets when the
+source or mode changes. The enabled switches, processing order, typed
+sockets and external connection rows remain available; right-click a
+collapsed title to open the full native editor. As with All, double-click
+a node to focus it if the overview is below the editable zoom threshold.
 
 The minimap is optional, includes a zoom readout and outlines the current
 viewport, and hides in narrow canvases. It draws node geometry rather

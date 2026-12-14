@@ -1,5 +1,12 @@
 # Active work
 
+## 2026-12-14 — Compact filter graph overview
+
+- Shared FilterGraphView Overview toggle in native Filters and Source Inspector; collapses property forms and redundant native-editor buttons while preserving selection, bypass, typed ports, auxiliary connection rows, and native processing order. Per-node expansion in overview is independent from regular detail folds. Enter fits the chain; exit restores normal folds and fit-width. Explicit toggle, not a changed default; source/mode changes reset temporary overview expansion. Per-node folds invalidate only the affected card.
+- RED three new native Filters checks failed on the old binary. GREEN full build, 61/61 CTests, native Filters 42/42 including compact geometry, individual expansion/order preservation, and restoration; native Source Inspector graph regression 110/110, exit 0. New dock toggle wired to shared implementation, not independently exercised in that probe. Linux isolated Xvfb only; native Filters shutdown reported two leaks, consistent with earlier recorded host runs, not attributed. Evidence: /tmp/am-graph-overview-{red,build,green,ctest,native-dock}.log; native dialog /tmp/am-filter-graph.AhMg8h, dock /tmp/am-filter-graph.Eupkob. User guide updated.
+- Broader visual redesign remains open: bounded/independent property inspector for very large forms, responsive compact widths, toolbar grouping, navigation and richer useful node summaries. These are proposed follow-ups, not implemented or locked designs. No install or push.
+
+
 ## 2026-12-11 — E-12 persistent native property-section folding
 
 - Add optional bounded QSettings presentation store property-sections.ini (max 4096 collapsed keys; expansion removes key). Scope includes collection filename token, native dialog kind, exact unique title-resolved source UUID/type or unambiguous selected filter UUID/type verified against parent. Reuses property-preset native target lookup helpers. Hash unique hierarchical section-title path; no guessed positional identity or private OBS object access. Defer read/restore until native property container is installed, revalidate captured key on click. Unresolved/duplicate scopes remain live-only. Native checked groups and values unchanged. Disable/teardown restores captured visibility without clearing saved preferences. Avoid holding group hash iterator across nested widget show/hide events.

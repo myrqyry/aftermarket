@@ -315,9 +315,20 @@ FilterGraphView::FilterGraphView(QWidget*parent,QString layoutFile):QGraphicsVie
 FilterGraphView::~FilterGraphView(){
  rebuilding_=true;delete minimap_;minimap_=nullptr;scene()->clear();
 }
+bool FilterGraphView::showsSettings(const QString&id,int count)const{
+ return overview_?overviewExpanded_.contains(id):!collapsed_.contains(id)&&(count<=12||expanded_.contains(id));
+}
+bool FilterGraphView::allSettings(const QString&id)const{
+ return overview_?overviewExpanded_.contains(id):expanded_.contains(id);
+}
+void FilterGraphView::setOverview(bool enabled){
+ if(overview_==enabled)return;
+ overview_=enabled;overviewExpanded_.clear();rebuild();
+ if(enabled)fitAll();else fitWidth();
+}
 void FilterGraphView::setChain(const QString&owner,const QString&name,const QList<FilterGraphRow>&rows,const QString&selection,uint32_t sourceMedia){
  const bool changed=owner_!=owner;
- if(changed){collapsed_.clear();expanded_.clear();}
+ if(changed){collapsed_.clear();expanded_.clear();overviewExpanded_.clear();}
  if(changed||name_!=name||rows_!=rows||sourceMedia_!=sourceMedia){
   const bool retain=!changed&&sourceMedia_==sourceMedia&&!queued_;
   QSet<QString> discard;
@@ -326,8 +337,8 @@ void FilterGraphView::setChain(const QString&owner,const QString&name,const QLis
    for(const auto &row:rows)next.insert(row.id,row);
    for(const auto &row:rows_){
     const auto it=next.constFind(row.id);
-    const bool oldShow=!collapsed_.contains(row.id)&&(rows_.size()<=12||expanded_.contains(row.id));
-    const bool newShow=!collapsed_.contains(row.id)&&(rows.size()<=12||expanded_.contains(row.id));
+    const bool oldShow=showsSettings(row.id,rows_.size());
+    const bool newShow=showsSettings(row.id,rows.size());
     // Auxiliary cards depend on the chain/source inventory, not just UUID.
     if(it==next.cend()||!(it.value()==row)||oldShow!=newShow||filterGraphAuxSupported(row.type))
      discard.insert(row.id);
@@ -419,7 +430,7 @@ void FilterGraphView::syncSettings(const QString &force,const QSet<QString>&auxC
    if(model.revision.isEmpty()||model.revision!=current){queueRebuild();return;}
   }
   const auto &old=models_[id];
-  const int limit=expanded_.contains(id)?128:12;
+  const int limit=allSettings(id)?128:12;
   bool replace=model.more!=old.more||model.properties.size()!=old.properties.size();
   for(int i=0;!replace&&i<model.properties.size();++i){
    const auto &p=model.properties[i],&prior=old.properties[i];
@@ -471,7 +482,7 @@ void FilterGraphView::syncSettings(const QString &force,const QSet<QString>&auxC
    w->layout()->invalidate();w->layout()->activate();w->adjustSize();
    if(auto *proxy=w->graphicsProxyWidget())proxy->resize(w->size());
   }else{
-  const int limit=std::min(int(model.properties.size()),expanded_.contains(id)?128:12);
+  const int limit=std::min(int(model.properties.size()),allSettings(id)?128:12);
   for(int i=0;i<limit;++i){
    const auto &p=model.properties[i];
    if(inlineValue(p))syncInlineWidget(cards_[id]->findChild<QWidget*>(controlName(id,"property-"+p.key)),p);
@@ -487,7 +498,7 @@ QWidget *FilterGraphView::makePropertyForm(QWidget *parent,const QString &id,con
  auto *w=new QWidget(parent);
  w->setObjectName(controlName(id,"form"));
  auto *l=new QVBoxLayout(w);l->setContentsMargins(0,0,0,0);l->setSpacing(4);
-    QString group;int displayed=0;const int maxRows=expanded_.contains(id)?128:12;
+    QString group;int displayed=0;const int maxRows=allSettings(id)?128:12;
     auto apply=[this,owner,id](QString key,QVariant value,const QByteArray &expected){
      if(rebuilding_||owner_!=owner||!edit)return;
      edit(owner,id,key,value,expected);
@@ -603,7 +614,7 @@ QWidget *FilterGraphView::makePropertyForm(QWidget *parent,const QString &id,con
     l->addLayout(form);
     if(model.properties.size()>maxRows){
      auto*more=new QPushButton(QString("Show all %1 inline settings").arg(model.properties.size()),w);l->addWidget(more);
-     connect(more,&QPushButton::clicked,this,[this,id]{expanded_.insert(id);queueRebuild();});
+     connect(more,&QPushButton::clicked,this,[this,id]{if(overview_)overviewExpanded_.insert(id);else expanded_.insert(id);queueRebuild({id});});
     }
     if(model.more||model.properties.isEmpty())l->addWidget(plain("Additional settings in native Filters…",w));
  return w;
@@ -663,12 +674,12 @@ void FilterGraphView::rebuild(bool retainCards,const QSet<QString>&discard){
  bounds_.clear();anchors_.clear();ports_.clear();portItems_.clear();
  QMap<QString,FilterGraphAuxSource> external;
  QHash<QString,FilterGraphSnapshot> snapshots;
- auto showsSettings=[this](const QString&id){return !collapsed_.contains(id)&&(rows_.size()<=12||expanded_.contains(id));};
+ auto showForm=[this](const QString&id){return showsSettings(id,rows_.size());};
  for(const auto&r:rows_)if(filterGraphAuxSupported(r.type)){
   FilterGraphSnapshot snapshot;
   const bool reuse=retainCards&&cards_.contains(r.id);
   if(reuse)snapshot.auxiliary=auxiliary_.value(r.id);
-  else snapshot=readFilterGraphSnapshot(owner_,r.id,showsSettings(r.id),true);
+  else snapshot=readFilterGraphSnapshot(owner_,r.id,showForm(r.id),true);
   const auto &available=snapshot.auxiliary;
   if(!available.isEmpty()){
    if(!reuse)auxiliary_.insert(r.id,available);
@@ -790,11 +801,15 @@ void FilterGraphView::rebuild(bool retainCards,const QSet<QString>&discard){
    connect(title,&QPushButton::clicked,this,[this,owner,id]{if(owner_==owner&&select){select(owner,id);setSelected(id);}});
    auto*on=new QCheckBox(w);on->setObjectName(controlName(id,"enabled"));on->setChecked(r.enabled);on->setAccessibleName("Enable "+r.name);on->setToolTip(r.enabled?"Bypass filter":"Enable filter");header->addWidget(on);
    connect(on,&QCheckBox::toggled,this,[this,owner,id](bool checked){if(owner_==owner&&bypass)bypass(owner,id,checked);});
-   auto*fold=new QToolButton(w);fold->setAutoRaise(true);fold->setCheckable(true);
+   auto*fold=new QToolButton(w);fold->setObjectName(controlName(id,"fold"));fold->setAutoRaise(true);fold->setCheckable(true);
    fold->setStyleSheet("QToolButton, QToolButton:checked { background: transparent; border: none; padding: 1px; min-width: 16px; min-height: 16px; } QToolButton:hover { background: palette(midlight); border-radius: 4px; }");
-   const bool show=showsSettings(id);
+   const bool show=showForm(id);
    fold->setChecked(show);fold->setArrowType(show?Qt::DownArrow:Qt::RightArrow);fold->setAccessibleName("Show filter settings");header->insertWidget(0,fold);
-   connect(fold,&QToolButton::toggled,this,[this,id](bool checked){if(checked){collapsed_.remove(id);expanded_.insert(id);}else{collapsed_.insert(id);expanded_.remove(id);}queueRebuild();});
+   connect(fold,&QToolButton::toggled,this,[this,id](bool checked){
+    if(overview_){if(checked)overviewExpanded_.insert(id);else overviewExpanded_.remove(id);}
+    else if(checked){collapsed_.remove(id);expanded_.insert(id);}else{collapsed_.insert(id);expanded_.remove(id);}
+    queueRebuild({id});
+   });
    addIoRows(body,l,r.media,true,true,horizontal_);
    const auto display=QString::fromUtf8(obs_source_get_display_name(r.type.toUtf8().constData()));
    auto*type=plain((display.isEmpty()?r.type:display)+((r.media&OBS_SOURCE_VIDEO)?" · Video":"")+((r.media&OBS_SOURCE_AUDIO)?" · Audio":"")+(r.asynchronous?" · Async":"")+(r.enabled?QString{}:" · Bypassed"),w);type->setForegroundRole(QPalette::WindowText);type->setToolTip(r.type);auto tf=type->font();if(tf.pointSizeF()>8)tf.setPointSizeF(tf.pointSizeF()-1);type->setFont(tf);l->addWidget(type);
@@ -809,8 +824,10 @@ void FilterGraphView::rebuild(bool retainCards,const QSet<QString>&discard){
     models_.insert(id,model);
     l->addWidget(makePropertyForm(body,id,model));
    }
+   if(!overview_||show){
    auto*native=new QPushButton("Native Filters…",w);native->setAutoDefault(false);native->setStyleSheet(QString("QPushButton { color: %1; background: transparent; border: 1px solid %2; border-radius: 6px; padding: 4px; } QPushButton:hover { border-color: %3; color: %3; }").arg(colors.color(QPalette::WindowText).name(),outline.name(),colors.color(QPalette::Highlight).name()));native->setToolTip("Open the authoritative OBS filter editor");l->addWidget(native);
    connect(native,&QPushButton::clicked,this,[this,owner,id]{if(owner_==owner&&openNative){if(select)select(owner,id);openNative(owner);}});
+   }
    }else{
     w->select(selected_==id);w->setAccent(nodeColors_.value(id));
     if(auto *title=w->findChild<QPushButton*>(controlName(id,"select"))){

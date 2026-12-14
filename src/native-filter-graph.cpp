@@ -77,6 +77,8 @@ public:
   button("Reset","reset",[this]{graph->resetLayout();});
   auto*tidy=button("Tidy","tidy",[this]{graph->tidyLayout();});tidy->setEnabled(false);
   connect(free,&QPushButton::toggled,tidy,&QPushButton::setEnabled);
+  auto*overview=button("Overview","overview",[this](bool on){graph->setOverview(on);});
+  overview->setCheckable(true);overview->setToolTip("Compact signal-flow overview; expand individual filters without changing the normal detail layout");
   button("Reload","reload",[this]{graph->reload();});
   tools->addStretch();
   auto*add=new QPushButton("Add filter…",body),*remove=new QPushButton("Remove selected…",body);

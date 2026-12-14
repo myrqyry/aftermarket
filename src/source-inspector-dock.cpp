@@ -164,7 +164,10 @@ SourceInspectorDock::SourceInspectorDock(QMainWindow *main,QString presetFile,st
  connect(tidy,&QPushButton::clicked,this,[this]{filterGraph_->tidyLayout();});
  filterGraph_->layoutFeedback=[this](const QString&message){label(feedback_,message);};
  graphTools->addWidget(zoomOut);graphTools->addWidget(fit,1);graphTools->addWidget(zoomIn);graphTools->addWidget(fitAll);graphTools->addWidget(focusNode);
- layoutTools->addWidget(direction,1);layoutTools->addWidget(freeLayout);layoutTools->addWidget(resetLayout);layoutTools->addWidget(tidy);layoutTools->addWidget(reload);root->addWidget(graphToolbar_);graphToolbar_->hide();
+ auto *overview=new QPushButton("Overview",graphToolbar_);overview->setObjectName("aftermarket-filter-graph-overview");overview->setCheckable(true);
+ overview->setToolTip("Compact signal-flow overview; expand individual filters without changing the normal detail layout");
+ connect(overview,&QPushButton::toggled,this,[this](bool on){filterGraph_->setOverview(on);});
+ layoutTools->addWidget(direction,1);layoutTools->addWidget(freeLayout);layoutTools->addWidget(resetLayout);layoutTools->addWidget(tidy);layoutTools->addWidget(overview);layoutTools->addWidget(reload);root->addWidget(graphToolbar_);graphToolbar_->hide();
  connect(zoomOut,&QPushButton::clicked,this,[this]{filterGraph_->zoomBy(1/1.2);});
  connect(zoomIn,&QPushButton::clicked,this,[this]{filterGraph_->zoomBy(1.2);});
  connect(fit,&QPushButton::clicked,this,[this]{filterGraph_->fitWidth();});

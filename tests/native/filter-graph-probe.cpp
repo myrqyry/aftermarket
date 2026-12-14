@@ -664,6 +664,16 @@ static void nativeWindowProbe(){
   dlg->grab().save(QString::fromUtf8(qgetenv("PRESET_ROOT"))+"/native-graph-light.png");
   v->setPalette(old);wait(250);
  }
+ // Overview must collapse presentation only, keep sockets, and allow local expansion.
+ auto*overview=dlg->findChild<QPushButton*>("aftermarket-native-filter-graph-overview");
+ const int detailHeight=node(first)?node(first)->height():0;
+ const int firstIndex=obs_source_filter_get_index(source,first),lastIndex=obs_source_filter_get_index(source,last);
+ if(overview)overview->click();wait(250);
+ check("window_overview_compact",overview&&overview->isChecked()&&node(first)&&node(first)->height()<detailHeight&&!control(first,"property-gamma")&&!control(last,"property-gamma")&&port("am-in:"+uid(first))&&port("am-out:"+uid(last)));
+ auto*fold=qobject_cast<QToolButton*>(control(first,"fold"));if(fold)fold->click();wait(250);
+ check("window_overview_local_expand",fold&&control(first,"property-gamma")&&!control(last,"property-gamma")&&obs_source_filter_get_index(source,first)==firstIndex&&obs_source_filter_get_index(source,last)==lastIndex);
+ if(overview)overview->click();wait(250);
+ check("window_overview_restore",overview&&!overview->isChecked()&&control(first,"property-gamma")&&control(last,"property-gamma"));
  obs_source_filter_remove(source,last);wait(950);check("window_external_remove",!control(last,"select")&&control(first,"select"));
  auto*temporary=obs_source_create_private("color_filter_v2","Removal test",nullptr);
  obs_source_filter_add(source,temporary);const QString temporaryId=uid(temporary);wait(800);
