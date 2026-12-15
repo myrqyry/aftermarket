@@ -570,9 +570,23 @@ static void nativeWindowProbe(){
  const auto nativeSize=nativePreview?nativePreview->size():QSize{};
  auto zoomPoint=v->viewport()->rect().center();
  QWheelEvent zoomOut(QPointF(zoomPoint),QPointF(v->viewport()->mapToGlobal(zoomPoint)),QPoint(),QPoint(0,-240),Qt::NoButton,Qt::NoModifier,Qt::NoScrollPhase,false);
- QApplication::sendEvent(v->viewport(),&zoomOut);wait(200);revealOutput();wait(200);
+ QApplication::sendEvent(v->viewport(),&zoomOut);
+ check("window_preview_zoom_pause",nativePreview&&!nativePreview->isVisible());
+ wait(200);revealOutput();wait(250);
  check("window_output_preview_zoom",nativePreview&&nativePreview->isVisible()&&nativePreview->width()<nativeSize.width()&&nativePreview->parentWidget()==v->viewport());
 
+ // Middle drag a small distance while the preview remains in bounds.
+ auto dragPoint=v->viewport()->rect().center();
+ auto mouse=[&](QEvent::Type type,QPoint at,Qt::MouseButton button,Qt::MouseButtons buttons){
+  QMouseEvent event(type,QPointF(at),QPointF(v->viewport()->mapToGlobal(at)),button,buttons,Qt::NoModifier);
+  QApplication::sendEvent(v->viewport(),&event);
+ };
+ mouse(QEvent::MouseButtonPress,dragPoint,Qt::MiddleButton,Qt::MiddleButton);
+ mouse(QEvent::MouseMove,dragPoint+QPoint(16,12),Qt::NoButton,Qt::MiddleButton);wait(200);
+ check("window_preview_drag_pause",nativePreview&&!nativePreview->isVisible());
+ mouse(QEvent::MouseButtonRelease,dragPoint+QPoint(16,12),Qt::MiddleButton,Qt::NoButton);
+ revealOutput();wait(400);
+ check("window_preview_drag_resume",nativePreview&&nativePreview->isVisible());
  auto red=previewPixel();
  auto *filterSettings=obs_source_get_settings(first);
  obs_data_set_double(filterSettings,"hue_shift",120.);obs_source_update(first,filterSettings);obs_data_release(filterSettings);
@@ -725,6 +739,25 @@ static void nativeWindowProbe(){
    !b->toolTip().isEmpty()&&(b==zoomReadout||(!b->icon().isNull()&&b->text().isEmpty()));
  }
  check("window_toolbar_round_single_row",roundRow);
+ bool compact=roundRow;
+ for(auto*b:toolbarButtons)compact&=b->height()<=36&&(b==zoomReadout||b->iconSize().width()*3>=b->width()*2);
+ check("window_toolbar_dense_icons",compact);
+ // Sample painted surfaces rather than merely testing stylesheet strings.
+ auto *sampleCard=node(first);
+ auto cardImage=sampleCard?sampleCard->grab().toImage():QImage{};
+ auto distance=[](QColor a,QColor b){return qAbs(a.red()-b.red())+qAbs(a.green()-b.green())+qAbs(a.blue()-b.blue());};
+ bool contrast=false;
+ if(!cardImage.isNull()){
+  const auto pal=v->palette();
+  const auto base=pal.color(QPalette::Base),window=pal.color(QPalette::Window);
+  QColor canvas(qRound(window.red()*.65+base.red()*.35),qRound(window.green()*.65+base.green()*.35),qRound(window.blue()*.65+base.blue()*.35));
+  const auto body=cardImage.pixelColor(4,cardImage.height()/2);
+  const auto header=cardImage.pixelColor(5,12);
+  blog(LOG_INFO,"CARD_CONTRAST canvas=%s body=%s header=%s",qPrintable(canvas.name()),qPrintable(body.name()),qPrintable(header.name()));
+  contrast=distance(body,canvas)>=45&&distance(header,body)>=24;
+ }
+ check("window_node_surface_contrast",contrast);
+
 
 
  v->centerOn(titlePoint(first)+QPointF(0,120));

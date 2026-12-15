@@ -1,5 +1,6 @@
 #pragma once
 #include <QPushButton>
+#include <QApplication>
 #include <QStyle>
 #include <QStyleOptionButton>
 #include <QImage>
@@ -22,8 +23,8 @@ namespace augment {
 inline QIcon graphGlyph(const QWidget *w,const QString &id,const QColor &ink){
     QIcon result;
     for(qreal dpr:{1.,2.,w->devicePixelRatioF()})for(auto mode:{QIcon::Normal,QIcon::Active,QIcon::Selected,QIcon::Disabled}){
-        QPixmap pix(qRound(16*dpr),qRound(16*dpr));pix.setDevicePixelRatio(dpr);pix.fill(Qt::transparent);
-        QPainter p(&pix);p.setRenderHint(QPainter::Antialiasing);p.scale(16./24,16./24);
+        QPixmap pix(qRound(24*dpr),qRound(24*dpr));pix.setDevicePixelRatio(dpr);pix.fill(Qt::transparent);
+        QPainter p(&pix);p.setRenderHint(QPainter::Antialiasing);p.scale(1.,1.);
         auto group=mode==QIcon::Disabled?QPalette::Disabled:QPalette::Active;
         auto color=mode==QIcon::Disabled?w->palette().color(group,QPalette::ButtonText):ink;
         p.setPen(QPen(color,1.8,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));p.setBrush(Qt::NoBrush);
@@ -54,11 +55,13 @@ public:
         if(refreshing_)return;refreshing_=true;
         // One common diameter accommodates the percentage readout as well
         // as native icons. Density/font changes never squeeze the circle.
-        const int base=qMax(28,qMax(fontMetrics().horizontalAdvance("200%")+6,fontMetrics().height()+10));
+        const int base=qMax(30,QFontMetrics(QApplication::font()).height()+8);
         const int side=base+(base%2);
-        const auto sheet=QString("QPushButton { margin: 0px; padding: 0px; border-radius: %1px; }").arg(side/2);
+        const int iconSide=side*3/4;
+        const auto sheet=QString("QPushButton { margin: 0px; padding: 0px; min-height: 0px; min-width: 0px; border-radius: %1px; icon-size: %2px; font-size: %3px; }").arg(side/2).arg(iconSide).arg(qMax(10,side/3));
         if(styleSheet()!=sheet)setStyleSheet(sheet);
         if(minimumSize()!=QSize(side,side)||maximumSize()!=QSize(side,side))setFixedSize(side,side);
+        if(iconSize()!=QSize(iconSide,iconSide))setIconSize(QSize(iconSide,iconSide));
         refreshGlyph();refreshing_=false;
     }
 protected:

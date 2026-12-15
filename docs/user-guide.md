@@ -1039,8 +1039,12 @@ closed automatically. The Filters tab includes the existing List/Graph
 switch. The setting is off by default and supported for ordinary inputs
 and scenes.
 
+Cards use contrasting theme-derived body surfaces, stronger outlines,
+and more saturated media or custom-color headers with accent strips.
+Bypassed cards remain dimmed at 72% opacity, while ports remain visible.
+
 The graph controllers occupy one horizontal row of equal-width/height
-circular buttons. Hover for each action's name. Native OBS assets are
+circular buttons (normally 30 logical pixels, scaling up with the application font). Icons occupy about three quarters of the button diameter. Hover for each action's name. Native OBS assets are
 used wherever appropriate; graph-specific icons use the theme's actual
 button-label ink. The zoom percentage remains a clickable number. In
 narrow windows the toolbar scrolls horizontally instead of compressing
@@ -1060,14 +1064,16 @@ cadence. Switching to List or disabling the monitor restores its original
 parent, layout and constraints. No separate capture or readback runs in
 this host, and the monitor is not suspended simply because OBS is live.
 It follows the graph zoom and position, and hides if its native surface
-would be clipped, too small, covered by the minimap, or interfere with a
-node/wire drag. The toggle is session-local.
+would be clipped, too small, or covered by the minimap. Preview display
+is suspended during canvas panning, node/wire dragging and zooming; it
+resumes after 180 ms of quiet time when visible. This does not pause
+the underlying source or broadcast. The toggle is session-local.
 
 Source Inspector has no native List-mode preview to borrow. Its optional
 monitor retains the separate bounded capture of already-showing video,
 up to four frames per second within 256 × 144 pixels, preserving aspect
 ratio. That capture pauses while outputs are active and skips hidden,
-offscreen and active-drag monitors; it never activates a source. Both
+offscreen monitors and the same navigation gestures and quiet period; it never activates a source. Both
 hosts show the selected source after its filters, not OBS Program.
 
 

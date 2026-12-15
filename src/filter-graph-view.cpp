@@ -203,12 +203,17 @@ public:
 protected:
  void paintEvent(QPaintEvent*)override{
   QPainter p(this);p.setRenderHint(QPainter::Antialiasing);
-  const auto pal=palette();const auto base=mix(pal.color(QPalette::Base),pal.color(QPalette::Window),.24);
-  const auto edge=mix(base,pal.color(QPalette::Text),.18);
+  const auto pal=palette();
+  // Lift cards away from the canvas in both dark and light palettes,
+  // without replacing custom accents or compromising control text.
+  const auto canvas=mix(pal.color(QPalette::Window),pal.color(QPalette::Base),.35);
+  const auto ink=pal.color(QPalette::Text);
+  const auto base=mix(canvas,ink,.16);
+  const auto edge=mix(base,ink,.38);
   const bool selected=property("amGraphSelected").toBool(),bypassed=property("amGraphBypassed").toBool();
   const auto custom=property("amGraphColor").value<QColor>();
   const QColor accent=custom.isValid()?custom:socketColor(pal,media_&OBS_SOURCE_VIDEO?OBS_SOURCE_VIDEO:media_&OBS_SOURCE_AUDIO?OBS_SOURCE_AUDIO:0);
-  const QColor header=mix(mix(base,pal.color(QPalette::Button),.56),accent,custom.isValid()?(bypassed?.12:.30):(bypassed?.025:.12));
+  const QColor header=mix(base,accent,custom.isValid()?(bypassed?.25:.48):(bypassed?.20:.36));
   QRectF bounds=QRectF(rect()).adjusted(.8,.8,-.8,-.8);
   QPainterPath shape;shape.addRoundedRect(bounds,9,9);
   p.fillPath(shape,base);p.save();p.setClipPath(shape);
@@ -216,10 +221,11 @@ protected:
   if(bar){
    const qreal bottom=bar->geometry().bottom()+2;
    p.fillRect(QRectF(0,0,width(),bottom),header);
-   p.setPen(QPen(mix(header,pal.color(QPalette::Text),.12),1));p.drawLine(QPointF(0,bottom),QPointF(width(),bottom));
+   p.fillRect(QRectF(0,0,4,bottom),accent);
+   p.setPen(QPen(mix(header,ink,.28),1.5));p.drawLine(QPointF(0,bottom),QPointF(width(),bottom));
   }
   p.restore();
-  p.setPen(QPen(selected?pal.color(QPalette::Highlight):edge,selected?2:1));p.setBrush(Qt::NoBrush);p.drawPath(shape);
+  p.setPen(QPen(selected?pal.color(QPalette::Highlight):edge,selected?2.5:1.6));p.setBrush(Qt::NoBrush);p.drawPath(shape);
  }
 private:
  uint32_t media_;
@@ -478,6 +484,15 @@ public:
   else timer_.setInterval(250);
   if(!timer_.isActive())timer_.start();
  }
+ void suspend(){
+  if(!enabled)return;
+  quiet_.restart();
+  if(mounted&&native)native->hide();
+ }
+ bool interacting()const{
+  return view_->middlePanning_||!view_->dragId_.isEmpty()||!view_->wireTag_.isEmpty()||
+         (quiet_.isValid()&&quiet_.elapsed()<180);
+ }
  void syncNative(){
   if(!mounted||!native)return;
   if(!enabled||!label||!view_->isVisible()||view_->rebuilding_||exiting_.load()){
@@ -490,14 +505,14 @@ public:
   // when clipped, too small, or under the minimap instead of covering UI.
   if(rect.width()<24||rect.height()<14||!view_->viewport()->rect().contains(rect)||
      (view_->minimap_&&view_->minimap_->isVisible()&&view_->minimap_->geometry().intersects(rect))||
-     !view_->dragId_.isEmpty()||!view_->wireTag_.isEmpty()){
+     interacting()){
    native->hide();return;
   }
   if(native->geometry()!=rect)native->setGeometry(rect);
   if(native->isHidden()){native->show();native->raise();}
  }
  void stop(){
-  timer_.stop();restore();
+  timer_.stop();quiet_.invalidate();restore();
   if(render_||stage_){
    obs_enter_graphics();
    if(stage_)gs_stagesurface_destroy(stage_);
@@ -509,6 +524,7 @@ public:
 private:
  FilterGraphView *view_;
  QTimer timer_;
+ QElapsedTimer quiet_;
  gs_texrender_t *render_=nullptr;
  gs_stagesurf_t *stage_=nullptr;
  QSize stageSize_;
@@ -535,7 +551,7 @@ private:
      obs_frontend_replay_buffer_active()||obs_frontend_virtualcam_active()){
    status("Preview paused · OBS output active");return;
   }
-  if(view_->rebuilding_||view_->middlePanning_||!view_->dragId_.isEmpty()||!view_->wireTag_.isEmpty())return;
+  if(view_->rebuilding_||interacting())return;
   auto *proxy=label->window()->graphicsProxyWidget();
   if(!proxy||!view_->viewport()->rect().intersects(view_->mapFromScene(proxy->mapToScene(proxy->subWidgetRect(label))).boundingRect()))return;
   OBSSourceAutoRelease source=obs_get_source_by_uuid(view_->owner_.toUtf8().constData());
@@ -583,8 +599,8 @@ FilterGraphView::FilterGraphView(QWidget*parent,QString layoutFile):QGraphicsVie
  setResizeAnchor(AnchorViewCenter);setAlignment(Qt::AlignHCenter|Qt::AlignTop);
  setMinimumSize(100,120);setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Expanding);
  minimap_=new MiniMap(this);
- connect(horizontalScrollBar(),&QScrollBar::valueChanged,this,[this]{updateMinimap();});
- connect(verticalScrollBar(),&QScrollBar::valueChanged,this,[this]{updateMinimap();});
+ connect(horizontalScrollBar(),&QScrollBar::valueChanged,this,[this]{if(outputPreview_)outputPreview_->suspend();updateMinimap();});
+ connect(verticalScrollBar(),&QScrollBar::valueChanged,this,[this]{if(outputPreview_)outputPreview_->suspend();updateMinimap();});
  setToolTip("Drag matching ports to insert filters. Drag empty canvas or middle-drag anywhere to pan; middle-click a node header to fold; wheel to zoom. Double-click a node in overview to focus it.");
 }
 FilterGraphView::~FilterGraphView(){
@@ -1093,7 +1109,7 @@ void FilterGraphView::rebuild(bool retainCards,const QSet<QString>&discard){
   if(!proxy){applyCardPalette(w,palette());w->ensurePolished();w->adjustSize();proxy=addNodeProxy(scene(),w);}
   // Bypass changes presentation, not editability or native processing order.
   // Dim the complete proxy, including child widgets styled by OBS themes.
-  proxy->setOpacity(enabled?1.0:.60);
+  proxy->setOpacity(enabled?1.0:.72);
   proxy->setData(6,id);
   const QPointF autoPos(horizontal_?x:margin,horizontal_?chainTop:y);
   proxy->setPos(freeLayout_&&!id.isEmpty()?positions_.value(id,autoPos):autoPos);
@@ -1107,9 +1123,9 @@ void FilterGraphView::rebuild(bool retainCards,const QSet<QString>&discard){
    QRectF handle(r.center().x()-23-(horizontal_?0:65),r.top()-8,46,12);
    QPainterPath gripPath;gripPath.addRoundedRect(handle,5,5);
    auto*grip=pathItem("grip:"+id,gripPath,QPen(outline),QBrush(mix(colors.color(QPalette::Base),colors.color(QPalette::Button),.55)));
-   grip->setOpacity(enabled?1.0:.60);grip->setData(0,"am-drag:"+id);grip->setZValue(4);grip->setCursor(Qt::OpenHandCursor);
+   grip->setOpacity(enabled?1.0:.72);grip->setData(0,"am-drag:"+id);grip->setZValue(4);grip->setCursor(Qt::OpenHandCursor);
    grip->setToolTip(freeLayout_?"Drag to position this node (processing order unchanged)":"Drag to reorder this native filter");
-   for(int j=-1;j<=1;j++){auto*line=lineItem("grip-line:"+id+":"+QString::number(j),QLineF(handle.center().x()+j*7,handle.center().y()-2,handle.center().x()+j*7,handle.center().y()+2),QPen(colors.color(QPalette::Text),1.4,Qt::SolidLine,Qt::RoundCap));line->setOpacity(enabled?1.0:.60);line->setZValue(5);line->setData(0,"am-drag:"+id);}
+   for(int j=-1;j<=1;j++){auto*line=lineItem("grip-line:"+id+":"+QString::number(j),QLineF(handle.center().x()+j*7,handle.center().y()-2,handle.center().x()+j*7,handle.center().y()+2),QPen(colors.color(QPalette::Text),1.4,Qt::SolidLine,Qt::RoundCap));line->setOpacity(enabled?1.0:.72);line->setZValue(5);line->setData(0,"am-drag:"+id);}
   }
   if(id.isEmpty())anchors_.append(r);
   const bool video=(media&OBS_SOURCE_VIDEO)!=0,audio=(media&OBS_SOURCE_AUDIO)!=0;
@@ -1275,13 +1291,14 @@ void FilterGraphView::rebuild(bool retainCards,const QSet<QString>&discard){
  updateMinimap();
 }
 void FilterGraphView::fitWidth(){
+ if(outputPreview_)outputPreview_->suspend();
  autoFit_=true;resetCanvasExtent();resetTransform();
  const qreal width=(horizontal_||freeLayout_||!auxiliary_.isEmpty())?cardWidth+2*margin:scene()->sceneRect().width();if(width>0){const qreal ratio=std::clamp((viewport()->width()-6.0)/width,0.5,1.0);scale(ratio,ratio);}
  updateMinimap();
 }
 void FilterGraphView::fitAll(){
  if(scene()->sceneRect().isEmpty())return;
- cancelDrag();autoFit_=false;resetCanvasExtent();resetTransform();
+ cancelDrag();outputPreview_->suspend();autoFit_=false;resetCanvasExtent();resetTransform();
  const QRectF r=scene()->sceneRect();
  const qreal ratio=std::clamp(std::min((viewport()->width()-12.0)/r.width(),(viewport()->height()-12.0)/r.height()),0.0001,1.0);
  scale(ratio,ratio);centerOn(r.center());updateMinimap();
@@ -1289,7 +1306,7 @@ void FilterGraphView::fitAll(){
 void FilterGraphView::focusSelected(){focusNode(selected_);}
 void FilterGraphView::focusNode(const QString&id){
  if(!bounds_.contains(id))return;
- cancelDrag();autoFit_=false;resetCanvasExtent();resetTransform();
+ cancelDrag();outputPreview_->suspend();autoFit_=false;resetCanvasExtent();resetTransform();
  const auto r=bounds_.value(id).adjusted(-10,-22,10,10);
  const qreal ratio=std::clamp((viewport()->width()-20.0)/r.width(),0.5,1.0);
  scale(ratio,ratio);
@@ -1420,6 +1437,7 @@ void FilterGraphView::zoomBy(double ratio){zoomAt(ratio,viewport()->rect().cente
 void FilterGraphView::actualSize(){if(transform().m11()>0)zoomBy(1./transform().m11());}
 void FilterGraphView::zoomAt(double ratio,QPoint pos){
  if(middlePanning_||!dragId_.isEmpty()||!wireTag_.isEmpty()||!std::isfinite(ratio)||ratio<=0||transform().m11()<=0)return;
+ outputPreview_->suspend();
  const auto anchor=mapToScene(pos);
  const auto target=std::clamp(transform().m11()*ratio,0.0001,2.0);autoFit_=false;
  const auto previousAnchor=transformationAnchor();
@@ -1524,6 +1542,7 @@ void FilterGraphView::hideEvent(QHideEvent*e){cancelDrag();outputPreview_->stop(
 void FilterGraphView::showEvent(QShowEvent*e){QGraphicsView::showEvent(e);outputPreview_->start();}
 void FilterGraphView::cancelDrag(){
  if(dragId_.isEmpty()&&wireTag_.isEmpty()&&!middlePanning_)return;
+ if(outputPreview_)outputPreview_->suspend();
  middlePanning_=false;panButton_=Qt::NoButton;middleMoved_=false;middleHeader_.clear();
  placing_=false;wireTag_.clear();wireHover_.clear();dragId_.clear();dragOwner_.clear();dragOrder_.clear();dropIndex_=-1;updatePortHighlights();viewport()->unsetCursor();viewport()->update();
 }
@@ -1572,6 +1591,7 @@ QString FilterGraphView::nodeAt(QPoint pos)const{
 void FilterGraphView::beginNodeDrag(const QString&id,QMouseEvent*e){
  if(!bounds_.contains(id)||(id.startsWith("@")&&!freeLayout_)){e->accept();return;}
  if(!id.startsWith("@")){if(select)select(owner_,id);setSelected(id);}
+ outputPreview_->suspend();
  dragId_=id;dragOwner_=owner_;dragStart_=e->position().toPoint();dragOrder_.clear();
  for(const auto&r:rows_)dragOrder_.append(r.id);
  dropIndex_=dragOrder_.indexOf(id);placing_=freeLayout_;
@@ -1579,7 +1599,7 @@ void FilterGraphView::beginNodeDrag(const QString&id,QMouseEvent*e){
  setFocus(Qt::MouseFocusReason);viewport()->setCursor(Qt::ClosedHandCursor);e->accept();
 }
 void FilterGraphView::beginPan(QMouseEvent*e){
- cancelDrag();middlePanning_=true;panButton_=e->button();middleMoved_=false;
+ cancelDrag();outputPreview_->suspend();middlePanning_=true;panButton_=e->button();middleMoved_=false;
  middleStart_=panLast_=e->position().toPoint();
  middleHeader_=panButton_==Qt::MiddleButton?headerAt(middleStart_):QString{};
  setFocus(Qt::MouseFocusReason);viewport()->setCursor(Qt::ClosedHandCursor);e->accept();
@@ -1666,6 +1686,7 @@ void FilterGraphView::mousePressEvent(QMouseEvent*e){
  if(e->button()==Qt::LeftButton){
   const auto port=portAt(e->position().toPoint());
   if(!port.isEmpty()){
+   outputPreview_->suspend();
    wireTag_=port;wireHover_.clear();wireCursor_=ports_.value(port);
    dragOwner_=owner_;dragStart_=e->position().toPoint();dragOrder_.clear();
    for(const auto&r:rows_)dragOrder_.append(r.id);
