@@ -1283,11 +1283,16 @@ void FilterGraphView::fitAll(){
 void FilterGraphView::focusSelected(){
  if(!bounds_.contains(selected_))return;
  cancelDrag();autoFit_=false;resetCanvasExtent();resetTransform();
- const auto r=bounds_.value(selected_);
+ const auto r=bounds_.value(selected_).adjusted(-10,-22,10,10);
  const qreal ratio=std::clamp((viewport()->width()-20.0)/r.width(),0.5,1.0);
- scale(ratio,ratio);centerOn(r.center());
- // Prefer the node's header when its settings extend past the viewport.
- if(r.height()*ratio>viewport()->height())centerOn(r.center().x(),r.top()+viewport()->height()/(2*ratio)-8);
+ scale(ratio,ratio);
+ // Include the grip above the card and some breathing room. When a
+ // tall card just fits, centering its bare body can clip its header.
+ // Use the navigation extent so scroll limits never defeat focus.
+ QPointF center=r.center();
+ if(r.height()*ratio>viewport()->height()-12)
+  center.setY(r.top()+(viewport()->height()/2.-6.)/ratio);
+ centerCanvas(center);
  updateMinimap();
 }
 bool FilterGraphView::placementClear(const QString&id,const QPointF&pos)const{

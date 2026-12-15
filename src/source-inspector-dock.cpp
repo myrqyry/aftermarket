@@ -139,33 +139,33 @@ SourceInspectorDock::SourceInspectorDock(QMainWindow *main,QString presetFile,st
  });
  search_=new QLineEdit(this);search_->setPlaceholderText("Search filters…");search_->setClearButtonEnabled(true);
  auto *viewRow=new QHBoxLayout;viewRow->addWidget(search_,1);
- graphToggle_=new QPushButton("Graph",this);graphToggle_->setObjectName("aftermarket-inspect-filter-graph-toggle");graphToggle_->setCheckable(true);graphController(graphToggle_,"Switch native filter list / graph");viewRow->addWidget(graphToggle_);root->addLayout(viewRow);
+ graphToggle_=new GraphControllerButton("",this);graphToggle_->setObjectName("aftermarket-inspect-filter-graph-toggle");graphToggle_->setCheckable(true);graphModeButton(graphToggle_,false);viewRow->addWidget(graphToggle_);root->addLayout(viewRow);
 
  filterList_=new QListWidget(this);filterList_->setObjectName("aftermarket-inspect-filter-list");root->addWidget(filterList_,1);
  filterGraph_=new FilterGraphView(this,QFileInfo(presetFile).dir().filePath("filter-graph-layouts.json"));root->addWidget(filterGraph_,1);filterGraph_->hide();
- graphToolbar_=new QWidget(this);auto *graphRows=new QVBoxLayout(graphToolbar_);graphRows->setContentsMargins(0,0,0,0);graphRows->setSpacing(3);
- auto *graphTools=new QHBoxLayout;graphTools->setSpacing(3);graphRows->addLayout(graphTools);
- auto *layoutTools=new QHBoxLayout;layoutTools->setSpacing(3);graphRows->addLayout(layoutTools);
- auto make=[&](QHBoxLayout *row,const QString &text,const QString &key,const QString &tip,const QString &asset=QString()){
-  auto *b=new CompactActionButton(text,graphToolbar_);b->setObjectName("aftermarket-filter-graph-"+key);
-  graphController(b,tip,asset);row->addWidget(b);return b;
+ auto *scroll=new GraphToolbarScroll(this);graphToolbar_=scroll;
+ auto *rowWidget=new QWidget;auto *graphTools=new QHBoxLayout(rowWidget);graphTools->setContentsMargins(0,0,0,0);graphTools->setSpacing(3);
+ scroll->setRow(rowWidget);auto *layoutTools=graphTools;
+ auto make=[&](QHBoxLayout *row,const QString &text,const QString &key,const QString &tip,const QString &asset=QString(),const QString &glyph=QString()){
+  auto *b=new GraphControllerButton(text,rowWidget);b->setObjectName("aftermarket-filter-graph-"+key);
+  graphController(b,tip,asset,glyph);row->addWidget(b);return b;
  };
  auto *zoomOut=make(graphTools,"","zoom-out","Zoom out (centered)","minus");
  auto *zoom=make(graphTools,"100%","zoom-level","Current zoom · click to reset to 100%");
  auto *zoomIn=make(graphTools,"","zoom-in","Zoom in (centered)","plus");
- auto *fit=make(graphTools,"Fit node","fit-node","Fit node width at editable scale");
- auto *fitAll=make(graphTools,"Fit all","fit-all","Fit entire graph in view");
- auto *focusNode=make(graphTools,"Focus","focus","Focus selected filter");
- auto *map=make(graphTools,"Map","map","Toggle graph minimap");map->setCheckable(true);
- graphTools->addStretch();
- auto *direction=make(layoutTools,"Vertical","direction","Switch flow direction");direction->setCheckable(true);graphDirection(direction,false);
- auto *freeLayout=make(layoutTools,"Free","free","Free node placement without changing processing order");freeLayout->setCheckable(true);
+ auto *fit=make(graphTools,"","fit-node","Fit node width at editable scale",{},"fit-node");
+ auto *fitAll=make(graphTools,"","fit-all","Fit entire graph in view",{},"fit-all");
+ auto *focusNode=make(graphTools,"","focus","Focus selected filter",{},"focus");
+ auto *map=make(graphTools,"","map","Toggle graph minimap",{},"map");map->setCheckable(true);
+ graphTools->addSpacing(4);
+ auto *direction=make(layoutTools,"","direction","Switch flow direction");direction->setCheckable(true);graphDirection(direction,false);
+ auto *freeLayout=make(layoutTools,"","free","Free node placement without changing processing order",{},"free");freeLayout->setCheckable(true);
  auto *resetLayout=make(layoutTools,"","reset","Reset saved node positions","revert");
- auto *tidy=make(layoutTools,"Tidy","tidy","Separate overlapping cards without changing filter order");tidy->setEnabled(false);
- auto *overview=make(layoutTools,"Overview","overview","Compact signal-flow overview");overview->setCheckable(true);
+ auto *tidy=make(layoutTools,"","tidy","Separate overlapping cards without changing filter order",{},"tidy");tidy->setEnabled(false);
+ auto *overview=make(layoutTools,"","overview","Compact signal-flow overview",{},"overview");overview->setCheckable(true);
  auto *reload=make(layoutTools,"","reload","Reload node settings and property metadata","refresh");
  layoutTools->addStretch();
- root->addWidget(graphToolbar_);graphToolbar_->hide();
+ viewRow->insertWidget(1,graphToolbar_,1);graphToolbar_->hide();
  connect(zoomOut,&QPushButton::clicked,this,[this]{filterGraph_->zoomBy(1/1.2);});
  connect(zoomIn,&QPushButton::clicked,this,[this]{filterGraph_->zoomBy(1.2);});
  connect(zoom,&QPushButton::clicked,this,[this]{filterGraph_->actualSize();});
@@ -183,7 +183,7 @@ SourceInspectorDock::SourceInspectorDock(QMainWindow *main,QString presetFile,st
  connect(overview,&QPushButton::toggled,this,[this](bool on){filterGraph_->setOverview(on);});
  connect(reload,&QPushButton::clicked,this,[this]{filterGraph_->reload();});
  filterGraph_->layoutFeedback=[this](const QString&message){label(feedback_,message);};
- connect(graphToggle_,&QPushButton::toggled,this,[this,transformArea](bool graph){
+ connect(graphToggle_,&QPushButton::toggled,this,[this,transformArea,viewRow,layoutTools](bool graph){
   if(graph&&editor_->dirty()){
    QSignalBlocker blocker(graphToggle_);graphToggle_->setChecked(false);
    label(feedback_,"Apply or discard the transform draft before switching to graph.");return;
@@ -191,8 +191,10 @@ SourceInspectorDock::SourceInspectorDock(QMainWindow *main,QString presetFile,st
   if(graph)search_->clear();
   transformArea->setVisible(!graph);detail_->setVisible(!graph);usageButton_->setVisible(!graph);usage_->setVisible(!graph);
 
-  search_->setVisible(!graph);filterList_->setVisible(!graph);filterGraph_->setVisible(graph);graphToolbar_->setVisible(graph);
-  graphToggle_->setText(graph?"List":"Graph");
+  search_->setVisible(!graph);filterList_->setVisible(!graph);filterGraph_->setVisible(graph);
+  if(graph)layoutTools->addWidget(graphToggle_);else viewRow->addWidget(graphToggle_);
+  graphToolbar_->setVisible(graph);graphToggle_->show();
+  graphModeButton(graphToggle_,graph);
   if(graph){updateFilterGraph();filterGraph_->fitWidth();}
  });
  filterGraph_->select=[this](const QString&owner,const QString&id){

@@ -1,5 +1,9 @@
 # Active work
 
+## 2026-12-14 — Circular single-row graph controllers
+
+User screenshot requested icon-only single row with circles, no oval compression. Both graph hosts share fixed square diameter responsive to font/theme; native OBS icon classes retained, graph-specific glyphs sample actual styled label ink. Zoom percentage remains text. Single horizontal scrolling row includes List/Graph switch, with no wrapping/compression; dock validated at 420px including access to last button. Fixed focus clipping exposed by larger canvas using padded node bounds and independent navigation extent. RED native row check; GREEN final native Colorway FluffyDark 78/78, Source Inspector 113/113, CTests 61/61. Screenshot /tmp/am-filter-graph.Ej2Ks6/native-graph-minimap.png inspected, all 16 native controls 44x44 aligned in test theme. Logs /tmp/am-round-toolbar-{red,green2,final-native,dock2,final-tests}.log. No install/push.
+
 ## 2026-12-14 — Native graph controller toolbar
 
 User clarified toolbar zoom/fit/graph controls and correct OBS assets. Both graph hosts now use shared OBS btn-tool and icon-* theme classes with built-in resource fallback, matching theme-specific plus/minus, orientation, revert, refresh and trash art. Fit node / Fit all / Focus / Map labels remain where no exact native asset exists. Orientation shows current flow; centered toolbar zoom, cursor-anchored wheel zoom, live clickable percentage (100% reset), Source Inspector Map parity. RED four toolbar behavior checks; GREEN 76/76 default native run, 77/77 Colorway FluffyDark native run including exact icon pixmap comparison, 61/61 CTests. Native screenshots /tmp/am-filter-graph.6uvTw8/native-graph.png and /tmp/am-filter-graph.eZoGka/native-graph.png. Logs /tmp/am-toolbar-{red,green,colorway,ctest}.log. Source Inspector shares controller code but no separate final native run. No install/push.

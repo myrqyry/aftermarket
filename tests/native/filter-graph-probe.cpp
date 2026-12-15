@@ -39,6 +39,7 @@ Q_DECLARE_METATYPE(OBSSource);
 #include <QToolButton>
 #include <QPointer>
 #include <QScrollBar>
+#include <QScrollArea>
 #include <QPushButton>
 #include <QDoubleSpinBox>
 #include <QCheckBox>
@@ -699,7 +700,7 @@ static void nativeWindowProbe(){
  auto*toolbarIn=dlg->findChild<QPushButton*>("aftermarket-native-filter-graph-zoom-in");
  auto*zoomReadout=dlg->findChild<QPushButton*>("aftermarket-native-filter-graph-zoom-level");
  if(fit)fit->click();wait(100);
- check("window_toolbar_state",dir&&dir->isChecked()&&dir->text()=="Horizontal"&&zoomReadout&&zoomReadout->text()=="100%"&&toolbarOut&&toolbarIn&&toolbarOut->height()==toolbarIn->height()&&!fit->toolTip().isEmpty());
+ check("window_toolbar_state",dir&&dir->isChecked()&&dir->text().isEmpty()&&dir->toolTip().startsWith("Horizontal flow")&&zoomReadout&&zoomReadout->text()=="100%"&&toolbarOut&&toolbarIn&&toolbarOut->height()==toolbarIn->height()&&!fit->toolTip().isEmpty());
  auto *reloadButton=dlg->findChild<QPushButton*>("aftermarket-native-filter-graph-reload");
  auto *removeButton=dlg->findChild<QPushButton*>("aftermarket-native-filter-graph-remove");
  auto *addButton=dlg->findChild<QPushButton*>("aftermarket-native-filter-graph-add");
@@ -711,6 +712,18 @@ static void nativeWindowProbe(){
   return true;
  };
  check("window_toolbar_native_assets",themedAsset(toolbarOut,"minus")&&themedAsset(toolbarIn,"plus")&&themedAsset(dir,"layout-horizontal")&&themedAsset(reset,"revert")&&themedAsset(reloadButton,"refresh")&&themedAsset(removeButton,"trash")&&themedAsset(addButton,"plus"));
+ QList<QPushButton*> toolbarButtons;
+ for(auto key:{"zoom-out","zoom-level","zoom-in","fit","all","focus","map","direction","free","reset","tidy","overview","reload","add","remove","toggle"})
+  if(auto *b=dlg->findChild<QPushButton*>(QString("aftermarket-native-filter-graph-")+key))toolbarButtons.append(b);
+ bool roundRow=toolbarButtons.size()==16;
+ const int y=toolbarOut?toolbarOut->mapToGlobal(toolbarOut->rect().center()).y():-1;
+ for(auto *b:toolbarButtons){
+  blog(LOG_INFO,"ROUND_BUTTON %s %dx%d y=%d icon=%d text=%s",b->objectName().toUtf8().constData(),b->width(),b->height(),b->mapToGlobal(b->rect().center()).y(),!b->icon().isNull(),b->text().toUtf8().constData());
+  roundRow&=b->width()==b->height()&&b->height()>=24&&qAbs(b->mapToGlobal(b->rect().center()).y()-y)<=1&&
+   !b->toolTip().isEmpty()&&(b==zoomReadout||(!b->icon().isNull()&&b->text().isEmpty()));
+ }
+ check("window_toolbar_round_single_row",roundRow);
+
 
  v->centerOn(titlePoint(first)+QPointF(0,120));
  const auto toolbarCenter=v->mapToScene(v->viewport()->rect().center());
@@ -1258,6 +1271,26 @@ static void run(){
  if(direction)direction->click();wait(250);
  check("horizontal_layout",v&&direction&&v->sceneRect().width()>1000);
  d->setFloating(true);d->resize(1100,700);wait(300);
+ auto *toolbar=d->findChild<QScrollArea*>("aftermarket-graph-toolbar-scroll");
+ auto *toolbarToggle=d->findChild<QPushButton*>("aftermarket-inspect-filter-graph-toggle");
+ auto checkToolbar=[&]{
+  if(!toolbar||!toolbarToggle||!toolbar->widget()->isAncestorOf(toolbarToggle))return false;
+  auto buttons=toolbar->widget()->findChildren<QPushButton*>();
+  if(buttons.size()!=14)return false;
+  const int y=toolbarToggle->mapToGlobal(toolbarToggle->rect().center()).y();
+  for(auto *b:buttons)if(b->width()!=b->height()||b->height()<24||qAbs(b->mapToGlobal(b->rect().center()).y()-y)>1)return false;
+  return true;
+ };
+ bool wideRow=checkToolbar();
+ d->resize(420,700);wait(300);
+ const bool narrowRow=checkToolbar();
+ const bool scrollable=toolbar&&toolbar->horizontalScrollBar()->maximum()>0;
+ if(toolbar&&scrollable){toolbar->horizontalScrollBar()->setValue(toolbar->horizontalScrollBar()->maximum());wait(100);}
+ bool lastVisible=toolbar&&toolbarToggle&&toolbar->viewport()->rect().contains(toolbarToggle->mapTo(toolbar->viewport(),toolbarToggle->rect().center()));
+ blog(LOG_INFO,"GRAPH_TOOLBAR_DOCK width=%d wide=%d narrow=%d scroll=%d last=%d",d->width(),wideRow,narrowRow,scrollable,lastVisible);
+ check("toolbar_single_row_overflow",wideRow&&narrowRow&&scrollable&&lastVisible);
+ if(toolbar)toolbar->horizontalScrollBar()->setValue(0);
+ d->resize(1100,700);wait(300);
  // Drive actual viewport mouse events from a node grip to a later node.
  auto grip=[&](obs_source_t*f){
   if(v)for(auto*item:v->scene()->items())if(item->data(0).toString()=="am-drag:"+QString::fromUtf8(obs_source_get_uuid(f)))return item;
@@ -1486,6 +1519,8 @@ static void run(){
  auto*chosen=qobject_cast<QPushButton*>(findFor(first,"select"));
  if(chosen)chosen->click();
  if(focusNode)focusNode->click();wait(200);
+ const auto focusedPoint=v->mapFromScene(position(first));
+ blog(LOG_INFO,"GRAPH_FOCUS viewport=%dx%d grip=%d,%d scale=%f",v->viewport()->width(),v->viewport()->height(),focusedPoint.x(),focusedPoint.y(),v->transform().m11());
  check("focus_selected",focusNode&&chosen&&v->transform().m11()>=.75&&v->viewport()->rect().contains(v->mapFromScene(position(first))));
  // Middle-button pan works even over a property widget and never edits it.
  auto*controlPan=qobject_cast<QDoubleSpinBox*>(findFor(first,"property-gamma"));

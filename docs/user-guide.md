@@ -1018,15 +1018,22 @@ graph mode; apply or discard a pending transform draft before switching.
 | Middle-click node header | Fold or expand settings without changing filter order, bypass or typed connections. A middle drag from the header pans instead. |
 | Free / Tidy / Reset | Position cards independently in both axes, repair overlaps, or reset saved positions. Native Filters opens with Free enabled; Source Inspector retains its automatic-layout default. |
 | Reload | Refresh settings and property metadata. |
-| Horizontal / Vertical | Shows the current flow direction. Click to switch. Toolbar icons and states use the active OBS theme. |
+| Horizontal / Vertical | The orientation icon and tooltip show the current flow direction. Click to switch. Toolbar icons and states use the active OBS theme. |
 | Add filter… / Remove selected… | Search compatible filter names/IDs and press Enter to add, or confirm undoable removal. |
 | Right-click empty canvas | Add a filter node, fit the graph, toggle the minimap, or tidy when Free is active. |
 | Right-click node title | Focus, open native properties, choose/reset node accent color, or confirm removal. |
 | Drag node title or grip | Reorder in automatic layout, move visually in Free mode. Below 50% zoom, the entire node body is a drag handle. |
 | Plugin action buttons | Invoke the plugin's declared native action, after checking the current filter, property visibility, enabled state and settings revision. URL buttons remain in the native editor. |
-
 | Native Filters… | Return to List and open the selected node's complete native editor. |
 | Output → Preview | Toggle a small live monitor of the selected source after its complete native filter chain. Also available from the canvas context menu. |
+
+The graph controllers occupy one horizontal row of equal-width/height
+circular buttons. Hover for each action's name. Native OBS assets are
+used wherever appropriate; graph-specific icons use the theme's actual
+button-label ink. The zoom percentage remains a clickable number. In
+narrow windows the toolbar scrolls horizontally instead of compressing
+or wrapping its controls; scroll to the right to reach List mode.
+
 
 Native plugin actions are not ordinary value edits: their callbacks can
 perform plugin-defined work, and OBS's callback return value requests a
