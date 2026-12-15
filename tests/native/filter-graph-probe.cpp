@@ -795,6 +795,51 @@ static void nativeWindowProbe(){
  send(QEvent::MouseButtonRelease,smallEnd,Qt::LeftButton,Qt::NoButton);wait(350);
  blog(LOG_INFO,"LOWZOOM after scale=%f delta=%f native=%d gamma=%f",v->transform().m11(),titlePoint(first).y()-smallOrigin.y(),obs_source_filter_get_index(source,first),gamma(first));
  check("window_zoomed_out_drag",v->transform().m11()<.5&&titlePoint(first).y()<smallOrigin.y()-100&&obs_source_filter_get_index(source,first)==originalFirst&&gamma(first)==beforeGamma);
+ // Blank canvas remains a panning surface even when everything fits.
+ QPoint blank;
+ for(int y=30;y<v->viewport()->height()-90&&blank.isNull();y+=20)
+  for(int x=30;x<v->viewport()->width()-90;x+=20)
+   if(v->items(QPoint(x,y)).isEmpty()){blank=QPoint(x,y);break;}
+ const auto oldCenter=v->mapToScene(v->viewport()->rect().center());
+ const auto oldFilter=titlePoint(first);
+ const auto lowScale=v->transform().m11();
+ if(!blank.isNull()){
+  send(QEvent::MouseButtonPress,blank,Qt::LeftButton,Qt::LeftButton);
+  send(QEvent::MouseMove,blank+QPoint(64,48),Qt::NoButton,Qt::LeftButton);
+  send(QEvent::MouseButtonRelease,blank+QPoint(64,48),Qt::LeftButton,Qt::NoButton);wait(100);
+ }
+ const auto panChange=(v->mapToScene(v->viewport()->rect().center())-oldCenter)*lowScale;
+ check("window_empty_canvas_pan",!blank.isNull()&&QLineF(panChange,QPointF(-64,-48)).length()<6&&titlePoint(first)==oldFilter&&gamma(first)==beforeGamma);
+ // Move both actual endpoints by their bodies at overview zoom.
+ auto moveEndpoint=[&](const QString &tag){
+  auto *socket=port(tag);if(!socket)return false;
+  const auto origin=socket->sceneBoundingRect().center();
+  QGraphicsProxyWidget *endpoint=nullptr;
+  for(auto*i:v->scene()->items())if(auto*p=qgraphicsitem_cast<QGraphicsProxyWidget*>(i)){
+   if(p->sceneBoundingRect().adjusted(-3,-3,3,3).contains(origin)){endpoint=p;break;}
+  }
+  if(!endpoint)return false;
+  const auto cardCenter=endpoint->sceneBoundingRect().center();
+  v->centerOn(cardCenter);wait(100);
+  const auto start=v->mapFromScene(cardCenter),end=start+QPoint(0,112);
+  if(!v->viewport()->rect().contains(start)||!v->viewport()->rect().contains(end))return false;
+  send(QEvent::MouseButtonPress,start,Qt::LeftButton,Qt::LeftButton);
+  send(QEvent::MouseMove,end,Qt::NoButton,Qt::LeftButton);
+  send(QEvent::MouseButtonRelease,end,Qt::LeftButton,Qt::NoButton);wait(350);
+  auto*updated=port(tag);
+  return updated&&updated->sceneBoundingRect().center().y()>origin.y()+200&&obs_source_filter_get_index(source,first)==originalFirst&&obs_source_filter_get_index(source,last)==originalLast;
+ };
+ const auto originalInput=port("am-out:@source")->sceneBoundingRect().center();
+ const auto originalOutput=port("am-in:@output")->sceneBoundingRect().center();
+ check("window_move_input",moveEndpoint("am-out:@source"));
+ check("window_move_output",moveEndpoint("am-in:@output"));
+ const auto placedInput=port("am-out:@source")->sceneBoundingRect().center();
+ const auto placedOutput=port("am-in:@output")->sceneBoundingRect().center();
+ if(dir)dir->click();wait(180);if(dir)dir->click();wait(250);
+ check("window_endpoint_positions_persist",placedInput!=originalInput&&placedOutput!=originalOutput&&QLineF(placedInput,port("am-out:@source")->sceneBoundingRect().center()).length()<2&&QLineF(placedOutput,port("am-in:@output")->sceneBoundingRect().center()).length()<2);
+ if(reset)reset->click();wait(200);
+ check("window_endpoint_reset",QLineF(originalInput,port("am-out:@source")->sceneBoundingRect().center()).length()<2&&QLineF(originalOutput,port("am-in:@output")->sceneBoundingRect().center()).length()<2);
+
 
  if(reset)reset->click();if(free&&free->isChecked())free->click();if(fit)fit->click();wait(200);
  // Native wire editing also works below the inline editor cutoff.

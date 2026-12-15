@@ -364,6 +364,7 @@ protected:
    p.setPen(Qt::NoPen);p.setBrush(color);p.drawRoundedRect(miniature,1,1);
   };
   for(const auto&r:view_->anchors_)draw(r,mix(bg,fg,.35));
+  for(const auto&id:{QString("@source"),QString("@output")})if(view_->bounds_.contains(id))draw(view_->bounds_.value(id),mix(bg,fg,.35));
   for(const auto&r:view_->rows_)if(view_->bounds_.contains(r.id)){
    auto c=r.id==view_->selected_?accent:socketColor(pal,r.media&OBS_SOURCE_VIDEO?OBS_SOURCE_VIDEO:r.media&OBS_SOURCE_AUDIO?OBS_SOURCE_AUDIO:0);
    if(r.id!=view_->selected_&&view_->nodeColors_.contains(r.id))c=view_->nodeColors_.value(r.id);
@@ -578,13 +579,13 @@ FilterGraphView::FilterGraphView(QWidget*parent,QString layoutFile):QGraphicsVie
  outputPreview_=std::make_unique<OutputPreview>(this);
  setObjectName("aftermarket-filter-graph");setAccessibleName("Native OBS filter graph");
  setScene(new QGraphicsScene(this));setRenderHints(QPainter::Antialiasing|QPainter::TextAntialiasing|QPainter::SmoothPixmapTransform);
- setDragMode(QGraphicsView::ScrollHandDrag);setTransformationAnchor(AnchorUnderMouse);
+ setDragMode(QGraphicsView::NoDrag);setTransformationAnchor(AnchorUnderMouse);
  setResizeAnchor(AnchorViewCenter);setAlignment(Qt::AlignHCenter|Qt::AlignTop);
  setMinimumSize(100,120);setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Expanding);
  minimap_=new MiniMap(this);
  connect(horizontalScrollBar(),&QScrollBar::valueChanged,this,[this]{updateMinimap();});
  connect(verticalScrollBar(),&QScrollBar::valueChanged,this,[this]{updateMinimap();});
- setToolTip("Drag matching ports to insert filters. Middle-drag anywhere to pan; middle-click a node header to fold; wheel to zoom. Double-click a node in overview to focus it.");
+ setToolTip("Drag matching ports to insert filters. Drag empty canvas or middle-drag anywhere to pan; middle-click a node header to fold; wheel to zoom. Double-click a node in overview to focus it.");
 }
 FilterGraphView::~FilterGraphView(){
  rebuilding_=true;outputPreview_.reset();delete minimap_;minimap_=nullptr;scene()->clear();
@@ -1093,11 +1094,14 @@ void FilterGraphView::rebuild(bool retainCards,const QSet<QString>&discard){
   // Bypass changes presentation, not editability or native processing order.
   // Dim the complete proxy, including child widgets styled by OBS themes.
   proxy->setOpacity(enabled?1.0:.60);
+  proxy->setData(6,id);
   const QPointF autoPos(horizontal_?x:margin,horizontal_?chainTop:y);
   proxy->setPos(freeLayout_&&!id.isEmpty()?positions_.value(id,autoPos):autoPos);
   const auto r=proxy->sceneBoundingRect();
   if(!id.isEmpty()){
    bounds_.insert(id,r);
+  }
+  if(!id.isEmpty()&&(!id.startsWith("@")||freeLayout_)){
    // Dedicated handle outside the property controls. Wires and node order
    // are only changed on a valid drop, not while hovering.
    QRectF handle(r.center().x()-23-(horizontal_?0:65),r.top()-8,46,12);
@@ -1170,7 +1174,8 @@ void FilterGraphView::rebuild(bool retainCards,const QSet<QString>&discard){
    inner->addWidget(monitor,0,Qt::AlignHCenter);outputPreview_->label=monitor;
   }
   l->addWidget(body);
-  add(w,input,output,true,{},sourceMedia_);
+  const QString id=input?QString("@output"):output?QString("@source"):QString{};
+  add(w,input,output,true,id,sourceMedia_);
  };
  if(owner_.isEmpty()){
   endpoint("Select one source",{},false,false);
@@ -1281,10 +1286,11 @@ void FilterGraphView::fitAll(){
  const qreal ratio=std::clamp(std::min((viewport()->width()-12.0)/r.width(),(viewport()->height()-12.0)/r.height()),0.0001,1.0);
  scale(ratio,ratio);centerOn(r.center());updateMinimap();
 }
-void FilterGraphView::focusSelected(){
- if(!bounds_.contains(selected_))return;
+void FilterGraphView::focusSelected(){focusNode(selected_);}
+void FilterGraphView::focusNode(const QString&id){
+ if(!bounds_.contains(id))return;
  cancelDrag();autoFit_=false;resetCanvasExtent();resetTransform();
- const auto r=bounds_.value(selected_).adjusted(-10,-22,10,10);
+ const auto r=bounds_.value(id).adjusted(-10,-22,10,10);
  const qreal ratio=std::clamp((viewport()->width()-20.0)/r.width(),0.5,1.0);
  scale(ratio,ratio);
  // Include the grip above the card and some breathing room. When a
@@ -1341,7 +1347,7 @@ void FilterGraphView::loadLayout(){
  positions_.clear();if(owner_.isEmpty())return;
  const auto obj=QJsonDocument::fromJson(layouts_.read(layoutType(),owner_)).object();
  if(obj.value("version").toInt()!=1)return;
- const auto entries=obj.value("positions").toObject();if(entries.size()>256)return;
+ const auto entries=obj.value("positions").toObject();if(entries.size()>258)return;
  for(auto it=entries.begin();it!=entries.end();++it){
   auto a=it.value().toArray();if(a.size()!=2||!a[0].isDouble()||!a[1].isDouble())continue;
   double x=a[0].toDouble(),y=a[1].toDouble();
@@ -1352,14 +1358,16 @@ void FilterGraphView::loadLayout(){
 bool FilterGraphView::saveLayout(){
  if(owner_.isEmpty()||rows_.size()>256)return false;
  QJsonObject entries;
- // Save only live filter positions, not removed or foreign-source entries.
- for(const auto&r:rows_)if(positions_.contains(r.id)){
-  const auto p=positions_.value(r.id);entries.insert(r.id,QJsonArray{p.x(),p.y()});
+ // Endpoints have reserved IDs; all other positions must be live filters.
+ QStringList ids{"@source","@output"};
+ for(const auto&r:rows_)ids.append(r.id);
+ QHash<QString,QPointF> live;
+ for(const auto&id:ids)if(positions_.contains(id)){
+  const auto p=positions_.value(id);entries.insert(id,QJsonArray{p.x(),p.y()});live.insert(id,p);
  }
  const auto bytes=QJsonDocument(QJsonObject{{"version",1},{"positions",entries}}).toJson(QJsonDocument::Compact);
  const auto type=layoutType();
  if(!layouts_.save(type,owner_,bytes,layouts_.names(type).contains(owner_)))return false;
- QHash<QString,QPointF> live;for(const auto&r:rows_)if(positions_.contains(r.id))live.insert(r.id,positions_.value(r.id));
  positions_=std::move(live);return true;
 }
 void FilterGraphView::setFreeLayout(bool enabled){
@@ -1379,9 +1387,11 @@ void FilterGraphView::tidyLayout(){
  // Move only intersecting cards, perpendicular to the processing direction.
  QList<QRectF> occupied;
  for(const auto&r:anchors_)occupied.append(r.adjusted(-4,-4,4,4));
- QStringList ids;
- for(const auto&r:rows_)if(positions_.contains(r.id))ids.append(r.id);
- for(const auto&r:rows_)if(!positions_.contains(r.id))ids.append(r.id);
+ QStringList ids,chain{"@source"};
+ for(const auto&r:rows_)chain.append(r.id);
+ chain.append("@output");
+ for(const auto&id:chain)if(positions_.contains(id))ids.append(id);
+ for(const auto&id:chain)if(!positions_.contains(id))ids.append(id);
  int moved=0;
  for(const auto&id:ids){
   if(!bounds_.contains(id))return;
@@ -1514,13 +1524,26 @@ void FilterGraphView::hideEvent(QHideEvent*e){cancelDrag();outputPreview_->stop(
 void FilterGraphView::showEvent(QShowEvent*e){QGraphicsView::showEvent(e);outputPreview_->start();}
 void FilterGraphView::cancelDrag(){
  if(dragId_.isEmpty()&&wireTag_.isEmpty()&&!middlePanning_)return;
- middlePanning_=false;middleMoved_=false;middleHeader_.clear();
+ middlePanning_=false;panButton_=Qt::NoButton;middleMoved_=false;middleHeader_.clear();
  placing_=false;wireTag_.clear();wireHover_.clear();dragId_.clear();dragOwner_.clear();dragOrder_.clear();dropIndex_=-1;updatePortHighlights();viewport()->unsetCursor();viewport()->update();
 }
 QString FilterGraphView::titleAt(QPoint pos)const{
  const auto p=mapToScene(pos);
  for(auto*item:items(pos))if(auto*proxy=qgraphicsitem_cast<QGraphicsProxyWidget*>(item)){
   auto*w=proxy->widget();if(!w)continue;
+  const auto id=proxy->data(6).toString();
+  if(id=="@source"||id=="@output"){
+   if(!freeLayout_)return {};
+   auto *header=w->findChild<QWidget*>("aftermarket-graph-node-header",Qt::FindDirectChildrenOnly);
+   const auto local=proxy->mapFromScene(p);
+   if(header&&proxy->subWidgetRect(header).contains(local)){
+    // The Output preview toggle remains a real button at editable zoom.
+    for(auto *button:header->findChildren<QAbstractButton*>())
+     if(proxy->subWidgetRect(button).contains(local))return {};
+    return id;
+   }
+   return {};
+  }
   for(auto it=cards_.cbegin();it!=cards_.cend();++it)if(it.value()==w){
    auto*title=w->findChild<QPushButton*>(controlName(it.key(),"select"));
    if(title&&proxy->subWidgetRect(title).contains(proxy->mapFromScene(p)))return it.key();
@@ -1543,15 +1566,22 @@ QString FilterGraphView::headerAt(QPoint pos)const{
 }
 QString FilterGraphView::nodeAt(QPoint pos)const{
  for(auto*item:items(pos))if(auto*proxy=qgraphicsitem_cast<QGraphicsProxyWidget*>(item))
-  for(auto it=cards_.cbegin();it!=cards_.cend();++it)if(it.value()==proxy->widget())return it.key();
+  return proxy->data(6).toString();
  return {};
 }
 void FilterGraphView::beginNodeDrag(const QString&id,QMouseEvent*e){
- if(select)select(owner_,id);setSelected(id);
+ if(!bounds_.contains(id)||(id.startsWith("@")&&!freeLayout_)){e->accept();return;}
+ if(!id.startsWith("@")){if(select)select(owner_,id);setSelected(id);}
  dragId_=id;dragOwner_=owner_;dragStart_=e->position().toPoint();dragOrder_.clear();
  for(const auto&r:rows_)dragOrder_.append(r.id);
  dropIndex_=dragOrder_.indexOf(id);placing_=freeLayout_;
  if(placing_){placementOrigin_=bounds_.value(id).topLeft();placementPreview_=placementOrigin_;placementStart_=mapToScene(e->position().toPoint());}
+ setFocus(Qt::MouseFocusReason);viewport()->setCursor(Qt::ClosedHandCursor);e->accept();
+}
+void FilterGraphView::beginPan(QMouseEvent*e){
+ cancelDrag();middlePanning_=true;panButton_=e->button();middleMoved_=false;
+ middleStart_=panLast_=e->position().toPoint();
+ middleHeader_=panButton_==Qt::MiddleButton?headerAt(middleStart_):QString{};
  setFocus(Qt::MouseFocusReason);viewport()->setCursor(Qt::ClosedHandCursor);e->accept();
 }
 void FilterGraphView::openFilterPicker(){
@@ -1601,7 +1631,9 @@ void FilterGraphView::contextMenuEvent(QContextMenuEvent*e){
   connect(a,&QAction::triggered,this,[this,owner,callback]{if(owner_==owner&&isVisible())callback();});return a;
  };
  if(addFilter)action("Add filter node…","add",[this]{openFilterPicker();});
- if(!id.isEmpty()){
+ if(id.startsWith("@")){
+  action("Focus node","focus",[this,id]{focusNode(id);});
+ }else if(!id.isEmpty()){
   auto choose=[this,owner,id]{if(!bounds_.contains(id))return false;if(select)select(owner,id);setSelected(id);return true;};
   action("Focus node","focus",[this,choose]{if(choose())focusSelected();});
   action("Native Filters…","native",[this,choose,owner]{if(choose()&&openNative)openNative(owner);});
@@ -1629,8 +1661,7 @@ void FilterGraphView::contextMenuEvent(QContextMenuEvent*e){
 }
 void FilterGraphView::mousePressEvent(QMouseEvent*e){
  if(e->button()==Qt::MiddleButton){
-  cancelDrag();middlePanning_=true;middleMoved_=false;middleStart_=panLast_=e->position().toPoint();middleHeader_=headerAt(middleStart_);
-  viewport()->setCursor(Qt::ClosedHandCursor);e->accept();return;
+  beginPan(e);return;
  }
  if(e->button()==Qt::LeftButton){
   const auto port=portAt(e->position().toPoint());
@@ -1646,6 +1677,11 @@ void FilterGraphView::mousePressEvent(QMouseEvent*e){
    beginNodeDrag(id,e);return;
   }
   const auto title=titleAt(e->position().toPoint());if(!title.isEmpty()){beginNodeDrag(title,e);return;}
+  // Pan blank space explicitly, even when the graph fits the viewport.
+  // Do not forward the gesture to a nearby embedded property editor.
+  bool onCard=false;
+  for(auto*item:items(e->position().toPoint()))if(qgraphicsitem_cast<QGraphicsProxyWidget*>(item)){onCard=true;break;}
+  if(!onCard){beginPan(e);return;}
   // Below half size the whole card is a drag target. Never forward a
   // press to a tiny embedded editor; zoom/focus to edit its properties.
   if(transform().m11()<.5){
@@ -1660,9 +1696,10 @@ void FilterGraphView::mousePressEvent(QMouseEvent*e){
 void FilterGraphView::mouseDoubleClickEvent(QMouseEvent*e){
  if(e->button()==Qt::LeftButton&&transform().m11()<.5){
   cancelDrag();
-  const auto p=mapToScene(e->position().toPoint());
-  for(const auto&r:rows_)if(bounds_.value(r.id).contains(p)){
-   if(select)select(owner_,r.id);setSelected(r.id);focusSelected();e->accept();return;
+  const auto id=nodeAt(e->position().toPoint());
+  if(bounds_.contains(id)){
+   if(!id.startsWith("@")){if(select)select(owner_,id);setSelected(id);}
+   focusNode(id);e->accept();return;
   }
   e->accept();return;
  }
@@ -1670,6 +1707,7 @@ void FilterGraphView::mouseDoubleClickEvent(QMouseEvent*e){
 }
 void FilterGraphView::mouseMoveEvent(QMouseEvent*e){
  if(middlePanning_){
+  if(!(e->buttons()&panButton_)){cancelDrag();e->accept();return;}
   const QPoint p=e->position().toPoint();
   if(!middleMoved_&&(p-middleStart_).manhattanLength()<QApplication::startDragDistance()){e->accept();return;}
   middleMoved_=true;autoFit_=false;
@@ -1700,7 +1738,7 @@ void FilterGraphView::mouseMoveEvent(QMouseEvent*e){
 }
 void FilterGraphView::mouseReleaseEvent(QMouseEvent*e){
  if(middlePanning_){
-  if(e->button()==Qt::MiddleButton){
+  if(e->button()==panButton_){
    const auto id=middleHeader_;
    const bool click=!middleMoved_&&(e->position().toPoint()-middleStart_).manhattanLength()<QApplication::startDragDistance()&&!id.isEmpty()&&headerAt(e->position().toPoint())==id;
    cancelDrag();

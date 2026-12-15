@@ -101,6 +101,7 @@ private:
  void zoomAt(double ratio,QPoint position);
  void resetCanvasExtent();
  bool middlePanning_=false;
+ Qt::MouseButton panButton_=Qt::NoButton;
  QPoint panLast_,middleStart_;
  QString middleHeader_;
  bool middleMoved_=false;
@@ -127,6 +128,8 @@ private:
  QString titleAt(QPoint)const;
  QString nodeAt(QPoint)const;
  void beginNodeDrag(const QString&,QMouseEvent*);
+ void beginPan(QMouseEvent*);
+ void focusNode(const QString&);
  void cancelDrag();
  void rebuild(bool retainCards=false,const QSet<QString>&discard={});
  QWidget *makePropertyForm(QWidget *parent,const QString &id,const FilterGraphSettings &model);

@@ -1014,15 +1014,15 @@ graph mode; apply or discard a pending transform draft before switching.
 | Focus | Focus the selected filter. |
 | Overview | Fit the compact signal-flow cards, hiding property forms until an individual node is expanded. Toggle off to return to the previous detail-fold state. |
 | Map | Toggle the minimap in either graph host; click or drag to navigate without changing processing order. |
-| Middle-drag | Pan in either direction, including over embedded controls or when the entire graph fits. Fit and All return to the content bounds. |
+| Drag empty canvas / middle-drag | Pan in either direction at any zoom level, including when the entire graph fits. Middle-drag also works over embedded controls. Fit and All return to the content bounds. |
 | Middle-click node header | Fold or expand settings without changing filter order, bypass or typed connections. A middle drag from the header pans instead. |
-| Free / Tidy / Reset | Position cards independently in both axes, repair overlaps, or reset saved positions. Native Filters opens with Free enabled; Source Inspector retains its automatic-layout default. |
+| Free / Tidy / Reset | Position cards (including Input and Output) independently in both axes, repair overlaps, or reset saved positions. Native Filters opens with Free enabled; Source Inspector retains its automatic-layout default. |
 | Reload | Refresh settings and property metadata. |
 | Horizontal / Vertical | The orientation icon and tooltip show the current flow direction. Click to switch. Toolbar icons and states use the active OBS theme. |
 | Add filter… / Remove selected… | Search compatible filter names/IDs and press Enter to add, or confirm undoable removal. |
 | Right-click empty canvas | Add a filter node, fit the graph, toggle the minimap, or tidy when Free is active. |
 | Right-click node title | Focus, open native properties, choose/reset node accent color, or confirm removal. |
-| Drag node title or grip | Reorder in automatic layout, move visually in Free mode. Below 50% zoom, the entire node body is a drag handle. |
+| Drag node title or grip | Reorder in automatic layout, move visually in Free mode. Below 50% zoom, the entire node body is a drag handle. Endpoints move only in Free mode; their positions persist per source and orientation, and moving them never changes the native filter order. |
 | Plugin action buttons | Invoke the plugin's declared native action, after checking the current filter, property visibility, enabled state and settings revision. URL buttons remain in the native editor. |
 | Native Filters… | Return to List and open the selected node's complete native editor. |
 | Output → Preview | Toggle a small live monitor of the selected source after its complete native filter chain. Also available from the canvas context menu. |
