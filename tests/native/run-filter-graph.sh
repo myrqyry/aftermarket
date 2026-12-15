@@ -36,6 +36,14 @@ if [[ "${2:-}" == "--benchmark" ]]; then
   grep -q 'GRAPHBENCH samples=20 ' "$root/obs.log"
   exit 0
 fi
+if [[ "${2:-}" == "--source-tabs" ]]; then
+  printf '{"enabled":true,"motion":false,"unifiedSourceEditor":true,"rules":[]}\n' >"$cfg/plugin_config/aftermarket/rules.json"
+  launch_obs 45s "$root/obs.log" PRESET_SOURCE_TABS=1
+  grep -E 'GRAPHCHECK tabs_' "$root/obs.log"
+  [[ $(grep -c 'GRAPHCHECK tabs_.*=1$' "$root/obs.log") == 8 ]]
+  ! grep -q 'GRAPHCHECK .*=[0]$' "$root/obs.log"
+  exit 0
+fi
 if [[ "${2:-}" == "--native-window" ]]; then
   launch_obs 65s "$root/obs.log" PRESET_NATIVE_WINDOW=1
   grep -E "GRAPHCHECK" "$root/obs.log"

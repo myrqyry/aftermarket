@@ -881,6 +881,7 @@ static bool startCustomUi(){
     propertyColumns->setColumnWidth(controller->propertyColumnWidth());
     propertyPresetFooter=std::make_unique<augment::PropertyPresetFooter>(QFileInfo(stripConfigPath).dir().filePath("property-presets.json"));
     nativeFilterGraph=std::make_unique<augment::NativeFilterGraph>(QFileInfo(stripConfigPath).dir().filePath("filter-graph-layouts.json"));
+    nativeFilterGraph->setUnifiedTabs(controller->unifiedSourceEditor());
     nativePluginIcons=std::make_unique<augment::NativePluginIcons>(
         [](const QString &name)->QString{
             const auto bytes=name.toUtf8();
@@ -1030,6 +1031,7 @@ static bool startCustomUi(){
         };
         services.setPropertyColumns=[](int mode){if(propertyColumns)propertyColumns->setMode(mode);};
         services.setPropertyColumnWidth=[](int width){if(propertyColumns)propertyColumns->setColumnWidth(width);};
+        services.setUnifiedSourceEditor=[](bool enabled){if(nativeFilterGraph)nativeFilterGraph->setUnifiedTabs(enabled);};
         services.setPropertySections=[](bool enabled){
             if(propertySections)propertySections->setEnabled(enabled);
         };

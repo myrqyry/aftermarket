@@ -1027,6 +1027,18 @@ graph mode; apply or discard a pending transform draft before switching.
 | Native Filters… | Return to List and open the selected node's complete native editor. |
 | Output → Preview | Toggle a small live monitor of the selected source after its complete native filter chain. Also available from the canvas context menu. |
 
+
+**Tabbed Properties / Filters** is an opt-in setting in Settings →
+Aftermarket → Panels. It adds Properties and Filters tabs to the native
+source editors. Selecting the other tab closes the current native dialog
+and opens the corresponding editor for the same source at the same
+window position, rather than embedding two independent live property
+transactions inside a new window. OBS's normal Save / Discard / Cancel
+behavior is retained. A different source's already-open editor is not
+closed automatically. The Filters tab includes the existing List/Graph
+switch. The setting is off by default and supported for ordinary inputs
+and scenes.
+
 The graph controllers occupy one horizontal row of equal-width/height
 circular buttons. Hover for each action's name. Native OBS assets are
 used wherever appropriate; graph-specific icons use the theme's actual
@@ -1041,8 +1053,8 @@ property refresh rather than confirming action success. The graph does
 not promise Undo for these actions. Embedded buttons keep native focus
 and click behavior; below 50% zoom, zoom in to operate them safely.
 
-The Output monitor is optional and off by default. In the native Filters
-window, Graph mode temporarily moves the existing List-mode OBS preview
+The Output monitor is enabled by default in the native Filters window.
+Graph mode temporarily moves the existing List-mode OBS preview
 display into the Output node, retaining OBS's native renderer and frame
 cadence. Switching to List or disabling the monitor restores its original
 parent, layout and constraints. No separate capture or readback runs in

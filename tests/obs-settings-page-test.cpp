@@ -249,6 +249,9 @@ int main(int argc,char **argv){
         columnWidth->setValue(200);
         REQUIRE(controller.propertyColumnWidth()==240&&widthUpdates==0);
 
+        auto *sourceTabs=dialog->findChild<QCheckBox*>("aftermarket-setting-source-editor-tabs");
+        REQUIRE(sourceTabs&&!sourceTabs->isChecked());sourceTabs->setChecked(true);
+        REQUIRE(!controller.unifiedSourceEditor());
         picker->setChecked(false);
         REQUIRE(embeddedPickerEnabled&&pickerUpdates==0);
         REQUIRE(dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Apply)->isEnabled());
@@ -269,6 +272,7 @@ int main(int argc,char **argv){
         QApplication::processEvents();
         REQUIRE(titles.ellipsisMode()==Qt::ElideRight);
         REQUIRE(!controller.mixerBacksideEnabled()&&mixerCalls==0);
+        REQUIRE(!controller.unifiedSourceEditor());
         REQUIRE(controller.propertyColumns()==0&&columnUpdates==0&&controller.tooltipWidth()==360&&controller.propertyColumnWidth()==240&&widthUpdates==0);
     }
     {
@@ -285,6 +289,7 @@ int main(int argc,char **argv){
         dialog->findChild<QCheckBox*>("aftermarket-setting-scene-stripes")->setChecked(true);
         dialog->findChild<QSlider*>("aftermarket-setting-stripe-strength")->setValue(175);
         dialog->findChild<QCheckBox*>("aftermarket-setting-sections")->setChecked(true);
+        dialog->findChild<QCheckBox*>("aftermarket-setting-source-editor-tabs")->setChecked(true);
         auto *columns=dialog->findChild<QComboBox*>("aftermarket-setting-property-columns");
         REQUIRE(columns&&columns->currentData().toInt()==0);
         columns->setCurrentIndex(columns->findData(2));
@@ -366,6 +371,7 @@ int main(int argc,char **argv){
         REQUIRE(!embeddedPickerEnabled&&pickerUpdates==1);
         REQUIRE(controller.collapsiblePropertyGroups()&&sectionUpdates==1);
         REQUIRE(controller.propertyColumns()==2&&columnUpdates==2&&controller.tooltipWidth()==240);
+        REQUIRE(controller.unifiedSourceEditor());
         REQUIRE(controller.propertyColumnWidth()==200&&widthUpdates==200&&!controller.setPropertyColumnWidth(179));
         REQUIRE(!controller.setPropertyColumns(4));
         REQUIRE(stripEnabled&&stripCalls==1);REQUIRE(!healthEnabled&&healthUpdates==1&&healthPlacement==1);

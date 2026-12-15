@@ -615,6 +615,8 @@ void ObsSettingsPage::attach(QDialog *dialog){
                             "but display it as a compact panel inside the Sources area. "
                             "Takes effect the next time Add Source opens.");
     }
+    checkbox("source-editor-tabs","Tabbed Properties / Filters",propertyGroup.second,propertyGroup.first,
+             controller_->unifiedSourceEditor())->setToolTip("Switch between native source Properties and Filters in the same workspace. Native save/discard/cancel remains in control.");
     checkbox("sections","Collapsible property and filter groups",propertyGroup.second,propertyGroup.first,
              controller_->collapsiblePropertyGroups());
     auto *propertyForm=formLayout();
@@ -908,6 +910,11 @@ bool ObsSettingsPage::commit(const std::shared_ptr<Entry> &entry){
     addFlag("compact-menus",[c](bool b,QString &e){return c&&c->setCompactMenus(b,&e);});
     addFlag("motion",[c](bool b,QString &e){return c&&c->setMotionEnabled(b,&e);});
     addFlag("selections",[c](bool b,QString &e){return c&&c->setShowSubmenuSelections(b,&e);});
+    addFlag("source-editor-tabs",[this,c](bool b,QString &e){
+        if(!c||!c->setUnifiedSourceEditor(b,&e))return false;
+        if(services_.setUnifiedSourceEditor)services_.setUnifiedSourceEditor(b);
+        return true;
+    });
     addFlag("sections",[this,c](bool b,QString &e){
         if(!c||!c->setCollapsiblePropertyGroups(b,&e))return false;
         if(services_.setPropertySections)services_.setPropertySections(b);

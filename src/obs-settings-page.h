@@ -22,6 +22,7 @@ public:
         std::function<bool()> actionStripEnabled;
         std::function<void(QWidget*)> editActionStrip;
         std::function<void(bool)> setPropertySections;
+        std::function<void(bool)> setUnifiedSourceEditor;
         std::function<void(int)> setPropertyColumns;
         std::function<void(int)> setPropertyColumnWidth;
         std::function<void(const QJsonObject&)> setRowStripes;

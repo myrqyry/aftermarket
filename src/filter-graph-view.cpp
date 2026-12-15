@@ -447,6 +447,7 @@ public:
   originalStretch=originalLayout->stretch(originalIndex);
   originalAlignment=originalLayout->itemAt(originalIndex)->alignment();
   originalHidden=native->isHidden();
+  enabled=true;
   originalTransparent=native->testAttribute(Qt::WA_TransparentForMouseEvents);
  }
  void mount(){

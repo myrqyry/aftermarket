@@ -21,6 +21,8 @@
 #include <QMap>
 #include <algorithm>
 #include <QSignalBlocker>
+#include <QTabBar>
+#include <QScreen>
 Q_DECLARE_METATYPE(OBSSource);
 namespace augment {
 namespace {
@@ -50,6 +52,28 @@ OBSSource ownerFor(QDialog*d){
   }
  }
  return l.owner;
+}
+// Keep the two native dialog transactions intact. No reparenting a
+// native dialog, duplicating OBSPropertiesView, or bypassing a dirty close.
+OBSSource editorOwner(QDialog *d){
+ if(!d)return {};
+ if(d->inherits("OBSBasicFilters"))return ownerFor(d);
+ if(!d->inherits("OBSBasicProperties"))return {};
+ const auto format=utf(obs_frontend_get_locale_string("Basic.PropertiesWindow"));
+ if(!format.contains("%1"))return {};
+ struct Lookup{QString title,format;OBSSource owner;bool ambiguous=false;} l{d->windowTitle(),format,{},false};
+ auto match=[](void *p,obs_source_t *s){
+  auto&l=*static_cast<Lookup*>(p);
+  if(!obs_source_removed(s)&&l.format.arg(utf(obs_source_get_name(s)))==l.title){
+   if(l.owner&&l.owner!=s)l.ambiguous=true;else l.owner=s;
+  }
+  return true;
+ };
+ obs_enum_sources(match,&l);obs_enum_scenes(match,&l);
+ return l.ambiguous?OBSSource{}:l.owner;
+}
+bool supportsEditorTabs(obs_source_t *s){
+ return s&&!obs_source_removed(s)&&(obs_source_get_type(s)==OBS_SOURCE_TYPE_INPUT||obs_source_get_type(s)==OBS_SOURCE_TYPE_SCENE);
 }
 class Panel final:public QWidget {
 public:
@@ -221,15 +245,80 @@ private:
  }
 };
 }
-struct NativeFilterGraph::State {QString path;QList<QPointer<Panel>> panels;bool queued=false;};
+struct NativeFilterGraph::State {
+ QString path;QList<QPointer<Panel>> panels;bool queued=false;
+ bool unified=false,switching=false;
+ QList<QPointer<QTabBar>> tabs;
+};
 NativeFilterGraph::NativeFilterGraph(QString path):state_(new State{std::move(path),{},false}){qApp->installEventFilter(this);schedule();}
-NativeFilterGraph::~NativeFilterGraph(){qApp->removeEventFilter(this);for(auto&p:state_->panels)if(p){p->restore();delete p.data();}}
+NativeFilterGraph::~NativeFilterGraph(){qApp->removeEventFilter(this);setUnifiedTabs(false);for(auto&p:state_->panels)if(p){p->restore();delete p.data();}}
+void NativeFilterGraph::setUnifiedTabs(bool enabled){
+ if(state_->unified==enabled)return;
+ state_->unified=enabled;
+ if(!enabled){for(auto&t:state_->tabs)if(t)delete t.data();state_->tabs.clear();}
+ else schedule();
+}
 bool NativeFilterGraph::eventFilter(QObject*obj,QEvent*e){
- auto*w=qobject_cast<QWidget*>(obj);if(w&&w->inherits("OBSBasicFilters")&&(e->type()==QEvent::Show||e->type()==QEvent::WindowTitleChange))schedule();
+ auto*w=qobject_cast<QWidget*>(obj);if(w&&(w->inherits("OBSBasicFilters")||w->inherits("OBSBasicProperties"))&&(e->type()==QEvent::Show||e->type()==QEvent::WindowTitleChange))schedule();
  return false;
 }
 void NativeFilterGraph::schedule(){if(state_->queued)return;state_->queued=true;QTimer::singleShot(0,this,[this]{state_->queued=false;scan();});}
 void NativeFilterGraph::scan(){
+ if(state_->unified){
+  for(auto it=state_->tabs.begin();it!=state_->tabs.end();)if(it->isNull())it=state_->tabs.erase(it);else ++it;
+  for(auto*w:QApplication::topLevelWidgets()){
+   auto*d=qobject_cast<QDialog*>(w);
+   if(!d||!d->isVisible()||d->findChild<QTabBar*>("aftermarket-source-editor-tabs"))continue;
+   auto source=editorOwner(d);if(!supportsEditorTabs(source))continue;
+   auto*layout=qobject_cast<QBoxLayout*>(d->layout());if(!layout)continue;
+   const int own=d->inherits("OBSBasicFilters")?1:0;
+   const auto id=utf(obs_source_get_uuid(source)),scene=collection();
+   auto*bar=new QTabBar(d);bar->setObjectName("aftermarket-source-editor-tabs");bar->setExpanding(false);
+   bar->setDocumentMode(true);bar->addTab("Properties");bar->addTab("Filters");bar->setCurrentIndex(own);
+   bar->setTabToolTip(0,"Native source properties");bar->setTabToolTip(1,"Native filters (List or Graph)");
+   layout->insertWidget(0,bar);state_->tabs.append(bar);
+   connect(bar,&QTabBar::currentChanged,this,[this,bar,guard=QPointer<QDialog>(d),id,scene,own](int next){
+    {QSignalBlocker block(bar);bar->setCurrentIndex(own);}
+    if(next==own||state_->switching||!state_->unified||!guard)return;
+    state_->switching=true;
+    QTimer::singleShot(0,this,[this,guard,id,scene,next]{
+     auto finish=[this]{state_->switching=false;};
+     if(!guard||!guard->isVisible()||!state_->unified||scene!=collection()){finish();return;}
+     auto source=editorOwner(guard);
+     if(!supportsEditorTabs(source)||utf(obs_source_get_uuid(source))!=id){finish();return;}
+     const char *destination=next==1?"OBSBasicFilters":"OBSBasicProperties";
+     QPointer<QDialog> existing;
+     for(auto*w:QApplication::topLevelWidgets())if(w->isVisible()&&w->inherits(destination)){
+      auto*dialog=qobject_cast<QDialog*>(w);
+      if(!dialog)continue;
+      auto target=editorOwner(dialog);
+      if(!target||utf(obs_source_get_uuid(target))!=id){
+       // Never close someone else's editor or its unsaved transaction.
+       QMessageBox::information(guard,"Source editor","Close the other source's editor before switching tabs.");
+       finish();return;
+      }
+      existing=dialog;
+     }
+     const auto geometry=guard->geometry();
+     if(!guard->close()){finish();return;} // native Save / Discard / Cancel
+     if(scene!=collection()||obs_source_removed(source)){finish();return;}
+     if(!existing){
+      if(next==1)obs_frontend_open_source_filters(source);else obs_frontend_open_source_properties(source);
+     }
+     QTimer::singleShot(0,this,[this,scene,id,next,geometry]{
+      if(scene==collection())for(auto*w:QApplication::topLevelWidgets()){
+       auto*d=qobject_cast<QDialog*>(w);
+       if(!d||!d->isVisible()||!d->inherits(next==1?"OBSBasicFilters":"OBSBasicProperties"))continue;
+       auto source=editorOwner(d);
+       if(!source||utf(obs_source_get_uuid(source))!=id)continue;
+       d->resize(geometry.size());d->move(geometry.topLeft());d->raise();d->activateWindow();break;
+      }
+      state_->switching=false;schedule();
+     });
+    });
+   });
+  }
+ }
  for(auto it=state_->panels.begin();it!=state_->panels.end();)if(it->isNull())it=state_->panels.erase(it);else ++it;
  for(auto*w:QApplication::topLevelWidgets()){
   auto*d=qobject_cast<QDialog*>(w);if(!d||!d->isVisible()||!d->inherits("OBSBasicFilters")||d->findChild<QWidget*>("aftermarket-native-filter-graph-panel"))continue;

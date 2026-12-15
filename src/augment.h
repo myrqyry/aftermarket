@@ -53,6 +53,8 @@ public:
     int propertyColumnWidth() const;
     bool setPropertyColumnWidth(int width,QString *error=nullptr);
     bool setPropertyColumns(int mode,QString *error=nullptr);
+    bool unifiedSourceEditor() const;
+    bool setUnifiedSourceEditor(bool enabled,QString *error=nullptr);
     bool collapsiblePropertyGroups() const;
     bool setCollapsiblePropertyGroups(bool enabled,QString *error=nullptr);
     bool mixerBacksideEnabled() const;

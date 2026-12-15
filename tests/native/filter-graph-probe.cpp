@@ -46,6 +46,8 @@ Q_DECLARE_METATYPE(OBSSource);
 #include <QAction>
 #include <QMenu>
 #include <QMessageBox>
+#include <QTabBar>
+#include <QDialogButtonBox>
 #include <QContextMenuEvent>
 #include <QTimer>
 #include <QEventLoop>
@@ -551,8 +553,8 @@ static void nativeWindowProbe(){
  auto *sourceSettings=obs_source_get_settings(source);
  obs_data_set_int(sourceSettings,"color",0xff0000ff);obs_source_update(source,sourceSettings);obs_data_release(sourceSettings);
  auto *previewToggle=qobject_cast<QToolButton*>(outputControl("aftermarket-graph-output-preview-toggle"));
- check("window_output_preview_toggle",previewToggle&&!previewToggle->isChecked()&&!outputControl("aftermarket-graph-output-preview"));
- if(previewToggle)previewToggle->click();wait(900);
+ check("window_output_preview_toggle",previewToggle&&previewToggle->isChecked()&&outputControl("aftermarket-graph-output-preview"));
+ wait(900);
  auto previewPixel=[&]{
   if(!nativePreview||!nativePreview->isVisible()||!nativePreview->screen())return QColor();
   const auto pix=nativePreview->screen()->grabWindow(0);
@@ -1073,7 +1075,70 @@ static void benchmarkProbe(){
  if(times.size()==20)blog(LOG_INFO,"GRAPHBENCH samples=%d median_ms=%.3f p95_ms=%.3f neighbor_retained=%d",int(times.size()),(times[9]+times[10])/2,times[18],retained);
  finish();
 }
+static void sourceTabsProbe(){
+ auto *m=static_cast<QMainWindow*>(obs_frontend_get_main_window());
+ auto *scene=obs_frontend_get_current_scene();
+ auto *source=obs_source_create("color_source_v3","Tabbed source fixture",nullptr,nullptr);
+ auto *other=obs_source_create("color_source_v3","Other tabbed source",nullptr,nullptr);
+ if(scene&&source&&other){obs_scene_add(obs_scene_from_source(scene),source);obs_scene_add(obs_scene_from_source(scene),other);}
+ auto window=[](const char*type)->QDialog*{
+  for(auto*w:QApplication::topLevelWidgets())if(w->isVisible()&&w->inherits(type))return qobject_cast<QDialog*>(w);
+  return nullptr;
+ };
+ auto tabs=[](QDialog *d){return d?d->findChild<QTabBar*>("aftermarket-source-editor-tabs"):nullptr;};
+ obs_frontend_open_source_properties(source);wait(650);
+ QPointer<QDialog> properties=window("OBSBasicProperties");
+ auto *p=tabs(properties);
+ check("tabs_properties",p&&p->count()==2&&p->currentIndex()==0&&properties->windowTitle().contains("Tabbed source fixture"));
+ if(p)p->setCurrentIndex(1);wait(650);
+ QPointer<QDialog> filters=window("OBSBasicFilters");
+ auto *f=tabs(filters);
+ check("tabs_filters",f&&f->currentIndex()==1&&filters->windowTitle().contains("Tabbed source fixture")&&!window("OBSBasicProperties"));
+ if(f)f->setCurrentIndex(0);wait(650);
+ properties=window("OBSBasicProperties");p=tabs(properties);
+ check("tabs_roundtrip",p&&p->currentIndex()==0&&properties->windowTitle().contains("Tabbed source fixture")&&!window("OBSBasicFilters"));
+ // Trigger the native dirty-close confirmation and cancel tab switching.
+ if(properties&&p){
+  OBSDataAutoRelease d=obs_source_get_settings(source);obs_data_set_int(d,"color",0xff00ff00);obs_source_update(source,d);
+  QTimer::singleShot(200,qApp,[]{for(auto*w:QApplication::topLevelWidgets())if(auto*b=qobject_cast<QMessageBox*>(w);b&&b->isVisible())if(auto*c=b->button(QMessageBox::Cancel))c->click();});
+  p->setCurrentIndex(1);wait(750);
+ }
+ check("tabs_cancel",properties&&properties->isVisible()&&tabs(properties)&&tabs(properties)->currentIndex()==0&&!window("OBSBasicFilters"));
+ if(properties&&tabs(properties)){
+  QTimer::singleShot(200,qApp,[]{for(auto*w:QApplication::topLevelWidgets())if(auto*b=qobject_cast<QMessageBox*>(w);b&&b->isVisible())if(auto*c=b->button(QMessageBox::Save))c->click();});
+  tabs(properties)->setCurrentIndex(1);wait(750);
+ }
+ filters=window("OBSBasicFilters");
+ check("tabs_save",filters&&tabs(filters)&&tabs(filters)->currentIndex()==1&&filters->windowTitle().contains("Tabbed source fixture")&&!window("OBSBasicProperties"));
+ OBSDataAutoRelease saved=obs_source_get_settings(source);
+ check("tabs_settings_preserved",obs_data_get_int(saved,"color")==0xff00ff00);
+ if(filters&&tabs(filters)){
+  obs_frontend_open_source_properties(other);wait(350);
+  auto*otherProperties=window("OBSBasicProperties");
+  QTimer::singleShot(200,qApp,[]{for(auto*w:QApplication::topLevelWidgets())if(auto*b=qobject_cast<QMessageBox*>(w);b&&b->isVisible())if(auto*c=b->button(QMessageBox::Ok))c->click();});
+  tabs(filters)->setCurrentIndex(0);wait(650);
+  check("tabs_other_source_preserved",filters&&filters->isVisible()&&tabs(filters)->currentIndex()==1&&otherProperties&&otherProperties==window("OBSBasicProperties")&&otherProperties->windowTitle().contains("Other tabbed source"));
+  if(otherProperties)otherProperties->close();wait(250);
+ }else check("tabs_other_source_preserved",false);
+
+ if(filters){
+  auto *toggle=filters->findChild<QPushButton*>("aftermarket-native-filter-graph-toggle");
+  if(toggle)toggle->click();wait(350);
+  auto *v=filters->findChild<QGraphicsView*>("aftermarket-filter-graph");
+  bool preview=false;
+  if(v)for(auto*i:v->scene()->items())if(auto*proxy=qgraphicsitem_cast<QGraphicsProxyWidget*>(i))
+   if(auto*button=proxy->widget()->findChild<QToolButton*>("aftermarket-graph-output-preview-toggle"))preview=button->isChecked()&&proxy->widget()->findChild<QLabel*>("aftermarket-graph-output-preview");
+  check("tabs_graph_preview_default",preview);
+ }else check("tabs_graph_preview_default",false);
+ // Close fixtures through native buttons; no test touches the user's OBS.
+ for(auto*w:QApplication::topLevelWidgets())if(w->inherits("OBSBasicProperties")&&w->isVisible()){
+  auto*d=w->findChild<QDialogButtonBox*>();if(d&&d->button(QDialogButtonBox::Ok))d->button(QDialogButtonBox::Ok)->click();
+ }else if(w->inherits("OBSBasicFilters")&&w->isVisible())w->close();
+ wait(350);
+ if(source)obs_source_release(source);if(other)obs_source_release(other);if(scene)obs_source_release(scene);if(m)m->close();
+}
 static void run(){
+ if(qgetenv("PRESET_SOURCE_TABS")=="1"){sourceTabsProbe();return;}
  if(qgetenv("PRESET_BENCHMARK")=="1"){benchmarkProbe();return;}
  if(qgetenv("PRESET_NATIVE_WINDOW")=="1"){nativeWindowProbe();return;}
 
