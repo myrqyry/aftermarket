@@ -14,6 +14,48 @@ and missing licenses. Hosted runtime execution of the helper is not
 established by these fixtures. The following sections record the earlier
 pilot history.
 
+## Local graph, native dialogs and Studio layouts — December 14–15, 2026
+
+The following results are scoped to the indicated local source checkpoints,
+using OBS 32.2.0 / Qt 6.4.2 on Linux X11 with disposable profiles and
+software rendering. They are not claims of a new hosted matrix pass.
+
+| Checkpoint | Qualification |
+| --- | --- |
+| `fc2603e` | 61/61 CTests, 88/88 native Filters checks, 113/113 Source Inspector checks; compact circular controls, painted contrast, preview suspend/resume, low-zoom placement and wiring, native settings/history |
+| `af1309e` | 8/8 source-editor tab checks, including dirty Cancel/Save, same-source return and preservation of another source's editor |
+| `9a5a222` | 21/21 native source section checks, including stable column positions after a real settings-driven native reload |
+| `28b0716` | 24/24 native dock layout fidelity checks, including Preview-first PiP, Program pixels, inset drag and original widget restoration |
+| `7fbf263` / `914054d` | 8/8 real HyperDSP-to-Framerot modulation checks; UUID-bound producer, effective signal, undo/redo, stale-provider refusal |
+
+Run the current probes against a matching built module:
+
+```sh
+cmake --build build
+ctest --test-dir build --output-on-failure
+module=build/aftermarket.so
+# Optional: set GRAPH_TEST_THEME to an installed theme ID.
+tests/native/run-filter-graph.sh "$module" --native-window
+tests/native/run-filter-graph.sh "$module"
+tests/native/run-filter-graph.sh "$module" --source-tabs
+tests/native/run-section-layout.sh "$module"
+tests/native/run-section-layout.sh "$module" --filters
+tests/native/run-dock-layout-fidelity.sh "$module"
+# Optional: matching HyperDSP installation and UUID-aware Framerot module.
+tests/native/run-filter-graph.sh "$module" --modulation \
+  /path/to/hyperdsp /path/to/framerot.so
+```
+
+The native graph uses the existing OBS preview display, not a frame-readback
+monitor; the separate Inspector capture is bounded and idle-output-only.
+The preview hides during navigation and resumes after a quiet interval.
+Native display tests qualify X11 only; active streaming, Wayland,
+Windows/macOS, hardware performance and full process-restart endpoint
+placement are not independently qualified. Two unattributed libobs
+shutdown leaks were reported in the graph fixtures. PiP animation
+intermediate geometry is tested in a Qt fixture; the native PiP probe
+uses motion disabled. The graph screenshot gallery uses synthetic sources.
+
 ## Native filter graph qualification — 2026-12-03
 
 The [December 3 hosted run](https://github.com/myrqyry/aftermarket/actions/runs/47220549949)
@@ -260,6 +302,8 @@ before the enclosing plugin bundle is signed. The Intel signing regression
 was observed in run 46110039221; new hosted signing remains to qualify.
 
 ## Optional Qt Commander layout probe (Linux)
+
+**Historical qualification:** the recorded runner targets the earlier seven-control graph and its screenshot landmarks. The current circular toolbar and node geometry require fixture requalification; use the native C++ probes above for current graph acceptance.
 
 The external development-only [Qt Commander](https://github.com/tiefeiyu/qt-commander)
 bridge can verify live widget geometry and actions without compiling a C++

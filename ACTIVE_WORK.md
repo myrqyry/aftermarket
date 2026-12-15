@@ -1,5 +1,9 @@
 # Active work
 
+## 2026-12-15 — Documentation reconciliation for publication
+
+Audited the 20-commit main range against the current implementation and shared workflow. README, user guide, dock layout reference, CI qualification, graph performance boundary, backlog, galleries and project overview describe the current supported controls. Corrected conflicting endpoint, bypass, action-button, layout and CI-floor statements. Included only an isolated synthetic OBS screenshot. Historical qualification records retained; older Qt Commander fixture requires requalification for current toolbar geometry. Fresh build and 61/61 CTests, 88/88 native Filters checks; prior same-code Inspector 113/113. Relative link checks passed. No runtime edits in this documentation checkpoint.
+
 ## 2026-12-15 — Dense graph toolbar, contrast and navigation preview suspension
 
 User screenshot: toolbar buttons too large, icons too small, nodes blend into canvas; pause preview when dragging/zooming. Shared controller diameter now 30 logical px minimum, font-responsive square geometry, 75% icon sizing and compact percentage text. Native assets retained. Cards use 16% foreground lift from canvas, stronger border/header tint and accent strip; bypass opacity 72% instead of 60%. Both graph preview paths skip interaction; native display hides immediately on navigation and resumes after 180ms quiet; underlying source unaffected. RED 4 failures (zoom/drag suspension, density, painted contrast). GREEN 88/88 native Colorway, 113/113 Inspector, 61/61 CTests. Inspected dark and simulated light palette captures /tmp/am-filter-graph.j787aZ. Native dark card body #3e3e3e vs canvas #212121, formerly identical. Actual native display hide/render lifecycle qualified on Linux X11 only; no measured GPU performance claim. Logs /tmp/am-graph-polish-{red,green,dock,ctest}.log. Install verified build with rollback, no push/restart.

@@ -173,7 +173,14 @@ Workspace checkpoints capture Source Dock settings and Frame Interleave filters 
 
 ![Floating Studio Mode with native Preview and Program](docs/screenshots/2026-11-30/studio-floating.png)
 
-[Compact stacked Studio Mode example](docs/screenshots/readme/studio-compact.png).
+The docked Studio toolbar offers Auto, Both, Program, Preview and PiP.
+Wide layouts pair the two native monitors with a full-width transition strip,
+role markers and an accessible native T-bar. PiP gives Preview the main
+editing area and overlays a movable smaller Program monitor; motion can
+shrink Program into the inset. These arrangements affect local monitors,
+not the broadcast. Saved dock layouts include the display preference.
+
+[Compact stacked Studio Mode example](docs/screenshots/readme/studio-compact.png) · [Studio layout controls](docs/user-guide.md#responsive-studio-mode).
 
 ### Action Strip
 
@@ -275,21 +282,21 @@ Aftermarket does not host or replace the external audio engine.
 ### Native filter graph
 
 Right-click any supported source in OBS, choose **Filters**, then click
-**Graph** in the upper-right corner. This is an alternate view inside
+the **Graph** icon in the upper-right corner (hover for its tooltip). This is an alternate view inside
 the native dialog, not a new dock or a replacement for OBS's filter engine.
 **List** restores the original editor, preview, presets and Defaults.
 The optional Source Inspector also offers the same graph canvas.
 
-![Native OBS Filters dialog in Graph mode, with editable Color Correction nodes](docs/screenshots/2026-12-03/native-filter-graph-polished-dark.png)
+![Native OBS Filters graph with compact circular toolbar, contrasting cards and minimap](docs/screenshots/2026-12-15/native-graph-minimap.png)
 
-*Actual isolated OBS 32.2.0 session with built-in Color Correction filters,
-one bypassed. The ComfyUI-inspired presentation uses theme-aware rounded
-cards, a compact header and labeled, colored audio/video sockets.*
+*Actual isolated OBS 32.2.0 session with Color Correction fixtures, one bypassed. The native-theme toolbar, contrasting node surfaces, colored headers and typed sockets remain usable independently of native processing order.*
 
-[Colorway light-theme example](docs/screenshots/2026-12-03/native-filter-graph-polished-colorway-light.png) · [Minimap and custom accent example](docs/screenshots/2026-12-03/native-filter-graph-minimap-accent.png).
+[Current graph captures](docs/screenshots/2026-12-15/README.md) · [Earlier Colorway light and custom accent examples](docs/screenshots/2026-12-03/README.md).
 
-- Edit visible scalar, fixed-choice, color/alpha, multiline text, file,
-  directory and font properties directly on the node. Unsupported or
+- Edit visible scalar, native slider, fixed-choice, color/alpha, multiline text, file,
+  directory and font properties directly on the node. Supported native action
+  buttons invoke their original callbacks; URL actions remain in List mode.
+  Compact label/control rows preserve native bounds and precise input. Unsupported or
   complex properties remain in the full native editor; click
   **Native Filters…** on a node to open its selected filter in List mode.
 - Add a compatible registered filter, remove a selected filter with
@@ -303,12 +310,21 @@ cards, a compact header and labeled, colored audio/video sockets.*
 - Toggle **Map** for a clickable, draggable overview. Assign a local node
   accent from the title context menu; colors persist across orientations
   without changing native filter settings or socket types.
-- Horizontal flow is the default in the Filters dialog; switch to
-  Vertical, zoom, middle-drag to pan, fit the whole canvas, or focus
-  a selected node. Free mode saves positions independently of native
-  order; Tidy resolves overlaps and Reset restores automatic placement.
-  Saved positions are shared with Source Inspector by source UUID and
-  orientation.
+- A single horizontally scrollable row of circular theme-aware controls
+  offers centered toolbar zoom, cursor-anchored wheel zoom, a clickable
+  zoom percentage, Fit node, Fit all, Focus, Map and orientation.
+  Drag empty space or middle-drag to pan even at overview zoom.
+  Middle-click a node header to fold its settings; Overview offers a
+  compact signal-flow view. Below 50%, node bodies and wires remain
+  interactive while tiny property editors are protected.
+- Horizontal flow and Free placement are the native Filters defaults.
+  Free mode moves filter, Input and Output nodes in either axis without
+  changing processing order; Tidy repairs overlaps and Reset clears saved
+  placement. Source Inspector shares positions by source UUID and orientation.
+- Video Output nodes in the native Filters dialog reuse the existing OBS
+  List preview by default, without additional frame capture. The preview
+  suspends during dragging and zooming, then resumes after 180 ms of quiet.
+  Source Inspector has an optional bounded, idle-output-only monitor.
 - HyperShaderFX texture inputs follow the loaded shader. Compatible
   external video sources bind through the native texture picker.
   HyperDSP standalone modulation routes and existing Effect Builder
@@ -321,6 +337,11 @@ cards, a compact header and labeled, colored audio/video sockets.*
   stale or incompatible edits are refused. Native chain wiring is not
   an arbitrary parallel-processing graph. Sight and Timeline control
   sockets are not yet implemented.
+
+**Tabbed Properties / Filters** is optional under Settings → Aftermarket →
+Panels. It switches between the native editors for the same source at the
+same window position, retaining native Save / Discard / Cancel and the
+Filters List/Graph view. It does not embed two live editing transactions.
 
 [Filter graph walkthrough and limitations](docs/user-guide.md#native-filter-graph).
 
@@ -396,7 +417,7 @@ palette. Optional refinements include:
 - End or middle ellipses for long labels, while preserving actual names.
 - Hover-revealed dock overflow buttons, including the Audio Mixer; keyboard access and open-menu feedback remain available without shifting titles.
 - Theme-aware Settings gear anchored at the far-right edge of the native menu bar, independent of the optional Action Strip and transient health warnings.
-- Responsive source/filter property columns (Auto, 1, up to 2, or up to 3), including independently reflowing collapsible native property groups. Auto measures available width, prefers two useful columns over three cramped ones, keeps paths and oversized controls full-width, stacks captions directly above adapted controls with separation between settings, and adds subtle theme-aware row dividers.
+- Responsive source/filter property columns (Auto, 1, up to 2, or up to 3), with a preferred column width of 180–420 logical pixels (default 240). Native editor minima govern fit; paths and oversized controls stay full-width. Equivalent settings reloads, value changes and folding retain the existing column plan at the same window width. Horizontal window resizing or preference changes recalculate the arrangement; structural schema changes may require reflow.
 - Named source/filter property and whole filter-chain presets directly in the native Defaults/OK/Close footer, with portable JSON import/export.
 - Gradient tracks and optional native dock titlebar accents or full-header gradients: Flow, Reverse, Ping-pong, Breathing, Shimmer, Drift, Aurora, Tide, Bloom, Orbit, Nebula, Vortex, Ripple and Static, using one shared palette, loop and clock. Organic styles deform and blend cyclic color bands; spatial styles render radial, spiral and mesh color fields in two dimensions; loop durations extend to 60 seconds, with adjustable 50–400% gradient size, independent 0–300% titlebar intensity (200% full color, above 200% boosted pigment) and 0–100% accent strength. Both strengths default to 100% (the existing appearance); zero restores native surfaces and keeps a functional gain arc. Native meter colors are independent. Optional **Dither gradients** reduces 8-bit banding with stationary physical-pixel ordered or noise patterns and adjustable 0–100% strength and 1–16 physical-pixel cell size and 1–32 color step; off by default.
 - Animated menu artwork (soft, pop, spin, fade and lift), dock collapse, and a reversible two-sided perspective flip between Audio Mixer and AudioBus that retraces the last painted frame when interrupted. Aftermarket-owned dock, Studio and Action Strip toggle controls have subtle animated state feedback. Native menu-row accents and hover-revealed dock overflow glyphs also animate. Bounded elapsed-time steps, partial repaint regions, cached audio metadata, hidden-widget skipping and idle timers reduce GUI work; active outputs bypass repeated dock layout resizing. Disable Motion for immediate transitions.
@@ -552,40 +573,18 @@ At source checkpoint `6a91b82`, all eight OBS 32.2.0/33.0.3
 platform/SDK jobs passed in [the December 3 workflow](https://github.com/myrqyry/aftermarket/actions/runs/47220549949).
 This qualifies that revision, not subsequent commits.
 
-The native Filters graph checkpoint `ec6b4d5` passed **55/55 CTests**,
-**15/15** native Filters window interaction checks, **81/81** existing
-graph checks and **41/41** native preset checks on Linux OBS 32.2.0.
-The previous graph adapters also passed 12/12 HyperShaderFX texture,
-10/10 HyperDSP standalone and 11/11 Effect Builder checks, including
-rendered pixels and measured PCM changes. An initial native-window
-switch crash was fixed; a separate staged libobs worker crash before
-the switch was not diagnosed, and the retry passed. These are scoped
-local tests, not cross-platform runtime qualification.
-
-Later graph checkpoints added the rounded typed-node presentation,
-title dragging and searchable node actions, and the minimap with saved node
-accents. At `00ab46f`, the native Filters window passed **38/38** checks
-in each of dark and Colorway light, the existing graph passed **82/82**,
-and CTest passed **55/55**. The diagnostics checkpoint `966d8d6` records
-**57/57** CTests and **11/11** simultaneous production telemetry checks
-with Renderloom, Sight, HyperShaderFX and EmuLensFX, on software OpenGL.
-
-The optional [Qt Commander development probe](docs/ci.md#optional-qt-commander-layout-probe-linux)
-at `32a5db6` independently exercised the installed graph-era module in
-two isolated OBS profiles: responsive Command Center, dock headers, graph
-orientation and narrow floating layouts down to 220 px, actual wire/grip
-reordering, native Undo/Redo, invalid and self-wire rejection, and persisted
-free placement/reset. It is not a runtime dependency or hosted CI gate.
-It does not qualify the newer diagnostics binary.
-
-Recent isolated Linux OBS 32 probes verified titlebar tabs (25 checks each in dark and light themes),
-the consolidated mixer footer (9 checks), and adaptive filter columns
-(4 checks plus 10 existing group-layout checks). These are scoped
-runtime checks, not blanket cross-platform acceptance.
+The local Linux/X11 checkpoint `fc2603e` (OBS 32.2.0 / Qt 6.4.2)
+passes **61/61 CTests**, **88/88 native Filters checks** and **113/113
+Source Inspector graph checks**. Separate checkpoints qualify optional
+source editor tabs, responsive property reloads, Studio PiP and the real
+HyperDSP-to-Framerot control route. These exercise isolated native OBS
+sessions, not hardware-GPU throughput or all-platform runtime acceptance.
+See [CI and package verification](docs/ci.md) for exact checkpoint scopes,
+historical results, reproducible probes and known limitations.
 
 The [shared CI workflow](.github/workflows/ci.yml) selects eight OBS
 32.2.0 and 33.0.3 build targets: Linux x86-64, Windows x64, macOS Intel
-and macOS Apple Silicon. Both Linux legs require at least 49 native CTests
+and macOS Apple Silicon. Both Linux legs require at least 50 native CTests
 without skips. The shared engine is revision-verified and reused across
 OBS versions; Linux SDK caching verifies the exact build environment and
 installed SDK receipt before reuse. Windows and macOS build and inspect
@@ -610,8 +609,8 @@ when ready.
 - [User guide](docs/user-guide.md) — detailed controls, configuration, runtime behavior, and limitations.
 - [Dock layouts](docs/dock-layouts.md) — saving, switching, rollback, and compatibility.
 - [CI and native development probes](docs/ci.md) — matching SDKs, package checks, local Qt Commander and scoped qualification results.
-- [December 3 graph gallery](docs/screenshots/2026-12-03/README.md) — actual native graph captures.
-- [CI and package verification](docs/ci.md) — implementation checkpoints and real runtime evidence.
+- [Current graph gallery](docs/screenshots/2026-12-15/README.md) — isolated native graph captures; [December 3 gallery](docs/screenshots/2026-12-03/README.md) preserves the earlier presentation.
+- [Graph performance qualification](docs/filter-graph-performance.md) — bounded edit-latency benchmark and runtime caveats.
 
 The primary screenshots were captured November 30, 2026 from the installed Aftermarket module in isolated OBS 32.2.0 using Colorway Neumorphic Rosé Pine Love and Bricolage Grotesque. Demo artwork, audio, notes, presets and cues are local fixtures. Some views are cropped to omit local device names or file-path controls. Earlier native dark/light, grid, synthetic filter and Soft Touch examples remain linked where they demonstrate distinct states. See the [dated gallery](docs/screenshots/2026-11-30/README.md) for additional settings and editors. The project is independent of OBS Studio and does not replace its
 theme system or streaming compositor.

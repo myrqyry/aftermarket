@@ -1,6 +1,6 @@
 # Native Filters graph — December 3, 2026
 
-[Back to overview](../../../README.md#native-filter-graph) · [Workflow](../../user-guide.md#native-filter-graph)
+[Back to overview](../../../README.md#native-filter-graph) · [Workflow](../../user-guide.md#native-filter-graph) · [December 15 graph gallery](../2026-12-15/README.md)
 
 ![Native filter graph](native-filter-graph.png)
 

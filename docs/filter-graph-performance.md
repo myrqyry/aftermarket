@@ -50,3 +50,18 @@ supported property and topology changes; inconsistent snapshots, explicit
 full reloads, some metadata changes and layout/theme changes retain safe
 reconstruction paths. Endpoint and external-source shelf widgets can
 still be recreated during reflow.
+
+
+## Current navigation and preview boundary
+
+Both graph hosts retain the incremental update contract. Navigation uses
+an independent canvas extent; the visible Output monitor is suspended
+during panning, node/wire dragging and zooming, and resumes after 180 ms
+of inactivity. In native Filters it borrows the existing OBS display;
+Source Inspector uses optional bounded capture only while outputs are
+idle. Neither pauses the source or Program feed. Native tests qualify
+preview suspension and restoration on X11; these are functional checks,
+not a repeat of the E-21 benchmark or a measured GPU saving.
+
+See [current local qualification](ci.md)
+and the [graph guide](user-guide.md#native-filter-graph) for the interaction contract.

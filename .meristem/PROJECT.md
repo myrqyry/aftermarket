@@ -13,18 +13,16 @@ Current capabilities include native mixer/AudioBus faces, responsive
 property forms, source/filter presets, native command/search surfaces,
 theme-aware plugin icons and private contextual notes on scene/source rows.
 Native OBS Filters and Source Inspector share a typed filter graph with inline
-settings, guarded undo, persistent layouts, HyperShaderFX texture bindings
-and HyperDSP standalone/Effect Builder sidechain bindings. Sight and
-Timeline sockets remain follow-up work.
-The graph also offers draggable titles, a searchable node picker, minimap
-and persistent per-node accents. The native plugin diagnostics dashboard
+settings, guarded undo, persistent layouts, HyperShaderFX texture bindings,
+HyperDSP standalone/Effect Builder sidechain bindings, and an optional UUID-pinned HyperDSP multiband-to-Framerot control route. General per-parameter modulation, Sight and Timeline sockets remain follow-up work.
+The graph offers compact circular controllers, draggable endpoints in Free mode, low-zoom panning and wiring, per-node folding, native action buttons, and a native Output preview with navigation suspension. Optional Properties/Filters tabs retain native transactions. Property columns retain their plan across equivalent native reloads; docked Studio Mode supports a preview-first PiP layout. The graph includes a searchable node picker, a session-local minimap and persistent per-node accents. The native plugin diagnostics dashboard
 consumes optional versioned producer telemetry and separates device-wide
 VRAM from logical allocation gauges; no shared GPU budget or throttling.
 The local runtime target is OBS 32.2.0 / Qt 6.4.2 / Linux X11.
-Optional Qt Commander qualification lives in tests/native/qt-commander-layout.py
-with its synthetic scene fixture. It verifies actual isolated GUI actions,
+Historical Qt Commander qualification lives in tests/native/qt-commander-layout.py
+with its synthetic scene fixture. It exercised actual isolated GUI actions,
 layout, reorder/history, invalid drops and free placement without needing
-another native probe build; it is not a production dependency. See docs/ci.md
+another native probe build; the toolbar and pixel fixtures need requalification for current geometry. It is not a production dependency. See docs/ci.md
 for precise artifact and platform boundaries.
 See README.md and docs/user-guide.md for current behavior, docs/ci.md
 for qualification boundaries, and ACTIVE_WORK.md for historical receipts.

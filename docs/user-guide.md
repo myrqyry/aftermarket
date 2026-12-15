@@ -195,11 +195,11 @@ its own available width, rather than the outer dialog width. File
 paths, multiline text, complex controls, and other unrecognized or oversized
 rows remain full-width with captions above their controls in adapted modes. Caption-to-control spacing is deliberately tight, with extra separation above the next caption or between packed bands. Stacked Colorway numeric sliders omit redundant vertical padding while preserving the theme's track height and horizontal edge padding. Native layout mode restores the original spacing and local styles. OBS's existing widgets and
 callbacks are preserved. Ordinary value changes, scrollbar visibility and
-group expansion no longer repack an existing form at the same window width.
+group expansion retain the existing column plan at the same window width.
 Equivalent native property rebuilds reuse their previous column plan. A new
 or structurally different form is laid out normally; added/removed controls
 may necessarily change placement. Resizing the window horizontally or
-applying a new column preference recalculates the arrangement. This applies to source Properties and Filters
+applying a different column preference recalculates the arrangement. Moving a splitter alone without changing the outer window width does not trigger repacking. This applies to source Properties and Filters
 dialogs, not every unrelated OBS settings page. Apply/OK saves the preference
 as `propertyColumns` (0 = Auto, 1–3 = maximum columns) and
 `propertyColumnWidth` in rules.json.
@@ -956,18 +956,17 @@ are excluded until their parent-layout side effects are qualified.
 #### Open the graph
 
 1. Right-click the source in OBS's Sources dock and choose **Filters**.
-2. Click **Graph** in the upper-right of the native Filters dialog.
-3. Click **List** to return to the original filter lists, preview, property
+2. Click the **Graph** icon in the upper-right of the native Filters dialog (hover for its tooltip).
+3. Click the **List** icon to return to the original filter lists, preview, property
    editor, preset footer and Restore Defaults. The selected node is
    selected in the native list when returning.
 
-![Native Filters dialog with the alternate Graph view](screenshots/2026-12-03/native-filter-graph-polished-dark.png)
+![Native Filters graph with compact controls and contrasting cards](screenshots/2026-12-15/native-graph-minimap.png)
 
 Rounded node surfaces and their title bars follow the active Qt palette;
 selection uses an outline, bypass is labeled and its incoming wire is
 dashed. Horizontal flow labels native sockets explicitly. Cyan denotes
-video and amber denotes audio; auxiliary wires use the matching media
-color with a dashed stroke. The canvas and inline controls adapt to
+video, amber denotes audio and purple denotes compatible modulation controls; auxiliary wires use the matching media color with a dashed stroke. The canvas and inline controls adapt to
 light and dark themes. [Colorway light-theme example](screenshots/2026-12-03/native-filter-graph-polished-colorway-light.png).
 
 This is a native Qt canvas in the original OBS dialog. It is bound to
@@ -1006,7 +1005,7 @@ graph mode; apply or discard a pending transform draft before switching.
 
 | Control | Behavior |
 | --- | --- |
-| Horizontal / Vertical | Switch flow direction. Native Filters starts horizontally; Source Inspector starts vertically. |
+| Horizontal / Vertical | The icon and tooltip show the current direction; click to switch. Native Filters starts horizontally; Source Inspector starts vertically. |
 | − / +, mouse wheel | Toolbar zoom preserves the viewport center; wheel zoom follows the cursor without changing embedded property values. Text and vector control glyphs redraw at the current scale, up to 200%. |
 | Zoom percentage | Shows current magnification. Click to return to 100%. |
 | Fit node | Fit node width at an editable scale. |
@@ -1014,11 +1013,10 @@ graph mode; apply or discard a pending transform draft before switching.
 | Focus | Focus the selected filter. |
 | Overview | Fit the compact signal-flow cards, hiding property forms until an individual node is expanded. Toggle off to return to the previous detail-fold state. |
 | Map | Toggle the minimap in either graph host; click or drag to navigate without changing processing order. |
-| Drag empty canvas / middle-drag | Pan in either direction at any zoom level, including when the entire graph fits. Middle-drag also works over embedded controls. Fit and All return to the content bounds. |
+| Drag empty canvas / middle-drag | Pan in either direction at any zoom level, including when the entire graph fits. Middle-drag also works over embedded controls. Fit node and Fit all return to the content bounds. |
 | Middle-click node header | Fold or expand settings without changing filter order, bypass or typed connections. A middle drag from the header pans instead. |
 | Free / Tidy / Reset | Position cards (including Input and Output) independently in both axes, repair overlaps, or reset saved positions. Native Filters opens with Free enabled; Source Inspector retains its automatic-layout default. |
 | Reload | Refresh settings and property metadata. |
-| Horizontal / Vertical | The orientation icon and tooltip show the current flow direction. Click to switch. Toolbar icons and states use the active OBS theme. |
 | Add filter… / Remove selected… | Search compatible filter names/IDs and press Enter to add, or confirm undoable removal. |
 | Right-click empty canvas | Add a filter node, fit the graph, toggle the minimap, or tidy when Free is active. |
 | Right-click node title | Focus, open native properties, choose/reset node accent color, or confirm removal. |
@@ -1036,8 +1034,9 @@ window position, rather than embedding two independent live property
 transactions inside a new window. OBS's normal Save / Discard / Cancel
 behavior is retained. A different source's already-open editor is not
 closed automatically. The Filters tab includes the existing List/Graph
-switch. The setting is off by default and supported for ordinary inputs
-and scenes.
+switch. The setting is off by default, is persisted as `unifiedSourceEditor` in
+`rules.json`, and is supported for ordinary inputs and scenes. Switching
+tabs can reset session-local graph presentation state.
 
 Cards use contrasting theme-derived body surfaces, stronger outlines,
 and more saturated media or custom-color headers with accent strips.
@@ -1073,15 +1072,15 @@ Source Inspector has no native List-mode preview to borrow. Its optional
 monitor retains the separate bounded capture of already-showing video,
 up to four frames per second within 256 × 144 pixels, preserving aspect
 ratio. That capture pauses while outputs are active and skips hidden,
-offscreen monitors and the same navigation gestures and quiet period; it never activates a source. Both
-hosts show the selected source after its filters, not OBS Program.
+offscreen monitors and the same navigation gestures and quiet period; it
+never activates a source. Both hosts show the selected source after its filters, not OBS Program.
 
 
 Overview is a presentation-only mode in both graph hosts. Its per-node
 expansion state is independent of normal detail mode and resets when the
 source or mode changes. The enabled switches, processing order, typed
 sockets and external connection rows remain available; right-click a
-collapsed title to open the full native editor. As with All, double-click
+collapsed title to open the full native editor. As with Fit all, double-click
 a node to focus it if the overview is below the editable zoom threshold.
 
 The minimap is optional, includes a zoom readout and outlines the current
@@ -1112,8 +1111,9 @@ Long chains initially collapse nodes; click the chevron to expand.
 Multiline text opens a native Qt plain-text editor with accept/cancel.
 Path pickers respect declared path modes and filters; font selection
 writes OBS's face/style/size/flags object. Passwords, deferred updates,
-custom buttons, editable lists and other unsupported widgets remain in
-the native List editor. Changes use guarded native undo rather than
+URL action buttons, editable lists and other unsupported widgets remain in
+the native List editor. Visible supported default-type plugin action buttons
+invoke the native callback, not an undoable value edit. Value changes use guarded native undo rather than
 writing through a separate settings store.
 
 Property rows use a compact label/control layout when the full label and
@@ -1125,7 +1125,7 @@ font and multiline editors keep a full-width button. No properties are
 removed to make the cards smaller.
 
 Select a node and use its checkbox for the actual filter enabled state.
-Bypassed nodes fade to 60% opacity, including their settings and drag grip.
+Bypassed nodes fade to 72% opacity, including their settings and drag grip.
 They remain editable, selectable and connectable; re-enabling restores full
 opacity. Changes from the native OBS editor are reflected in the graph.
 In automatic layout, drag the node title or small grip to an insertion position; the
@@ -1234,8 +1234,9 @@ this does not automatically rearrange existing positions after a property
 expansion or native reorder. Use Tidy in Free mode to resolve such overlaps:
 it prioritizes saved positions, then automatic nodes in native order, moving
 intersecting cards perpendicular to the flow. It saves the repaired layout
-without changing filter settings or processing order. Port wiring still reorders the native chain. The source and
-output endpoints remain automatic anchors. Positions are saved atomically
+without changing filter settings or processing order. Port wiring still reorders the native chain. Input and
+Output are movable in Free mode and participate in Tidy and Reset. They
+return to automatic anchors when Free is off. Positions are saved atomically
 in the owner-only local `plugin_config/aftermarket/filter-graph-layouts.json`
 configuration, shared by both graph hosts and scoped to the source UUID
 and horizontal/vertical direction, not in filter settings or scene data.
@@ -2098,9 +2099,9 @@ Inspector slice verification (same isolated OBS configuration):
 - Added regression tests for scoped matching, escaped ampersands, snapshot lifetime, preserving unknown root fields and unrelated rules, refusing invalid JSON, duplicate override replacement, real rendered pixels, and GUI rule saves.
 
 Real OBS testing is limited to Linux/X11 with OBS 32.2.0 and Qt 6.4.2, using native themes and Colorway.
-The optional developer-only [Qt Commander probe](ci.md#optional-qt-commander-layout-probe-linux)
-exercises the installed graph-era module in two disposable Colorway profiles.
-It verifies Command Center hide/restore on resize, source lookup, Sources
+The historical developer-only [Qt Commander qualification](ci.md#optional-qt-commander-layout-probe-linux)
+exercised an earlier graph-era module in two disposable Colorway profiles. Its fixed toolbar and pixel landmarks require requalification for the current graph.
+It verified Command Center hide/restore on resize, source lookup, Sources
 dock header geometry, graph/list switching, the floating graph down to a
 220 px dock width, wire/grip reorder, native Edit Undo/Redo, invalid
 and self-wire rejection, and free placement persistence/reset without
@@ -2108,7 +2109,7 @@ changing processing order. Qt Commander is not needed to use Aftermarket.
 After an external native undo/redo, Source Inspector can take its next
 750 ms refresh cycle to reflect the change.
 
-Additional themes, DPI scaling, RTL, other platforms and unsupported native widgets need validation. See the [verification history](../ACTIVE_WORK.md) for individual runtime receipts and known limitations.
+Additional themes, DPI scaling, RTL, other platforms and unsupported native widgets need validation. See [CI and package verification](ci.md) for individual runtime receipts and known limitations.
 
 Historical local verification at `f111fbe` (November 25, 2026): **44/44 CTests passed**. Isolated OBS runs
 covered responsive source/filter settings, dynamic property reloads, native
