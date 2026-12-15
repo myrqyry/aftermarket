@@ -14,6 +14,33 @@ and missing licenses. Hosted runtime execution of the helper is not
 established by these fixtures. The following sections record the earlier
 pilot history.
 
+## December 15 hosted and local checkpoint
+
+[Shared run 49093383720](https://github.com/myrqyry/aftermarket/actions/runs/49093383720)
+at 51bbe6f passed all four engine builds and all eight native targets.
+[Run 49517356517](https://github.com/myrqyry/aftermarket/actions/runs/49517356517)
+at 6815779 failed in the macOS ARM64 engine job's setup: the runner could
+not parse the downloaded pinned actions/checkout action manifest.
+The other three engine jobs passed; the native matrix was skipped.
+No application compilation or test failure was observed in that run.
+The workflow pin and test requirements remain unchanged.
+
+The local configured build at 6815779 was current (Ninja had no work
+to do). All 61 CTests passed in 50.15 seconds, with no failures or skips,
+under isolated Xvfb and software OpenGL. The local SDK metadata reports
+32.0.1 and the installed OBS runtime reports 32.2.0, with Qt 6.4.2.
+This is not a new pinned hosted SDK build. The exact four-file legacy
+stage passed notice byte comparisons, restart helper executable-mode,
+shared-library and runtime-search-path checks, and archive readback.
+The three native caller fixture tests against the pinned engine scripts,
+the exact source-export test and maintained relative-link checks passed.
+The local archive check uses Python tar readback, not a rebuilt shared
+Rust packer. The staged module passed all 88 native Filters graph checks
+again using the isolated default-theme X11 fixture; two unattributed
+libobs shutdown leaks were reported. The 113 Inspector checks are
+from the earlier same-code checkpoint, not this rerun. No live profile,
+installation or release was changed.
+
 ## Local graph, native dialogs and Studio layouts — December 14–15, 2026
 
 The following results are scoped to the indicated local source checkpoints,
@@ -107,8 +134,8 @@ must pass.
 
 ## Later local graph and diagnostics checkpoints
 
-These are separate from hosted run `47220549949`; the platform matrix
-has not yet qualified the subsequent source revisions.
+These historical local receipts are separate from hosted run `47220549949`;
+see the December 15 checkpoint for later revision-specific matrix evidence.
 
 | Source checkpoint | Local Linux OBS 32.2.0 / Qt 6.4.2 result |
 | --- | --- |
@@ -383,8 +410,9 @@ Pin `47121f8` retains verified SDK cache behavior and the specialized Linux
 restart-helper and notice checks. Shared CTest runs the actual inventory
 with the original 60-second per-case timeout, and the Rust packer writes
 and reads back the staged archive before the existing extraction checks.
-Standalone `verify-linux.sh` now requires `OBS_CI_ENGINE_ROOT` pointing to
-a built shared engine checkout. Hosted qualification is still required.
+Standalone `verify-linux.sh` requires `OBS_CI_ENGINE_ROOT` pointing to
+a built shared engine checkout. The December 15 checkpoint records
+hosted results for the current pin.
 
 ### Shared transform inspector portability
 

@@ -569,9 +569,12 @@ DPI configurations, and OBS versions need additional verification.
 
 ## Build and verification
 
-At source checkpoint `6a91b82`, all eight OBS 32.2.0/33.0.3
-platform/SDK jobs passed in [the December 3 workflow](https://github.com/myrqyry/aftermarket/actions/runs/47220549949).
-This qualifies that revision, not subsequent commits.
+At source checkpoint `51bbe6f`, all eight OBS 32.2.0/33.0.3
+platform/SDK jobs passed in [shared run 49093383720](https://github.com/myrqyry/aftermarket/actions/runs/49093383720).
+The later [run 49517356517](https://github.com/myrqyry/aftermarket/actions/runs/49517356517)
+at `6815779` stopped in macOS ARM64 shared-engine runner setup before
+any native target compiled. This is not a native test failure or a
+qualification of the later source. See the [CI checkpoint](docs/ci.md#december-15-hosted-and-local-checkpoint).
 
 The local Linux/X11 checkpoint `fc2603e` (OBS 32.2.0 / Qt 6.4.2)
 passes **61/61 CTests**, **88/88 native Filters checks** and **113/113

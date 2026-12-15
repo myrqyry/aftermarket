@@ -26,4 +26,9 @@ another native probe build; the toolbar and pixel fixtures need requalification 
 for precise artifact and platform boundaries.
 See README.md and docs/user-guide.md for current behavior, docs/ci.md
 for qualification boundaries, and ACTIVE_WORK.md for historical receipts.
-Local success does not imply hosted CI or cross-platform qualification.
+Hosted run 49093383720 at 51bbe6f passed all eight native targets; run
+49517356517 at 6815779 stopped in shared-engine macOS ARM64 runner setup,
+with native jobs skipped. Local 61/61 CTests and the four-file stage
+passed at 6815779. Keep source revision, SDK and runtime evidence distinct;
+see docs/ci.md. Local success does not imply hosted or cross-platform
+qualification.
