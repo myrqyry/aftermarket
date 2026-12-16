@@ -123,7 +123,9 @@ QString ContextNotes::get(const QString &key)const{return notes_.value(key).toSt
 bool ContextNotes::read(QJsonObject &out)const{
  out={};QFile f(path_);if(!f.exists())return true;
  if(!f.open(QIODevice::ReadOnly)||f.size()>maxFile)return false;
- const auto doc=QJsonDocument::fromJson(f.read(maxFile+1));
+ const auto bytes=f.read(maxFile+1);
+ if(bytes.size()>maxFile)return false;
+ const auto doc=QJsonDocument::fromJson(bytes);
  const auto root=doc.object();if(root.value("version").toInt()!=1||!root.value("notes").isObject())return false;
  out=root.value("notes").toObject();
  for(auto it=out.begin();it!=out.end();++it)

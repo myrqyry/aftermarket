@@ -179,7 +179,8 @@ void CommandCenter::editNote(QListWidgetItem *item){
  if(!item||!list_||!popup_||commandMode_||!noteRunner_)return;
  const int row=list_->row(item);if(row<0||row>=hits_.size())return;
  const auto entry=hits_[row];popup_->hide();
- QTimer::singleShot(0,this,[this,entry]{if(noteRunner_)noteRunner_(entry);});
+ const auto generation=collectionGeneration_;
+ QTimer::singleShot(0,this,[this,entry,generation]{if(noteRunner_&&generation==collectionGeneration_)noteRunner_(entry);});
 }
 void CommandCenter::invalidateCollection(){
  ++collectionGeneration_;commandSuggestion_=false;
@@ -207,20 +208,27 @@ void CommandCenter::activate(){
   if(row>=commandHits_.size())return;
   const auto choice=commandHits_[row];popup_->hide();
   if(choice.confirm){
+   const auto generation=collectionGeneration_;
    confirm_=new QMessageBox(QMessageBox::Question,"Run command?",choice.label+"\n"+choice.group,QMessageBox::Yes|QMessageBox::No,main_);
    confirm_->setTextFormat(Qt::PlainText);
    confirm_->setObjectName("aftermarket-command-confirm");confirm_->setDefaultButton(QMessageBox::No);
    confirm_->setAttribute(Qt::WA_DeleteOnClose);
-   connect(confirm_,&QMessageBox::finished,this,[this,choice](int result){
+   connect(confirm_,&QMessageBox::finished,this,[this,choice,generation](int result){
     confirm_.clear();
-    if(result==QMessageBox::Yes)QTimer::singleShot(0,this,[this,choice]{if(runner_)runner_(choice.id);});
+    if(result==QMessageBox::Yes)QTimer::singleShot(0,this,[this,choice,generation]{
+     if(runner_&&generation==collectionGeneration_)runner_(choice.id);
+    });
    });
    confirm_->open();
-  }else QTimer::singleShot(0,this,[this,choice]{if(runner_)runner_(choice.id);});
+  }else{
+   const auto generation=collectionGeneration_;
+   QTimer::singleShot(0,this,[this,choice,generation]{if(runner_&&generation==collectionGeneration_)runner_(choice.id);});
+  }
  }else{
   if(row>=hits_.size())return;
   const auto entry=hits_[row];popup_->hide();
-  QTimer::singleShot(0,this,[this,entry]{if(sourceRunner_)sourceRunner_(entry);});
+  const auto generation=collectionGeneration_;
+  QTimer::singleShot(0,this,[this,entry,generation]{if(sourceRunner_&&generation==collectionGeneration_)sourceRunner_(entry);});
  }
 }
 bool CommandCenter::eventFilter(QObject *object,QEvent *event){

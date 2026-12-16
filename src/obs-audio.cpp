@@ -116,7 +116,9 @@ ObsAudio::ObsAudio():state(new State) {
             return true;
         },&legacy);
         int created=0;
-        for(const auto &[key,request]:state->requests){
+        for(const auto &entry:state->requests){
+            const auto &key=entry.first;
+            const auto &request=entry.second;
             const bool byUuid=key.startsWith("uuid:");
             const auto id=key.mid(5);
             auto it=state->probes.find(key);

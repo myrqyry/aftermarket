@@ -57,9 +57,9 @@ QString NativeActionBridge::binding(const QString &type,const QString &owner,con
         QJsonDocument(QJsonObject{{"registerer",type},{"owner",owner},{"name",name}})
         .toJson(QJsonDocument::Compact));
 }
-int NativeActionBridge::resolveUnique(const QList<RegisteredHotkey> &list,const QString &identity){
+qint64 NativeActionBridge::resolveUnique(const QList<RegisteredHotkey> &list,const QString &identity){
     if(identity.isEmpty())return -1;
-    int result=-1;
+    qint64 result=-1;
     for(const auto &hotkey:list)if(hotkey.binding==identity){
         if(result!=-1)return -1;
         result=hotkey.id;
@@ -156,8 +156,8 @@ QList<HotkeyChoice> NativeActionBridge::enumerateHotkeys() const{
 bool NativeActionBridge::triggerHotkey(const QString &binding) const{
     const auto found=collected();
     QList<RegisteredHotkey> observed;
-    for(const auto &h:found)observed.append({static_cast<int>(h.id),h.choice.binding});
-    const int id=resolveUnique(observed,binding);
+    for(const auto &h:found)observed.append({static_cast<qint64>(h.id),h.choice.binding});
+    const qint64 id=resolveUnique(observed,binding);
     if(id<0)return false;
     obs_hotkey_trigger_routed_callback(static_cast<obs_hotkey_id>(id),true);
     obs_hotkey_trigger_routed_callback(static_cast<obs_hotkey_id>(id),false);

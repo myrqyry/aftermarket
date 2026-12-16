@@ -97,7 +97,7 @@ void collect(obs_properties_t*props,obs_data_t*settings,FilterGraphSettings &out
   out.properties.append(row);
  }
 }
-FilterGraphSettings read(obs_source_t*f,obs_properties_t*p,obs_data_t*d){
+FilterGraphSettings read(obs_properties_t*p,obs_data_t*d){
  FilterGraphSettings result;result.revision=revision(d);
  if(result.revision.isEmpty())return result;
  if(p)collect(p,d,result,{},true,0);
@@ -307,7 +307,7 @@ FilterGraphSnapshot readFilterGraphSnapshot(const QString&owner,const QString&fi
  if(before.isEmpty())return {};
  OBSProperties p(obs_source_properties(f));
  FilterGraphSnapshot result;
- if(includeSettings)result.settings=read(f,p,d);
+ if(includeSettings)result.settings=read(p,d);
  else result.settings.revision=before;
  if(aux)result.auxiliary=auxSlots(parent,f,p,d);
  // A plugin callback may change settings or detach the filter. Do not
@@ -401,7 +401,7 @@ bool invokeFilterGraphButton(const QString&source,const QString&filter,const QSt
  auto f=attached(parent,filter);if(!f||expected.isEmpty())return false;
  OBSDataAutoRelease d=obs_source_get_settings(f);if(revision(d)!=expected)return false;
  OBSProperties p(obs_source_properties(f));if(!p)return false;
- const auto model=read(f,p,d);
+ const auto model=read(p,d);
  if(model.revision!=expected||revision(d)!=expected||!attached(parent,filter))return false;
  auto row=std::find_if(model.properties.cbegin(),model.properties.cend(),[&](const auto&r){return r.key==key&&r.kind==OBS_PROPERTY_BUTTON&&r.enabled;});
  if(row==model.properties.cend())return false;
@@ -418,7 +418,7 @@ bool applyFilterGraphProperty(const QString&source,const QString&filter,const QS
  OBSDataAutoRelease d=obs_source_get_settings(f);
  if(expected.isEmpty()||revision(d)!=expected)return false;
  OBSProperties p(obs_source_properties(f));if(!p)return false;
- auto model=read(f,p,d);
+ auto model=read(p,d);
  if(model.revision!=expected)return false;
  auto it=std::find_if(model.properties.begin(),model.properties.end(),[&](auto&r){return r.key==key;});
  if(it==model.properties.end()||!valid(*it,value)||it->value==value)return false;

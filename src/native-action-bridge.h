@@ -7,7 +7,7 @@
 #include <util/platform.h>
 namespace augment {
 struct RegisteredHotkey {
-    int id=-1;
+    qint64 id=-1;
     QString binding;
 };
 // Monotonic time model: never invent elapsed time when a stream/recording
@@ -28,7 +28,7 @@ public:
     NativeActionBridge();
     ~NativeActionBridge();
     static QString binding(const QString &kind,const QString &owner,const QString &name);
-    static int resolveUnique(const QList<RegisteredHotkey> &observed,const QString &binding);
+    static qint64 resolveUnique(const QList<RegisteredHotkey> &observed,const QString &binding);
     QList<HotkeyChoice> enumerateHotkeys() const;
     bool triggerHotkey(const QString &binding) const;
     void onFrontendEvent(enum obs_frontend_event event);

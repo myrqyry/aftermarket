@@ -397,7 +397,7 @@ struct Rules {
                 ||program.trimmed().isEmpty()||program.size()>512
                 ||!o.value("args").isArray())return false;
             const auto icon=o.value("icon").toString();
-            if(o.contains("icon")&&(!o.value("icon").isString()||!icon.isEmpty()&&!shapes.contains(icon)))return false;
+            if(o.contains("icon")&&(!o.value("icon").isString()||(!icon.isEmpty()&&!shapes.contains(icon))))return false;
             if(o.contains("menuObjectName")&&!o.value("menuObjectName").isString())return false;
             if(o.contains("menuContains")) {
                 if(!o.value("menuContains").isArray())return false;

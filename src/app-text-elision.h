@@ -41,7 +41,6 @@ private:
         QPointer<QTabBar> tab;
         Qt::TextElideMode original, applied;
     };
-    QWidget *window_=nullptr;
     QVariant originalPaintProperty_;
     Qt::TextElideMode mode_=Qt::ElideRight;
     QHash<QLabel*,LabelEntry> labels_;

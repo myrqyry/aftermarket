@@ -207,7 +207,7 @@ Plan measure(QFormLayout *form,int columns,int width){
 }
 void adapt(Entry &entry,const Plan &plan){
     auto *form=entry.form.data();
-    const int columns=plan.columns,cellWidth=plan.cellWidth;
+    const int columns=plan.columns;
     if(!form||columns<2)return;
     const int spacing=qMax(8,form->horizontalSpacing());
     const int sharedLabel=plan.sharedLabel,sharedField=plan.sharedField;

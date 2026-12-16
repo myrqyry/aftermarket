@@ -32,7 +32,7 @@ SurfaceTextureEditor::SurfaceTextureEditor(Controller &controller,QWidget *paren
     auto *intro=new QLabel("Choose a surface and inherit its theme texture, turn it off, or layer up to three local patterns. Applies across compatible themes.",this);
     intro->setWordWrap(true);root->addWidget(intro);
     auto form=[&](QWidget *owner){auto *f=new QFormLayout(owner);f->setContentsMargins(0,0,0,0);f->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);f->setRowWrapPolicy(QFormLayout::WrapLongRows);return f;};
-    auto combo=[this](const char *id,QWidget *owner){auto *c=new QComboBox(owner);c->setObjectName("aftermarket-texture-"+QString::fromLatin1(id));return c;};
+    auto combo=[](const char *id,QWidget *owner){auto *c=new QComboBox(owner);c->setObjectName("aftermarket-texture-"+QString::fromLatin1(id));return c;};
     auto *top=new QWidget(this);auto *topForm=form(top);
     surface_=combo("surface",top);mode_=combo("mode",top);
     mode_->addItem("Theme default","inherit");mode_->addItem("None","none");mode_->addItem("Custom layers","custom");

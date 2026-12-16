@@ -127,6 +127,11 @@ int main(int argc,char **argv){
  QApplication::sendEvent(input,&staleInspect);
  center.invalidateCollection();
  settle();CHECK(inspections==2&&!popup->isVisible());
+ center.open("@mic");settle();
+ const int staleRuns=runs;const QString staleInvoked=invoked;
+ QMetaObject::invokeMethod(input,"returnPressed");
+ center.invalidateCollection();
+ settle();CHECK(runs==staleRuns&&invoked==staleInvoked);
 
  center.open("workspace");settle();
  CHECK(list->count()==1&&list->item(0)->text().contains("/workspace")&&!inspectButton->isVisible());
@@ -151,6 +156,11 @@ int main(int argc,char **argv){
  main.resize(1000,500);settle();CHECK(field->isVisible());
  main.menuBar()->setFixedHeight(18);settle();CHECK(!field->isVisible());
  main.menuBar()->setFixedHeight(24);settle();CHECK(field->isVisible());
+ center.open("/workspace");settle();
+ const int staleCommandRuns=runs;const QString staleCommandInvoked=invoked;
+ QMetaObject::invokeMethod(input,"returnPressed");
+ center.invalidateCollection();
+ settle();CHECK(runs==staleCommandRuns&&invoked==staleCommandInvoked);
  center.detach();CHECK(!main.findChild<QLineEdit*>("aftermarket-command-center")&&main.menuBar()->cornerWidget()==corner);
  return 0;
 }

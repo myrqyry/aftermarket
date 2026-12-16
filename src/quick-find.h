@@ -52,7 +52,7 @@ public:
     explicit QuickFind(QWidget *parent,Provider provider,Performer perform,bool pinAvailable=false,bool notesAvailable=false);
     static QList<QuickFindEntry> search(const QList<QuickFindEntry> &all,
                                         const QString &query,int limit=80,const QuickFindFilter &filter={});
-    void open();
+    void open() override;
     void refreshCatalog();
     void setRevealAvailable(bool available){revealAvailable_=available;}
     void setChangeProvider(std::function<quint64()> provider,std::function<void(bool)> watch={});

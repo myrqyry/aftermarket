@@ -17,7 +17,8 @@ namespace {
 constexpr auto customModeProperty="aftermarket-global-ellipsis-middle";
 }
 AppTextElision::AppTextElision(QWidget *mainWindow,QObject *parent)
-    :QObject(parent),window_(mainWindow){
+    :QObject(parent){
+    Q_UNUSED(mainWindow);
     if(qApp)originalPaintProperty_=qApp->property(customModeProperty);
     if(qApp)qApp->installEventFilter(this);
     refresh();
