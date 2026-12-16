@@ -25,5 +25,6 @@ int main(int argc,char**argv){
  editor.setFixedWidth(300);editor.setFont(font);for(int i=0;i<6;++i)app.processEvents();
  CHECK(static_cast<QBoxLayout*>(pos->parentWidget()->layout())->direction()==QBoxLayout::LeftToRight);
  CHECK(!editor.dirty());pos->setValue(42);CHECK(editor.draft().info.pos.x==42&&editor.draft().info.scale.y==state.info.scale.y);
+ auto preset=state;preset.info.scale.y=0;editor.setDraft(preset);CHECK(editor.dirty()&&editor.draft().encode()==preset.encode());
  editor.load(state,true);CHECK(!pos->isEnabled()&&!editor.dirty());return 0;
 }

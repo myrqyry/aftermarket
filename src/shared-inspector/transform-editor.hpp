@@ -106,7 +106,7 @@ class TransformEditor : public QWidget {
  QSpinBox *left,*top,*right,*bottom;
  QComboBox *align,*boundsType,*boundsAlign;
  QCheckBox *cropBounds;
- TransformState base,displayBase;
+ TransformState base,displayBase,exactDraft;
  bool loading=false,locked=false,valid=false;
  void controls(const TransformState&t){
   loading=true;
@@ -193,15 +193,15 @@ public:
  TransformState draft()const{
   auto raw=QJsonDocument::fromJson(rawDraft().encode()).array();
   auto display=QJsonDocument::fromJson(displayBase.encode()).array();
-  auto exact=QJsonDocument::fromJson(base.encode()).array();
+  auto exact=QJsonDocument::fromJson(exactDraft.encode()).array();
   for(int i=0;i<raw.size();++i)if(raw[i]==display[i])raw[i]=exact[i];
   return TransformState::decode(QJsonDocument(raw).toJson(QJsonDocument::Compact)).value_or(rawDraft());
  }
  bool dirty()const{return valid&&draft().encode()!=base.encode();}
  void load(const TransformState&t,bool isLocked){
-  valid=true;locked=isLocked;auto notify=std::move(onChanged);controls(t);base=t;displayBase=rawDraft();onChanged=std::move(notify);updateActions();
+  valid=true;locked=isLocked;auto notify=std::move(onChanged);controls(t);base=t;exactDraft=t;displayBase=rawDraft();onChanged=std::move(notify);updateActions();
  }
- void setDraft(const TransformState&t){controls(t);}
+ void setDraft(const TransformState&t){auto notify=std::move(onChanged);controls(t);exactDraft=t;displayBase=rawDraft();onChanged=std::move(notify);updateActions();}
  void setLocked(bool value){if(locked!=value){locked=value;updateActions();}}
  void invalidate(){valid=false;updateActions();}
  bool available()const{return valid&&!locked;}

@@ -5511,3 +5511,6 @@ to the original bank while the user changes banks. Tested installed
 HyperDSP with unchanged Aftermarket binary: 20/20, no reported leaks.
 Added pad text height regression: RED on compact layout; GREEN installed final 21/21. No Aftermarket runtime change; this probe requires the bank-capable
 HyperDSP module. No push.
+
+## 2026-12-15 — Shared transform precision
+Explicit presets retain exact values independently of original transform. Regression reproduced before fix; local build and 61/61 CTests passed. No live install or push.
