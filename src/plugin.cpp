@@ -937,6 +937,7 @@ static bool startCustomUi(){
     // when an output is active or starting/stopping.
     panels->setLayoutMotionGuard([]{return !outputsBusy();});
     if(auto *main=qobject_cast<QMainWindow*>(static_cast<QWidget*>(obs_frontend_get_main_window()))) {
+        panels->enableFixedStudio(main);
         if(panels->setSourceToolbarAbove(main,true)) {
             auto *bar=main->findChild<QWidget*>("contextContainer");
             auto *preview=main->findChild<QWidget*>("preview");

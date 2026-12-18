@@ -1,5 +1,9 @@
 # Active work
 
+## 2026-12-18 — Studio controls in the fixed preview
+
+The native central canvas and optional preview dock share one Studio controller. Switching hosting preserves the selected view; ordinary (non-Studio) preview remains visible. Dock arrangements remember fixed or docked display preferences without enabling Studio Mode. The native probe first reproduced missing fixed controls on the previous installed module, then passed all 31 checks on OBS 32.2.0/X11, including real separate red/green monitor pixels, native T-bar transition, fixed PiP preset recall, mode exit/re-entry, and pre-existing docked paths. All 61 CTests passed, including reloading a fixed PiP preset from disk. The verified module was atomically installed with a rollback package, without restarting the running OBS process or publishing. The running session keeps its previous module until restart. Windows, macOS and Wayland are unverified.
+
 ## 2026-12-15 — Documentation reconciliation for publication
 
 Audited the 20-commit main range against the current implementation and shared workflow. README, user guide, dock layout reference, CI qualification, graph performance boundary, backlog, galleries and project overview describe the current supported controls. Corrected conflicting endpoint, bypass, action-button, layout and CI-floor statements. Included only an isolated synthetic OBS screenshot. Historical qualification records retained; older Qt Commander fixture requires requalification for current toolbar geometry. Fresh build and 61/61 CTests, 88/88 native Filters checks; prior same-code Inspector 113/113. Relative link checks passed. No runtime edits in this documentation checkpoint.

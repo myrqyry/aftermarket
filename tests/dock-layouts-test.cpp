@@ -206,5 +206,14 @@ int main(int argc, char **argv) {
     main.removeDockWidget(audio);
     REQUIRE(!previewReload.restore(docked)&&!panels.previewDocked(&main)&&main.centralWidget()==central);
     main.addDockWidget(Qt::LeftDockWidgetArea,audio);
+    // The fixed center can persist a Studio preference without a dock ID.
+    panels.enableFixedStudio(&main);
+    REQUIRE(panels.setStudioViewMode(&main,augment::Panels::StudioViewMode::PictureInPicture));
+    const auto fixedPip=pipReload.capture("Fixed PiP");REQUIRE(!fixedPip.isEmpty());
+    augment::DockLayouts fixedReload(dir.filePath("preview.json"),&main);
+    fixedReload.setAdapters(&panels,&dimensions);
+    REQUIRE(fixedReload.restore(fixed)&&panels.studioViewMode(&main)==augment::Panels::StudioViewMode::Auto);
+    REQUIRE(fixedReload.restore(fixedPip)&&panels.studioViewMode(&main)==augment::Panels::StudioViewMode::PictureInPicture);
+    REQUIRE(!panels.previewDocked(&main)&&main.centralWidget()==central);
     std::cout << "DOCK_LAYOUTS_PERSISTENCE_RESTORE_ROLLBACK_PASS=1\n";
 }

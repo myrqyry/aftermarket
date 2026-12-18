@@ -93,6 +93,19 @@ static void probe(){
  auto *previewToggle=w->findChild<QPushButton*>("augment-preview-toggle");
  check("preview_setup",original&&preview&&canvas&&previewToggle&&obs_frontend_preview_program_mode_active());
  if(!original||!preview||!previewToggle){finish();return;}
+ auto *fixedPip=original->findChild<QToolButton*>("aftermarket-studio-pip");
+ auto *fixedAuto=original->findChild<QToolButton*>("aftermarket-studio-auto");
+ check("fixed_toolbar",fixedPip&&fixedPip->isVisible()&&fixedAuto&&fixedAuto->isChecked()&&
+       m->centralWidget()==original&&!m->findChild<QDockWidget*>("aftermarket-preview-dock"));
+ auto *fixedLayout=qobject_cast<QBoxLayout*>(canvas->layout());
+ QPointer<QWidget> fixedPane=fixedLayout&&fixedLayout->count()?fixedLayout->itemAt(fixedLayout->count()-1)->widget():nullptr;
+ if(fixedPip)fixedPip->click();wait(250);
+ auto *fixedPreview=original->findChild<QWidget*>("previewContainer");
+ check("fixed_pip",fixedPip&&fixedPip->isChecked()&&fixedPane&&fixedPreview&&
+       fixedPane->parentWidget()==canvas&&fixedLayout&&fixedLayout->indexOf(fixedPane)<0&&
+       fixedPreview->geometry().contains(fixedPane->geometry())&&m->centralWidget()==original);
+ if(fixedAuto)fixedAuto->click();wait(250);
+
  for(int i=0;i<t->count();++i)if(t->tabText(i)=="Panels")t->setCurrentIndex(i);
  previewToggle->click();wait(350);
  auto*dock=m->findChild<QDockWidget*>("aftermarket-preview-dock");
@@ -127,8 +140,6 @@ static void probe(){
  auto *canvasLayout=qobject_cast<QBoxLayout*>(canvas->layout());
  QPointer<QLabel> pgTitle=canvasLayout&&canvasLayout->count()>0&&canvasLayout->itemAt(canvasLayout->count()-1)->widget()?
   canvasLayout->itemAt(canvasLayout->count()-1)->widget()->findChild<QLabel*>():nullptr;
- const int minWidth=fader?fader->minimumWidth():-1;
- const int pvIndent=pvTitle?pvTitle->indent():-1,pgIndent=pgTitle?pgTitle->indent():-1;
  auto *faderParent=fader?fader->parentWidget():nullptr;
  for(int i=0;i<t->count();++i)if(t->tabText(i)=="Panels")t->setCurrentIndex(i);
  previewToggle->click();wait(350);
@@ -209,10 +220,46 @@ static void probe(){
  const bool contextVisible=contextToggle&&contextToggle->isChecked();
  if(contextVisible){contextToggle->trigger();wait(200);}
  if(dock){dock->resize(600,650);wait(350);}
- check("vj_compact_restore",fader&&fader->minimumWidth()==minWidth&&strip&&!strip->widgetResizable()&&pvTitle&&pvTitle->indent()==pvIndent&&!pvTitle->findChild<QWidget*>("aftermarket-studio-role-tally")&&pgTitle&&pgTitle->indent()==pgIndent&&!pgTitle->findChild<QWidget*>("aftermarket-studio-role-tally")&&jump&&!jump->isVisible());
+ check("vj_compact_restore",fader&&fader->minimumWidth()<220&&strip&&!strip->widgetResizable()&&pvTitle&&!pvTitle->findChild<QWidget*>("aftermarket-studio-role-tally")&&pgTitle&&!pgTitle->findChild<QWidget*>("aftermarket-studio-role-tally")&&jump&&!jump->isVisible());
  previewToggle->click();wait(350);
  if(contextVisible&&contextToggle&&!contextToggle->isChecked())contextToggle->trigger();
- check("vj_fixed_restore",m->centralWidget()==original&&fader&&fader->parentWidget()==faderParent&&fader->minimumWidth()==minWidth&&pvTitle&&pvTitle->indent()==pvIndent&&!pvTitle->findChild<QWidget*>("aftermarket-studio-role-tally")&&pgTitle&&pgTitle->indent()==pgIndent&&!pgTitle->findChild<QWidget*>("aftermarket-studio-role-tally"));
+ check("vj_fixed_restore",m->centralWidget()==original&&fader&&fader->parentWidget()==faderParent&&
+       both&&both->isVisible()&&both->isChecked()&&!m->findChild<QDockWidget*>("aftermarket-preview-dock")&&
+       original->findChildren<QWidget*>("aftermarket-studio-toolbar").size()==1);
+ w->hide();m->raise();
+ if(firstScene)obs_frontend_set_current_preview_scene(firstScene);wait(300);
+ if(pip)pip->click();wait(350);
+ const auto fixedCapture=m->screen()->grabWindow(0).toImage();
+ auto fixedPixel=[&](QWidget *widget,QPoint at){
+  if(!widget)return QColor();
+  auto point=widget->mapToGlobal(at)-m->screen()->geometry().topLeft();
+  return fixedCapture.rect().contains(point)?fixedCapture.pixelColor(point):QColor();
+ };
+ const auto fixedProgram=fixedPixel(pgPane,pgPane?pgPane->rect().center():QPoint{});
+ const auto fixedEditing=fixedPixel(preview,preview?preview->rect().center():QPoint{});
+ fixedCapture.save(qEnvironmentVariable("PRESET_ROOT")+"/studio-fixed-pip-screen.png");
+ blog(LOG_INFO,"FIXEDPIX program=%d,%d,%d editing=%d,%d,%d",fixedProgram.red(),fixedProgram.green(),fixedProgram.blue(),fixedEditing.red(),fixedEditing.green(),fixedEditing.blue());
+ check("fixed_native_pixels",fixedProgram.green()>150&&fixedProgram.red()<80&&fixedEditing.red()>150&&fixedEditing.green()<80);
+ if(fader&&firstScene){fader->setValue(fader->maximum());QMetaObject::invokeMethod(fader,"sliderReleased");wait(550);}
+ auto *fixedAfterTransition=obs_frontend_get_current_scene();
+ check("fixed_native_transition",fixedAfterTransition&&fixedAfterTransition==firstScene&&fader&&fader->value()==0);
+ if(fixedAfterTransition)obs_source_release(fixedAfterTransition);
+ w->show();
+ for(int i=0;i<t->count();++i)if(t->tabText(i).contains("Dock layouts"))t->setCurrentIndex(i);
+ layoutName="Native fixed PiP";
+ dialogDriver.start();save->click();dialogDriver.stop();wait(150);
+ if(both)both->click();wait(100);
+ if(list->count()==3)switchRow(2);
+ check("fixed_preset",list->count()==3&&pip&&pip->isChecked()&&m->centralWidget()==original&&
+       !m->findChild<QDockWidget*>("aftermarket-preview-dock"));
+ w->hide();
+
+ obs_frontend_set_preview_program_mode(false);wait(250);
+ check("fixed_studio_exit",fixedPip&&!fixedPip->isVisible()&&preview&&preview->isVisible()&&
+       original->findChildren<QScrollArea*>("aftermarket-studio-transition-strip").isEmpty());
+ obs_frontend_set_preview_program_mode(true);wait(400);
+ check("fixed_studio_reenter",fixedPip&&fixedPip->isVisible()&&fixedPip->isChecked()&&
+       original->findChildren<QScrollArea*>("aftermarket-studio-transition-strip").size()==1);
  obs_frontend_set_preview_program_mode(false);wait(200);
  if(firstScene){obs_frontend_set_current_scene(firstScene);obs_source_release(firstScene);}
  if(secondScene)obs_scene_release(secondScene);

@@ -120,8 +120,8 @@ Native dock titles get theme-aware icons and compact three-dot menus for
 supported collapse, float, close, and per-dock dimension settings. Set a width
 and height or lock either axis independently, respecting the content minimum.
 Roll up a dock without
-destroying its contents. Restore the original preview or make it a movable
-native dock, including responsive Studio Mode.
+destroying its contents. Keep the preview fixed or make it a movable native
+dock. Responsive Studio Mode works in either position.
 
 When the Colorway theme package provides its plugin-icon registry, Aftermarket
 uses the registered source/filter types and exact dock IDs (or the verified SourceDock and QuickAccessDock widget classes for dynamically named docks) to display the custom
@@ -175,7 +175,8 @@ Workspace checkpoints capture Source Dock settings and Frame Interleave filters 
 
 ![Floating Studio Mode with native Preview and Program](docs/screenshots/2026-11-30/studio-floating.png)
 
-The docked Studio toolbar offers Auto, Both, Program, Preview and PiP.
+Turn on OBS Studio Mode to show the Studio toolbar above the preview, whether
+it is fixed or docked. It offers Auto, Both, Program, Preview and PiP.
 Wide layouts pair the two native monitors with a full-width transition strip,
 role markers and an accessible native T-bar. PiP gives Preview the main
 editing area and overlays a movable smaller Program monitor; motion can

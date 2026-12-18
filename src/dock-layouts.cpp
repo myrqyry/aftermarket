@@ -58,7 +58,7 @@ bool readExtras(const QJsonValue &value,const QStringList &docks,DockLayoutExtra
         const auto preview=obj.value("preview").toObject();
         if(preview.size()!=2||!preview.value("docked").isBool()||!preview.value("mode").isString())return false;
         const auto mode=preview.value("mode").toString();const bool docked=preview.value("docked").toBool();
-        if(!QStringList{"auto","both","program","preview","pip"}.contains(mode)||(!docked&&mode!="auto")||docked!=docks.contains(previewId))return false;
+        if(!QStringList{"auto","both","program","preview","pip"}.contains(mode)||docked!=docks.contains(previewId))return false;
         out.preview=DockLayoutPreview{docked,mode};
     }
     const auto locks=obj.value("locks").toObject();
@@ -287,12 +287,10 @@ bool DockLayouts::apply(const DockLayoutSnapshot &snapshot){
     if(!dimensions_->replaceLayoutLocks({},false))return false;
     if(const auto &preview=snapshot.extras->preview){
         if(panels_->previewDocked(main_)!=preview->docked&&!panels_->setPreviewDocked(main_,preview->docked))return false;
-        if(preview->docked){
-            const auto mode=preview->mode=="both"?Panels::StudioViewMode::Both:
-                preview->mode=="program"?Panels::StudioViewMode::Program:
-                preview->mode=="preview"?Panels::StudioViewMode::Preview:preview->mode=="pip"?Panels::StudioViewMode::PictureInPicture:Panels::StudioViewMode::Auto;
-            if(!panels_->setStudioViewMode(main_,mode))return false;
-        }
+        const auto mode=preview->mode=="both"?Panels::StudioViewMode::Both:
+            preview->mode=="program"?Panels::StudioViewMode::Program:
+            preview->mode=="preview"?Panels::StudioViewMode::Preview:preview->mode=="pip"?Panels::StudioViewMode::PictureInPicture:Panels::StudioViewMode::Auto;
+        if(!panels_->setStudioViewMode(main_,mode)&&(preview->docked||mode!=Panels::StudioViewMode::Auto))return false;
     }
     const auto available=dockIds();
     for(const auto &needed:snapshot.requiredDocks)if(!available.contains(needed))return false;

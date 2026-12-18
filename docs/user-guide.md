@@ -442,27 +442,28 @@ native OBS docks.
 
 ### Responsive Studio Mode
 
-Once the preview is docked, a small **Studio** toolbar appears whenever
-OBS Studio Mode is active. It provides five display choices:
+A small **Studio** toolbar appears above the native preview when OBS Studio
+Mode is active. It works with the fixed preview as well as a docked or
+floating preview. It provides five display choices:
 
-- **Auto:** side-by-side Preview/Program in wide docks (at least ~900 logical
-  pixels), stacked in medium docks, and Program focus in very small docks
+- **Auto:** side-by-side Preview/Program in wide preview areas (at least ~900 logical
+  pixels), stacked in medium areas, and Program focus in very small areas
   (under ~430 pixels wide or 380 pixels high).
 - **Both:** keep the real Preview and Program surfaces visible; in a narrow
-  dock, Program receives slightly more of the available height.
+  preview area, Program receives slightly more of the available height.
 - **Program / Preview:** focus that one original OBS display without replacing
   its renderer. Switch back to Both or Auto any time.
 - **PiP:** use the full Preview editing canvas with a smaller Program
   monitor above it. When layout motion is enabled, entering PiP shrinks
   the existing Program display into the inset, revealing Preview behind
   it. Drag the Program title to reposition the inset; it stays within
-  Preview when the dock resizes. This is a local monitor arrangement,
+  Preview when the preview area resizes. This is a local monitor arrangement,
   not a picture-in-picture source in the broadcast. The saved dock layout
   remembers the display mode, while the inset position is session-local.
   Both displays and all transition controls remain native OBS widgets.
 - **Transition strip:** the *original OBS control widget* is a compact horizontal,
   scrollable bar in both layouts. It sits between the stacked displays in narrow
-  docks and spans the full width below both displays in wide docks. The chevrons reveal the remaining
+  areas and spans the full width below both displays in wide areas. The chevrons reveal the remaining
   native quick-transition buttons and T-bar; their original click handlers
   and sliders are not proxied or replaced.
 
@@ -473,7 +474,7 @@ when present, and takes available room in the transition strip. **Fader**
 in the Studio toolbar scrolls to the existing T-bar without changing its
 value. Quick transitions remain native, including their configuration
 menus and hotkeys. The monitor accents and fader sizing are removed when
-switching back to stacked or fixed preview. This borrows the monitor and
+switching back to the stacked layout. This borrows the monitor and
 performance-control arrangement from [Resolume](https://resolume.com/support/en/7.9/layouts)
 and [VDMX](https://vdmx.vidvox.net/tutorials/building-a-4-channel-video-mixer-with-vdmx),
 not their persistent independent A/B mixing or clip engine.
@@ -484,7 +485,7 @@ Use OBS's Source Toolbar visibility toggle if you need a narrower floating
 Studio dock. No controls are silently hidden to force the breakpoint.
 
 Program and Preview titles are reduced in the compact layout and their
-original font settings return with the fixed preview. Quick transitions
+original font settings return outside the compact layout. Quick transitions
 added or removed by OBS update the scrollable width. Switching Studio Mode
 off and back on also safely reconstructs the strip.
 
@@ -492,8 +493,9 @@ off and back on also safely reconstructs the strip.
 | --- | --- |
 | ![Aftermarket compact Studio Mode with stacked live displays and horizontally scrollable native transition controls](screenshots/readme/studio-compact.png) | ![Aftermarket side-by-side Studio Mode with a full-width native transition strip beneath both displays](screenshots/readme/studio-wide.png) |
 
-**Session-only and opt-in.** It does not change existing theme files or
-`rules.json`. The normal OBS File → Exit path was checked in an isolated
+**Docking is opt-in.** The display choices and preview docking are
+session-local unless recalled from a saved dock arrangement. These controls
+do not change existing theme files or `rules.json`. The normal OBS File → Exit path was checked in an isolated
 test: the temporary dock was absent from the saved DockState. Native display
 rendering, Studio Mode toggling and docking/undocking were exercised in
 OBS 32.2.0 on X11. Actual streaming or recording, Wayland, Windows, macOS,
@@ -510,7 +512,7 @@ switch releases those constraints before restoring native Qt state, then
 restores and persists the saved lock inventory and reapplies collapse state.
 Undo switches back to the prior arrangement and constraints. New snapshots
 also restore fixed/docked preview and the Auto, Both, Program, Preview or PiP
-display preference without toggling native Studio Mode. The original OBS
+display preference in either position without toggling native Studio Mode. The original OBS
 canvas is reused. Older version-1 rows restore Qt state only; earlier
 extended rows without preview metadata do not specify preview behavior.
 

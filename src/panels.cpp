@@ -87,6 +87,7 @@ struct Panels::State {
     QPointer<QDialog> manager;
     bool restoringDockState=false;
     quint64 dockStateGeneration=0;
+    QPointer<QMainWindow> fixedStudioHost;
     struct Preview {
         QPointer<QMainWindow> main;
         QPointer<QDockWidget> dock;
@@ -234,10 +235,10 @@ QDockWidget *Panels::previewDock(QMainWindow *main)const {
 }
 
 Panels::StudioViewMode Panels::studioViewMode(QMainWindow *main) const {
-    return previewDocked(main)?state->preview.mode:StudioViewMode::Auto;
+    return main&&state->preview.main==main&&state->preview.content?state->preview.mode:StudioViewMode::Auto;
 }
 bool Panels::setStudioViewMode(QMainWindow *main,StudioViewMode mode) {
-    if(!previewDocked(main))return false;
+    if(!main||state->preview.main!=main||!state->preview.content)return false;
     auto &entry=state->preview;
     if(mode==StudioViewMode::PictureInPicture&&entry.mode!=mode&&entry.studioProgram&&entry.studioProgram->isVisible())
         entry.pipEnterStart=entry.studioProgram->geometry();
@@ -252,41 +253,23 @@ bool Panels::setStudioViewMode(QMainWindow *main,StudioViewMode mode) {
     updatePreviewLayout();
     return true;
 }
-bool Panels::setPreviewDocked(QMainWindow *main,bool enabled) {
+bool Panels::attachFixedStudio(QMainWindow *main) {
     if(!main)return false;
-    if(!enabled) {
-        if(!previewDocked(main))return false;
-        restorePreview(main);return !previewDocked(main);
-    }
-    if(previewDocked(main)) {
-        state->preview.dock->show();state->preview.dock->raise();
-        return true;
-    }
-    if(state->preview.dock)return false; // one main window is supported
-    auto *central=main->centralWidget();
-    const auto *canvas=central?central->findChild<QWidget*>("canvasEditor",Qt::FindDirectChildrenOnly):nullptr;
+    if(state->preview.content)return state->preview.main==main;
+    auto *content=main->centralWidget();
+    auto *canvas=content?content->findChild<QWidget*>("canvasEditor",Qt::FindDirectChildrenOnly):nullptr;
     auto *canvasLayout=canvas?qobject_cast<QBoxLayout*>(canvas->layout()):nullptr;
-    if(!central||!canvas||!canvas->findChild<QWidget*>("preview")||!canvasLayout||
-        !central->findChild<QWidget*>("contextContainer",Qt::FindDirectChildrenOnly))return false;
-    // The OBS central widget contains both canvasEditor and the contextual
-    // source toolbar. Dock them together so no large empty central region or
-    // orphaned source controls remain.
-    auto *content=main->takeCentralWidget();
-    if(content!=central)return false;
-    auto *dock=new QDockWidget("Preview",main);
-    dock->setObjectName("aftermarket-preview-dock");
-    dock->setAllowedAreas(Qt::AllDockWidgetAreas);
-    dock->setFeatures(QDockWidget::DockWidgetClosable |
-                      QDockWidget::DockWidgetMovable |
-                      QDockWidget::DockWidgetFloatable);
-    state->preview={main,dock,content,const_cast<QWidget*>(canvas),canvasLayout,
-        canvasLayout->direction(),qMin(2,canvasLayout->count()),false,{},{} };
+    if(!content||!canvas||!canvas->findChild<QWidget*>("preview")||!canvasLayout||
+        !content->findChild<QWidget*>("contextContainer",Qt::FindDirectChildrenOnly))return false;
+    auto &entry=state->preview;
+    entry.main=main;entry.content=content;entry.canvas=canvas;entry.canvasLayout=canvasLayout;
+    entry.originalDirection=canvasLayout->direction();
+    entry.baseWidgetCount=qMin(2,canvasLayout->count());
     if(auto *nativePreview=canvas->findChild<QWidget*>("previewContainer",Qt::FindDirectChildrenOnly)){
         const int index=canvasLayout->indexOf(nativePreview);
-        if(index>=0)state->preview.originalPreviewStretch=canvasLayout->stretch(index);
+        if(index>=0)entry.originalPreviewStretch=canvasLayout->stretch(index);
     }
-    // A slim native toolbar is owned by Aftermarket, not OBS. It disappears
-    // with the dock and never replaces or forwards any OBS transition event.
+    // Share this presentation across fixed and docked native previews.
     if(auto *centralLayout=qobject_cast<QBoxLayout*>(content->layout())) {
         auto *toolbar=new QWidget(content);
         toolbar->setObjectName("aftermarket-studio-toolbar");
@@ -342,7 +325,7 @@ bool Panels::setPreviewDocked(QMainWindow *main,bool enabled) {
         state->preview.studioToolbar=toolbar;
         toolbar->hide();
         connect(group,&QButtonGroup::buttonClicked,this,[this,main](QAbstractButton *clicked){
-            if(!clicked||!previewDocked(main))return;
+            if(!clicked||state->preview.main!=main)return;
             const auto name=clicked->objectName();
             setStudioViewMode(main,name.endsWith("-both")?StudioViewMode::Both:
                 name.endsWith("-program")?StudioViewMode::Program:
@@ -350,6 +333,47 @@ bool Panels::setPreviewDocked(QMainWindow *main,bool enabled) {
                 name.endsWith("-pip")?StudioViewMode::PictureInPicture:StudioViewMode::Auto);
         });
     }
+    return true;
+}
+void Panels::enableFixedStudio(QMainWindow *main) {
+    if(attachFixedStudio(main)){
+        state->fixedStudioHost=main;
+        updatePreviewLayout();
+    }
+}
+bool Panels::setPreviewDocked(QMainWindow *main,bool enabled) {
+    if(!main)return false;
+    if(!enabled) {
+        if(!previewDocked(main))return false;
+        if(state->fixedStudioHost==main){
+            auto *dock=state->preview.dock.data();
+            auto *content=state->preview.content.data();
+            if(collapsed(dock))expand(dock);
+            dock->hide();
+            state->preview.dock=nullptr;
+            main->removeDockWidget(dock);
+            content->setParent(main);
+            main->setCentralWidget(content);
+            content->show();
+            delete dock;
+            updatePreviewLayout();
+        }else restorePreview(main);
+        return !previewDocked(main);
+    }
+    if(previewDocked(main)) {
+        state->preview.dock->show();state->preview.dock->raise();
+        return true;
+    }
+    if(!attachFixedStudio(main))return false;
+    auto *content=main->takeCentralWidget();
+    if(content!=state->preview.content)return false;
+    auto *dock=new QDockWidget("Preview",main);
+    state->preview.dock=dock;
+    dock->setObjectName("aftermarket-preview-dock");
+    dock->setAllowedAreas(Qt::AllDockWidgetAreas);
+    dock->setFeatures(QDockWidget::DockWidgetClosable |
+                      QDockWidget::DockWidgetMovable |
+                      QDockWidget::DockWidgetFloatable);
     connect(dock,&QDockWidget::topLevelChanged,this,[this,dock](bool floating){
         if(!floating||state->restoringDockState)return;
         QPointer<QDockWidget> safe(dock);
@@ -386,7 +410,7 @@ bool Panels::setPreviewDocked(QMainWindow *main,bool enabled) {
     return true;
 }
 void Panels::restorePreview(QMainWindow *main) {
-    if(!previewDocked(main))return;
+    if(!main||state->preview.main!=main||!state->preview.content)return;
     restorePictureInPicture();
     state->preview.restoreFader();
     state->preview.previewTally.restore();state->preview.programTally.restore();
@@ -395,8 +419,7 @@ void Panels::restorePreview(QMainWindow *main) {
     if(!item.content)return;
     auto *dock=item.dock.data();
     auto *content=item.content.data();
-    content->hide();
-    dock->hide();
+    if(dock){content->hide();dock->hide();}
     if(item.studioPreviewHiddenByUs&&item.studioPreview)item.studioPreview->show();
     if(item.studioProgramHiddenByUs&&item.studioProgram)item.studioProgram->show();
     restoreStudioControlStrip();
@@ -419,14 +442,16 @@ void Panels::restorePreview(QMainWindow *main) {
         item.programTitle->setFont(item.originalProgramFont);
     if(item.studioToolbar)delete item.studioToolbar.data();
     if(item.canvasLayout)item.canvasLayout->setDirection(item.originalDirection);
-    main->removeDockWidget(dock);
-    // QDockWidget owns its content. Reparent it before deleting the dock;
-    // setCentralWidget restores the identical original OBS widget tree.
-    content->setParent(main);
-    main->setCentralWidget(content);
-    content->show();
+    if(dock){
+        main->removeDockWidget(dock);
+        // QDockWidget owns its content. Return the original widget tree
+        // to OBS before deleting the temporary dock.
+        content->setParent(main);
+        main->setCentralWidget(content);
+        content->show();
+        delete dock;
+    }
     state->preview={};
-    delete dock;
 }
 void Panels::restoreStudioControlStrip() {
     auto &entry=state->preview;
@@ -535,7 +560,7 @@ void Panels::updatePictureInPicture() {
 }
 void Panels::updatePreviewLayout() {
     auto &entry=state->preview;
-    if(!entry.main||!entry.dock||!entry.canvasLayout||!entry.canvas)return;
+    if(!entry.main||!entry.content||!entry.canvasLayout||!entry.canvas)return;
     if(entry.pipActive&&(entry.mode!=StudioViewMode::PictureInPicture||!entry.pipProgram||
         !entry.transitionStrip||!entry.transitionStrip->widget()))restorePictureInPicture();
     const bool studio=entry.canvasLayout->count()>entry.baseWidgetCount||entry.pipActive;
@@ -589,7 +614,8 @@ void Panels::updatePreviewLayout() {
         entry.previewTitle=nullptr;
     }
     if(auto *bar=entry.studioToolbar.data())bar->setVisible(studio&&optionsLayout!=nullptr);
-    const int width=entry.dock->width(),height=entry.dock->height();
+    const auto *host=entry.dock?static_cast<QWidget*>(entry.dock.data()):entry.content.data();
+    const int width=host->width(),height=host->height();
     const bool wide=width>=900;
     const bool pip=studio&&optionsLayout&&program&&preview&&entry.mode==StudioViewMode::PictureInPicture;
     const bool compact=studio&&!wide&&!pip;
@@ -700,9 +726,9 @@ void Panels::updatePreviewLayout() {
                     button->hide();
     }
     const bool focusAuto=width<430||height<380;
-    const bool showProgram=entry.mode==StudioViewMode::Program||
-        (entry.mode==StudioViewMode::Auto&&focusAuto);
-    const bool showPreview=entry.mode==StudioViewMode::Preview;
+    const bool showProgram=optionsLayout&&(entry.mode==StudioViewMode::Program||
+        (entry.mode==StudioViewMode::Auto&&focusAuto));
+    const bool showPreview=optionsLayout&&entry.mode==StudioViewMode::Preview;
     if(entry.studioPreview) {
         if(showProgram&&!entry.studioPreviewHiddenByUs&&entry.studioPreview->isVisible()){
             entry.studioPreview->hide();entry.studioPreviewHiddenByUs=true;
@@ -752,7 +778,7 @@ void Panels::updatePreviewLayout() {
     adaptFont(entry.previewTitle,nativePreviewTitle,entry.originalPreviewFont,entry.appliedPreviewFont);
     adaptFont(entry.programTitle,nativeProgramTitle,entry.originalProgramFont,entry.appliedProgramFont);
     if(pip)updatePictureInPicture();
-    // Deck role accents are local to the wide dock; Program is the on-air
+    // Deck role accents are local to the wide workspace; Program is the on-air
     // composition, not a claim that streaming/recording is active.
     if(studio&&optionsLayout&&(wide||pip)){
         const bool light=entry.content->palette().color(QPalette::Window).lightness()>140;
@@ -962,7 +988,7 @@ bool Panels::eventFilter(QObject *o,QEvent *event) {
         state->preview.dockedSize=state->preview.dock->size();
         state->preview.dockedOrigin=state->preview.dock->mapToGlobal(QPoint());
     }
-    if(state->preview.dock && (o==state->preview.dock||o==state->preview.canvas||
+    if(state->preview.content && (o==state->preview.content||o==state->preview.dock||o==state->preview.canvas||
         o==state->preview.canvasLayout||o==state->preview.studioOptions||
         o==state->preview.studioOptionsLayout||o==state->preview.previewTitle||o==state->preview.programTitle) &&
         (event->type()==QEvent::Resize||event->type()==QEvent::ChildAdded||

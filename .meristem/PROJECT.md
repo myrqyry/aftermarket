@@ -15,7 +15,7 @@ theme-aware plugin icons and private contextual notes on scene/source rows.
 Native OBS Filters and Source Inspector share a typed filter graph with inline
 settings, guarded undo, persistent layouts, HyperShaderFX texture bindings,
 HyperDSP standalone/Effect Builder sidechain bindings, and an optional UUID-pinned HyperDSP multiband-to-Framerot control route. General per-parameter modulation, Sight and Timeline sockets remain follow-up work.
-The graph offers compact circular controllers, draggable endpoints in Free mode, low-zoom panning and wiring, per-node folding, native action buttons, and a native Output preview with navigation suspension. Optional Properties/Filters tabs retain native transactions. Property columns retain their plan across equivalent native reloads; docked Studio Mode supports a preview-first PiP layout. The graph includes a searchable node picker, a session-local minimap and persistent per-node accents. The native plugin diagnostics dashboard
+The graph offers compact circular controllers, draggable endpoints in Free mode, low-zoom panning and wiring, per-node folding, native action buttons, and a native Output preview with navigation suspension. Optional Properties/Filters tabs retain native transactions. Property columns retain their plan across equivalent native reloads; fixed and docked Studio Mode share responsive controls including preview-first PiP. The graph includes a searchable node picker, a session-local minimap and persistent per-node accents. The native plugin diagnostics dashboard
 consumes optional versioned producer telemetry and separates device-wide
 VRAM from logical allocation gauges; no shared GPU budget or throttling.
 The local runtime target is OBS 32.2.0 / Qt 6.4.2 / Linux X11.

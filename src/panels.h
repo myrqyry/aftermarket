@@ -22,6 +22,7 @@ public:
     QAction *addCollapseAction(QMenu *menu,QDockWidget *dock);
     void restoreAll();
     enum class StudioViewMode {Auto,Both,Program,Preview,PictureInPicture};
+    void enableFixedStudio(QMainWindow *);
     bool setStudioViewMode(QMainWindow *,StudioViewMode);
     StudioViewMode studioViewMode(QMainWindow *) const;
     // Native OBS canvasEditor, including Preview/Program widgets, moved to
@@ -46,6 +47,7 @@ private:
     void restoreExpandedBounds(QDockWidget *);
     void startHeightMotion(QDockWidget *,int start,int finish,
                            std::function<void()> completed);
+    bool attachFixedStudio(QMainWindow *);
     void updatePreviewLayout();
     void restoreStudioControlStrip();
     void restorePictureInPicture();
