@@ -8,6 +8,8 @@ or changing the video compositor. Aftermarket complements Colorway:
 the theme supplies the visual identity, and Aftermarket extends interaction,
 layout, and presentation.
 
+**[Visit the Aftermarket site](https://myrqyry.github.io/aftermarket/)**
+
 ![Aftermarket in an OBS workspace with separately installed companion plugins](docs/screenshots/2026-11-30/workspace-overview.png)
 
 *OBS 32.2.0 with Colorway Neumorphic Rosé Pine Love and Bricolage Grotesque. The render-lag indicator reflects the isolated software-rendered capture environment.*
