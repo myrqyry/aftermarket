@@ -1,5 +1,16 @@
 # Active work
 
+## 2026-12-19 — Restore Studio preferences on startup
+
+The shared fixed/docked Studio toolbar saves the last explicit display
+choice; PiP stores its relative canvas position after a completed drag.
+Unrecognized values use the native defaults. Recalling an arrangement
+does not replace the startup choice, and startup does not enable Studio
+Mode or dock the preview. The old build reset both values on a fresh
+process. The fixed build passed all 34 isolated OBS 32.2.0/X11 checks,
+including a second real process at a different window size with the same
+profile, and all 62 CTests. No push or release.
+
 ## 2026-12-18 — Keep the MIDI target selected after source renames
 
 MIDI Control restores the chosen action by kind and stable binding, not its display label. An isolated OBS probe selected Mute, renamed the source, and checked that the refreshed label still referenced the same source UUID and Mute rather than Volume. The old module failed that check; the fixed module passed all 29 native MIDI checks, mapping persistence, and 62 CTests. No normal install or push.

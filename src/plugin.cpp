@@ -931,7 +931,8 @@ static bool startCustomUi(){
         if(auto *settings=main->findChild<QAction*>("action_Settings"))
             menuSettings=std::make_unique<augment::MenuSettingsCorner>(main->menuBar(),settings,uiMotion);
 
-    panels=std::make_unique<augment::Panels>(nullptr,uiMotion);
+    panels=std::make_unique<augment::Panels>(nullptr,uiMotion,
+        QFileInfo(stripConfigPath).absoluteDir().filePath("studio-view.ini"));
     // Repeated native layout changes resize OBS displays and acquire their
     // draw-info mutex. Keep decorative motion but use one final layout change
     // when an output is active or starting/stopping.

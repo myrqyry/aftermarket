@@ -1,5 +1,6 @@
 #pragma once
 #include <QObject>
+#include <QString>
 #include <memory>
 #include <functional>
 class QDockWidget;
@@ -10,7 +11,7 @@ class QWidget;
 namespace augment {
 class Panels final : public QObject {
 public:
-    explicit Panels(QObject *parent=nullptr,std::function<bool()> motionEnabled={});
+    explicit Panels(QObject *parent=nullptr,std::function<bool()> motionEnabled={},QString studioSettingsPath={});
     ~Panels() override;
     bool motionAllowed() const;
     void setLayoutMotionGuard(std::function<bool()>);

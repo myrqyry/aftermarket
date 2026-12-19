@@ -33,8 +33,10 @@
 #include <QScopedValueRollback>
 #include <QVariantAnimation>
 #include <QSet>
+#include <QSettings>
 #include <QEasingCurve>
 #include <functional>
+#include <cmath>
 #include <algorithm>
 namespace augment {
 namespace {
@@ -59,6 +61,23 @@ QMainWindow *owner(QDockWidget *dock) {
     for(auto *w=dock?dock->parentWidget():nullptr;w;w=w->parentWidget())
         if(auto *main=qobject_cast<QMainWindow*>(w))return main;
     return nullptr;
+}
+const char *studioModeId(Panels::StudioViewMode mode) {
+    using Mode=Panels::StudioViewMode;
+    switch(mode){
+    case Mode::Both:return "both";
+    case Mode::Program:return "program";
+    case Mode::Preview:return "preview";
+    case Mode::PictureInPicture:return "pip";
+    case Mode::Auto:return "auto";
+    }
+    return "auto";
+}
+Panels::StudioViewMode studioModeFromId(const QString &id) {
+    using Mode=Panels::StudioViewMode;
+    for(auto mode:{Mode::Both,Mode::Program,Mode::Preview,Mode::PictureInPicture})
+        if(id==QLatin1String(studioModeId(mode)))return mode;
+    return Mode::Auto;
 }
 int headerHeight(QDockWidget *dock) {
     if(!dock||!dock->widget())return 0;
@@ -88,6 +107,7 @@ struct Panels::State {
     bool restoringDockState=false;
     quint64 dockStateGeneration=0;
     QPointer<QMainWindow> fixedStudioHost;
+    QString studioSettingsPath;
     struct Preview {
         QPointer<QMainWindow> main;
         QPointer<QDockWidget> dock;
@@ -171,7 +191,8 @@ struct Panels::State {
         Qt::Alignment alignment;
     } sourceToolbar;
 };
-Panels::Panels(QObject *p,std::function<bool()> motionEnabled):QObject(p),state(new State) {
+Panels::Panels(QObject *p,std::function<bool()> motionEnabled,QString studioSettingsPath):QObject(p),state(new State) {
+    state->studioSettingsPath=std::move(studioSettingsPath);
     state->motionEnabled=std::move(motionEnabled);
     qApp->installEventFilter(this);
 }
@@ -245,9 +266,7 @@ bool Panels::setStudioViewMode(QMainWindow *main,StudioViewMode mode) {
     else if(mode!=StudioViewMode::PictureInPicture)entry.pipEnterStart={};
     state->preview.mode=mode;
     if(auto *bar=state->preview.studioToolbar.data()) {
-        const QString name=mode==StudioViewMode::Auto?"auto":mode==StudioViewMode::Both?"both":
-            mode==StudioViewMode::Program?"program":mode==StudioViewMode::PictureInPicture?"pip":"preview";
-        if(auto *button=bar->findChild<QToolButton*>("aftermarket-studio-"+name))
+        if(auto *button=bar->findChild<QToolButton*>(QStringLiteral("aftermarket-studio-")+QLatin1String(studioModeId(mode))))
             button->setChecked(true);
     }
     updatePreviewLayout();
@@ -263,6 +282,15 @@ bool Panels::attachFixedStudio(QMainWindow *main) {
         !content->findChild<QWidget*>("contextContainer",Qt::FindDirectChildrenOnly))return false;
     auto &entry=state->preview;
     entry.main=main;entry.content=content;entry.canvas=canvas;entry.canvasLayout=canvasLayout;
+    if(!state->studioSettingsPath.isEmpty()){
+        QSettings settings(state->studioSettingsPath,QSettings::IniFormat);
+        entry.mode=studioModeFromId(settings.value("studio/mode").toString());
+        bool xOk=false,yOk=false;
+        const double x=settings.value("studio/pipX").toDouble(&xOk);
+        const double y=settings.value("studio/pipY").toDouble(&yOk);
+        if(xOk&&yOk&&std::isfinite(x)&&std::isfinite(y)&&x>=0&&x<=1&&y>=0&&y<=1)
+            entry.pipAnchor={x,y};
+    }
     entry.originalDirection=canvasLayout->direction();
     entry.baseWidgetCount=qMin(2,canvasLayout->count());
     if(auto *nativePreview=canvas->findChild<QWidget*>("previewContainer",Qt::FindDirectChildrenOnly)){
@@ -290,7 +318,7 @@ bool Panels::attachFixedStudio(QMainWindow *main) {
             button->setToolTip(QStringLiteral("Studio display: ")+item.second);
             button->setMinimumHeight(24);
             group->addButton(button);row->addWidget(button);
-            if(QString::fromLatin1(item.first)=="auto")button->setChecked(true);
+            if(QLatin1String(item.first)==QLatin1String(studioModeId(entry.mode)))button->setChecked(true);
         }
         auto *fader=new QToolButton(toolbar);
         fader->setObjectName("aftermarket-studio-fader");
@@ -326,11 +354,14 @@ bool Panels::attachFixedStudio(QMainWindow *main) {
         toolbar->hide();
         connect(group,&QButtonGroup::buttonClicked,this,[this,main](QAbstractButton *clicked){
             if(!clicked||state->preview.main!=main)return;
-            const auto name=clicked->objectName();
-            setStudioViewMode(main,name.endsWith("-both")?StudioViewMode::Both:
-                name.endsWith("-program")?StudioViewMode::Program:
-                name.endsWith("-preview")?StudioViewMode::Preview:
-                name.endsWith("-pip")?StudioViewMode::PictureInPicture:StudioViewMode::Auto);
+            const auto mode=studioModeFromId(clicked->objectName().mid(QStringLiteral("aftermarket-studio-").size()));
+            // Only deliberate toolbar choices become the startup default.
+            // Recalling an arrangement or replaying Undo is session-local.
+            if(setStudioViewMode(main,mode)&&!state->studioSettingsPath.isEmpty()){
+                QSettings settings(state->studioSettingsPath,QSettings::IniFormat);
+                settings.setValue("studio/mode",QString::fromLatin1(studioModeId(mode)));
+                settings.sync();
+            }
         });
     }
     return true;
@@ -979,7 +1010,16 @@ bool Panels::eventFilter(QObject *o,QEvent *event) {
                            qBound(0.,qreal(pos.y()-bounds.top())/qMax(1,bounds.height()-pip.pipProgram->height()),1.)};
             updatePictureInPicture();return true;
         }else if(event->type()==QEvent::MouseButtonRelease&&pip.pipDragging){
-            pip.pipDragging=false;return true;
+            if(static_cast<QMouseEvent*>(event)->button()!=Qt::LeftButton)return false;
+            pip.pipDragging=false;
+            // Write once at the end of the drag, never from layout/resize.
+            if(!state->studioSettingsPath.isEmpty()){
+                QSettings settings(state->studioSettingsPath,QSettings::IniFormat);
+                settings.setValue("studio/pipX",pip.pipAnchor.x());
+                settings.setValue("studio/pipY",pip.pipAnchor.y());
+                settings.sync();
+            }
+            return true;
         }
     }
 

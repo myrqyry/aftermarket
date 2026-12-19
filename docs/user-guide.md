@@ -458,8 +458,9 @@ floating preview. It provides five display choices:
   the existing Program display into the inset, revealing Preview behind
   it. Drag the Program title to reposition the inset; it stays within
   Preview when the preview area resizes. This is a local monitor arrangement,
-  not a picture-in-picture source in the broadcast. The saved dock layout
-  remembers the display mode, while the inset position is session-local.
+  not a picture-in-picture source in the broadcast. Aftermarket remembers
+  the inset position as a fraction of the Preview canvas, so it stays
+  in the same relative spot when you reopen OBS or resize the window.
   Both displays and all transition controls remain native OBS widgets.
 - **Transition strip:** the *original OBS control widget* is a compact horizontal,
   scrollable bar in both layouts. It sits between the stacked displays in narrow
@@ -493,9 +494,12 @@ off and back on also safely reconstructs the strip.
 | --- | --- |
 | ![Aftermarket compact Studio Mode with stacked live displays and horizontally scrollable native transition controls](screenshots/readme/studio-compact.png) | ![Aftermarket side-by-side Studio Mode with a full-width native transition strip beneath both displays](screenshots/readme/studio-wide.png) |
 
-**Docking is opt-in.** The display choices and preview docking are
-session-local unless recalled from a saved dock arrangement. These controls
-do not change existing theme files or `rules.json`. The normal OBS File → Exit path was checked in an isolated
+**Docking is opt-in.** Aftermarket remembers the last display choice you
+made in the Studio toolbar. Reopening OBS does not turn on Studio Mode
+or dock the preview. A saved dock arrangement can override the display
+choice for that session without replacing your startup preference.
+These controls do not change existing theme files or `rules.json`. The
+normal OBS File → Exit path was checked in an isolated
 test: the temporary dock was absent from the saved DockState. Native display
 rendering, Studio Mode toggling and docking/undocking were exercised in
 OBS 32.2.0 on X11. Actual streaming or recording, Wayland, Windows, macOS,

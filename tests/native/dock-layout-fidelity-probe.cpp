@@ -43,6 +43,29 @@ static bool unlock(QDockWidget*d){
 }
 static void probe(){
  auto*m=static_cast<QMainWindow*>(obs_frontend_get_main_window());
+ if(qEnvironmentVariableIsSet("STUDIO_REOPEN")){
+  check("restart_no_dock_or_studio",m&&!obs_frontend_preview_program_mode_active()&&
+        !m->findChild<QDockWidget*>("aftermarket-preview-dock"));
+  if(!m)return;
+  m->resize(1450,920);
+  obs_frontend_set_preview_program_mode(true);wait(450);
+  auto *root=m->centralWidget();
+  auto *pip=root?root->findChild<QToolButton*>("aftermarket-studio-pip"):nullptr;
+  auto *preview=root?root->findChild<QWidget*>("previewContainer"):nullptr;
+  QWidget *program=nullptr;
+  if(root)for(auto *w:root->findChildren<QWidget*>())
+   if(w->property("aftermarket-studio-pip").toBool()){program=w;break;}
+  check("restart_mode",pip&&pip->isVisible()&&pip->isChecked());
+  QRect bounds;
+  if(preview&&preview->parentWidget())
+   bounds=preview->geometry().intersected(preview->parentWidget()->contentsRect()).adjusted(8,8,-8,-8);
+  const QRect inset=program?program->geometry():QRect{};
+  blog(LOG_INFO,"REOPEN_INSET position=%d,%d size=%d,%d bounds=%d,%d %d,%d",
+       inset.x(),inset.y(),inset.width(),inset.height(),bounds.x(),bounds.y(),bounds.width(),bounds.height());
+  check("restart_inset",bounds.isValid()&&inset.isValid()&&bounds.contains(inset)&&
+        inset.left()==bounds.left()&&inset.bottom()==bounds.bottom()&&inset.width()<bounds.width()&&inset.height()<bounds.height());
+  obs_frontend_set_preview_program_mode(false);wait(150);m->close();return;
+ }
  auto*scenes=m?m->findChild<QDockWidget*>("scenesDock"):nullptr;
  auto*sources=m?m->findChild<QDockWidget*>("sourcesDock"):nullptr;
  auto finish=[&]{if(m){if(auto*w=m->findChild<QDialog*>("aftermarket-inspector"))w->close();m->close();}};
@@ -260,6 +283,9 @@ static void probe(){
  obs_frontend_set_preview_program_mode(true);wait(400);
  check("fixed_studio_reenter",fixedPip&&fixedPip->isVisible()&&fixedPip->isChecked()&&
        original->findChildren<QScrollArea*>("aftermarket-studio-transition-strip").size()==1);
+ // Persist this explicit toolbar choice on the stock fixed preview.
+ // The lower-left position came from a real drag earlier in this session.
+ if(fixedPip)fixedPip->click();
  obs_frontend_set_preview_program_mode(false);wait(200);
  if(firstScene){obs_frontend_set_current_scene(firstScene);obs_source_release(firstScene);}
  if(secondScene)obs_scene_release(secondScene);
