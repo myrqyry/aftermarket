@@ -1,5 +1,9 @@
 # Active work
 
+## 2026-12-18 — Exact MIDI input batch limit
+
+The GUI poll accepts exactly 256 ALSA events and uses one nonblocking lookahead to distinguish that full batch from overflow. A 257th queued event or ALSA ENOSPC still drops input and preserves the manager's panic/reconnect path. The new Linux regression failed on the old boundary and passed after the fix. On an isolated ALSA client with an enlarged input queue, 255 and 256 passed and 257 overflowed. All 62 CTests and 28 isolated OBS MIDI checks passed, including HyperDSP audio, unplug panic/reconnect, and emergency mode. Physical USB burst behavior was not tested. No normal installation or push.
+
 ## 2026-12-18 — Studio controls in the fixed preview
 
 The native central canvas and optional preview dock share one Studio controller. Switching hosting preserves the selected view; ordinary (non-Studio) preview remains visible. Dock arrangements remember fixed or docked display preferences without enabling Studio Mode. The native probe first reproduced missing fixed controls on the previous installed module, then passed all 31 checks on OBS 32.2.0/X11, including real separate red/green monitor pixels, native T-bar transition, fixed PiP preset recall, mode exit/re-entry, and pre-existing docked paths. All 61 CTests passed, including reloading a fixed PiP preset from disk. The verified module was atomically installed with a rollback package, without restarting the running OBS process or publishing. The running session keeps its previous module until restart. Windows, macOS and Wayland are unverified.

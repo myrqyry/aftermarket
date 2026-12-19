@@ -876,7 +876,8 @@ changing the route, disabling input and Aftermarket emergency restore
 request instrument panic and clear edge state. The recovery action
 stops MIDI dispatch, and Resume restores the configured connection.
 MIDI processing uses the OBS GUI thread with nonblocking ALSA reads
-and a bounded 256-event poll; overload drops the batch and requests
+and a bounded 256-event poll. A batch of exactly 256 events is accepted;
+additional queued events or an ALSA overrun drop the batch and request
 panic. This is controller routing, not sample-accurate audio scheduling.
 
 Linux builds require ALSA development headers (e.g. libasound2-dev).

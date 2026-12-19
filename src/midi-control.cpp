@@ -164,10 +164,21 @@ QList<MidiEvent> MidiInput::drain(bool *overflow){
     QList<MidiEvent> result;
 #ifdef AFTERMARKET_ALSA_MIDI
     if(!available())return result;
-    for(int i=0;i<256;++i){
+    constexpr int maxEvents=256;
+    const auto discardOverflow=[&]{
+        if(overflow)*overflow=true;
+        snd_seq_drop_input(impl_->seq);
+    };
+    // One nonblocking lookahead distinguishes a full batch from actual overflow.
+    for(int i=0;i<=maxEvents;++i){
         snd_seq_event_t *e=nullptr;int rc=snd_seq_event_input(impl_->seq,&e);
-        if(rc<0){if(rc==-ENOSPC&&overflow)*overflow=true;break;}
+        if(rc<0){if(rc==-ENOSPC)discardOverflow();break;}
         if(!e)break;
+        if(i==maxEvents){
+            snd_seq_free_event(e);
+            discardOverflow();
+            break;
+        }
         if(e->source.client==impl_->client&&e->source.port==impl_->remote){
             MidiEvent m{MidiEventKind::Note,0,0,0};bool valid=true;
             auto &c=e->data.control;auto &n=e->data.note;
@@ -183,7 +194,6 @@ QList<MidiEvent> MidiInput::drain(bool *overflow){
             if(valid&&m.valid())result.append(m);
         }
         snd_seq_free_event(e);
-        if(i==255){if(overflow)*overflow=true;snd_seq_drop_input(impl_->seq);}
     }
 #endif
     return result;
