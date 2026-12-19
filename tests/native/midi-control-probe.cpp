@@ -69,6 +69,27 @@ static void finish(){
     if(dialog)dialog->close();
     if(mainWindow)mainWindow->close();
 }
+static void checkRenameAfterResume(){
+    auto *action=mainWindow->findChild<QAction*>("aftermarket-tools-midi");
+    if(action)action->trigger();
+    dialog=mainWindow->findChild<QDialog*>("aftermarket-midi-control");
+    auto *selector=dialog?dialog->findChild<QComboBox*>("midi-target"):nullptr;
+    if(!choose(selector,"MIDI Fixture Chip · Mute toggle")){
+        blog(LOG_ERROR,"MIDI rename fixture could not select Mute before renaming");
+        check("target_survives_source_rename",false);
+        finish();
+        return;
+    }
+    const QString uuid=QString::fromUtf8(obs_source_get_uuid(chip));
+    obs_source_set_name(chip,"Renamed MIDI Fixture Chip");
+    QTimer::singleShot(1250,qApp,[uuid]{
+        auto *selected=dialog?dialog->findChild<QComboBox*>("midi-target"):nullptr;
+        const auto data=selected?selected->currentData().toStringList():QStringList{};
+        check("target_survives_source_rename",data.size()==3&&data[0]=="2"&&data[1]==uuid&&
+              selected->currentText()=="Renamed MIDI Fixture Chip · Mute toggle");
+        finish();
+    });
+}
 static void probe(){
     mainWindow=static_cast<QMainWindow*>(obs_frontend_get_main_window());
     bool controller=openController();check("virtual_controller",controller);
@@ -147,7 +168,7 @@ static void probe(){
                                                                         QTimer::singleShot(350,qApp,[]{
                                                                             check("resume_audio",frames>0&&rms()>.005);
                                                                             send(1,0,78,0);
-                                                                            finish();
+                                                                            checkRenameAfterResume();
                                                                         });
                                                                     });
                                                                 });

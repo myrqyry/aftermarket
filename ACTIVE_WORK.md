@@ -1,5 +1,9 @@
 # Active work
 
+## 2026-12-18 — Keep the MIDI target selected after source renames
+
+MIDI Control restores the chosen action by kind and stable binding, not its display label. An isolated OBS probe selected Mute, renamed the source, and checked that the refreshed label still referenced the same source UUID and Mute rather than Volume. The old module failed that check; the fixed module passed all 29 native MIDI checks, mapping persistence, and 62 CTests. No normal install or push.
+
 ## 2026-12-18 — Exact MIDI input batch limit
 
 The GUI poll accepts exactly 256 ALSA events and uses one nonblocking lookahead to distinguish that full batch from overflow. A 257th queued event or ALSA ENOSPC still drops input and preserves the manager's panic/reconnect path. The new Linux regression failed on the old boundary and passed after the fix. On an isolated ALSA client with an enlarged input queue, 255 and 256 passed and 257 overflowed. All 62 CTests and 28 isolated OBS MIDI checks passed, including HyperDSP audio, unplug panic/reconnect, and emergency mode. Physical USB burst behavior was not tested. No normal installation or push.

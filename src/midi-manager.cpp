@@ -204,7 +204,8 @@ void MidiManager::refreshUi(bool full){
     status_->setText(!input_.available()?"ALSA sequencer unavailable on this platform.":learning_?"Learning: move a knob or press a button (15 seconds).":!settings_.enabled?"Disabled. Select a controller and enable it.":wasConnected_?"Connected. MIDI routing is active.":"Waiting for the selected controller (unique name required).");
     if(!full||device_->view()->isVisible()||target_->view()->isVisible()||instrument_->view()->isVisible())return;
     QSignalBlocker db(device_),eb(enabled_),ib(instrument_),tb(target_);
-    QString selectedTarget=target_->currentData().toStringList().join("\n");
+    // The action kind and binding identify the target; its display label can change.
+    const auto selectedTarget=target_->currentData().toStringList().mid(0,2);
     device_->clear();device_->addItem("Select a MIDI controller",QString{});
     auto available=input_.devices();
     for(const auto &x:available){
@@ -225,7 +226,13 @@ void MidiManager::refreshUi(bool full){
     pos=instrument_->findData(settings_.instrument);
     if(pos<0&&!settings_.instrument.isEmpty()){instrument_->addItem("Saved instrument / pad (unavailable)",settings_.instrument);pos=instrument_->count()-1;}
     instrument_->setCurrentIndex(std::max(0,pos));
-    for(int i=0;i<target_->count();++i)if(target_->itemData(i).toStringList().join("\n")==selectedTarget){target_->setCurrentIndex(i);break;}
+    if(selectedTarget.size()==2){
+        for(int i=1;i<target_->count();++i){
+            if(target_->itemData(i).toStringList().mid(0,2)!=selectedTarget)continue;
+            target_->setCurrentIndex(i);
+            break;
+        }
+    }
     // Preserve selection; only repopulate if the rows have actually changed.
     QStringList rows,current;
     for(const auto &m:settings_.mappings)rows.append(bindingText(m));

@@ -845,7 +845,8 @@ unavailable when OBS starts, restart OBS after restoring it.
 To map an OBS control:
 
 1. Choose a registered native OBS hotkey, a public audio source's
-   **Volume**, or **Mute toggle** from the target list.
+   **Volume**, or **Mute toggle** from the target list. The selection follows
+   that action if the source is renamed.
 2. Click **Learn / replace mapping**, then move a CC control or press a
    MIDI note within 15 seconds. The learning message is consumed rather
    than activating the action. A volume mapping requires a CC.

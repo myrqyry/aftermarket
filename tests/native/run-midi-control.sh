@@ -19,7 +19,7 @@ set -e
 echo "OBS_EXIT=$rc"
 grep 'MIDICHECK' "$root/obs.log" || true
 [[ "$rc" == 0 ]]
-[[ $(grep -c 'MIDICHECK .*=[1]$' "$root/obs.log") == 28 ]]
+[[ $(grep -c 'MIDICHECK .*=[1]$' "$root/obs.log") == 29 ]]
 ! grep -q 'MIDICHECK .*=[0]$' "$root/obs.log"
 
 python3 - "$cfg/plugin_config/aftermarket" <<'PYJSON'
