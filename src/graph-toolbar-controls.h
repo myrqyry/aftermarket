@@ -97,6 +97,30 @@ private:
         setIcon(graphGlyph(this,glyph_,ink));
     }
 };
+// Subtle vertical rule separating primary graph-control groups without
+// adding widgets or replacing native button styling.
+class GraphToolbarSeparator final:public QWidget{
+public:
+    explicit GraphToolbarSeparator(QWidget *parent=nullptr):QWidget(parent){
+        setProperty("amGraphToolbarSeparator",true);
+        setFixedWidth(9);setSizePolicy(QSizePolicy::Fixed,QSizePolicy::Expanding);
+        setFocusPolicy(Qt::NoFocus);setAttribute(Qt::WA_TransparentForMouseEvents,true);
+    }
+    QSize sizeHint()const override{return QSize(9,0);}
+    QSize minimumSizeHint()const override{return QSize(9,0);}
+protected:
+    void paintEvent(QPaintEvent*)override{
+        const auto pal=palette();
+        const auto window=pal.color(QPalette::Window),ink=pal.color(QPalette::Text);
+        QColor line(qRound(window.red()*.72+ink.red()*.28),qRound(window.green()*.72+ink.green()*.28),qRound(window.blue()*.72+ink.blue()*.28));
+        QPainter p(this);p.setPen(QPen(line,1));
+        const int top=3,bottom=std::max(top,height()-3);
+        p.drawLine(width()/2,top,width()/2,bottom);
+    }
+};
+inline QWidget *graphToolbarSeparator(QWidget *parent,const QString &objectName){
+    auto *separator=new GraphToolbarSeparator(parent);separator->setObjectName(objectName);return separator;
+}
 // A narrow dock scrolls horizontally rather than compressing buttons or
 // wrapping to another row. The scroll bar only occupies space on overflow.
 class GraphToolbarScroll final:public QScrollArea{

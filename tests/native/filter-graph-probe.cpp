@@ -502,6 +502,15 @@ static void builderSidechainProbe(){
  check("builder_side_affected_identity",affectedIdentity&&affectedIdentity==affectedControl());
  finish();
 }
+static obs_properties_t* graphLargeProps(void*){
+ auto*p=obs_properties_create();
+ for(int i=0;i<40;++i){
+  const auto key=QString("setting_%1").arg(i).toLatin1();
+  const auto label=QString("Setting %1").arg(i+1,2,10,QChar('0')).toLatin1();
+  obs_properties_add_int(p,key.constData(),label.constData(),0,100,1);
+ }
+ return p;
+}
 static int graphActionCalls=0;
 static obs_properties_t* graphActionProps(void*){
  auto*p=obs_properties_create();
@@ -749,6 +758,12 @@ static void nativeWindowProbe(){
  bool compact=roundRow;
  for(auto*b:toolbarButtons)compact&=b->height()<=36&&(b==zoomReadout||b->iconSize().width()*3>=b->width()*2);
  check("window_toolbar_dense_icons",compact);
+ auto*separator=dlg->findChild<QWidget*>("aftermarket-native-filter-graph-separator");
+ auto*fitAllButton=dlg->findChild<QPushButton*>("aftermarket-native-filter-graph-all");
+ const int separatorY=separator?separator->mapToGlobal(separator->rect().center()).y():-1;
+ check("window_toolbar_grouped",separator&&separator->isVisible()&&toolbarOut&&toolbarIn&&fitAllButton&&
+   separator->mapToGlobal(QPoint(0,0)).x()>toolbarIn->mapToGlobal(toolbarIn->rect().topRight()).x()&&
+   separator->mapToGlobal(QPoint(0,0)).x()<fitAllButton->mapToGlobal(QPoint(0,0)).x()&&qAbs(separatorY-y)<=2);
  // Sample painted surfaces rather than merely testing stylesheet strings.
  auto *sampleCard=node(first);
  auto cardImage=sampleCard?sampleCard->grab().toImage():QImage{};
@@ -1024,12 +1039,17 @@ static void nativeWindowProbe(){
  auto*overview=graphAction(dlg,"aftermarket-native-filter-graph-overview");
  const int detailHeight=node(first)?node(first)->height():0;
  const int firstIndex=obs_source_filter_get_index(source,first),lastIndex=obs_source_filter_get_index(source,last);
+ auto*detailType=qobject_cast<QLabel*>(control(first,"type"));
+ check("window_node_order",detailType&&detailType->text().contains("Node 1 of 2")&&!control(first,"summary"));
  if(overview)overview->trigger();wait(250);
+ auto*overviewType=qobject_cast<QLabel*>(control(first,"type"));
+ auto*summaryLabel=qobject_cast<QLabel*>(control(first,"summary"));
+ check("window_node_summary",overview&&overview->isChecked()&&summaryLabel&&summaryLabel->text().contains("Gamma")&&overviewType&&overviewType->text().contains("Node 1 of 2"));
  check("window_overview_compact",overview&&overview->isChecked()&&node(first)&&node(first)->height()<detailHeight&&!control(first,"property-gamma")&&!control(last,"property-gamma")&&port("am-in:"+uid(first))&&port("am-out:"+uid(last)));
  auto*fold=qobject_cast<QToolButton*>(control(first,"fold"));if(fold)fold->click();wait(250);
  check("window_overview_local_expand",fold&&control(first,"property-gamma")&&!control(last,"property-gamma")&&obs_source_filter_get_index(source,first)==firstIndex&&obs_source_filter_get_index(source,last)==lastIndex);
  if(overview)overview->trigger();wait(250);
- check("window_overview_restore",overview&&!overview->isChecked()&&control(first,"property-gamma")&&control(last,"property-gamma"));
+ check("window_overview_restore",overview&&!overview->isChecked()&&control(first,"property-gamma")&&control(last,"property-gamma")&&!control(first,"summary"));
  // Header click rolls up; a drag from the same header pans instead.
  if(fit)fit->trigger();wait(100);
  v->centerOn(titlePoint(first));auto hp=v->mapFromScene(titlePoint(first));
@@ -1092,7 +1112,59 @@ static void nativeWindowProbe(){
  check("window_action_callback",graphActionCalls==1&&control(actionFilter,"property-run_action"));
  if(actionFilter){obs_source_filter_remove(source,actionFilter);obs_source_release(actionFilter);}wait(500);
 
- t->click();wait(400);check("window_list_restored",list->isVisible()&&split->isVisible()&&list->count()==1);
+ obs_source_info largeInfo{};largeInfo.id="am_graph_large_fixture";largeInfo.type=OBS_SOURCE_TYPE_FILTER;largeInfo.output_flags=OBS_SOURCE_VIDEO;
+ largeInfo.get_name=fixtureName;largeInfo.create=fixtureCreate;largeInfo.destroy=fixtureDestroy;largeInfo.get_properties=graphLargeProps;obs_register_source(&largeInfo);
+ auto *largeFilter=obs_source_create_private(largeInfo.id,"Large property fixture",nullptr);
+ if(largeFilter){obs_source_filter_add(source,largeFilter);wait(800);}
+ auto showAll=[&](){
+  auto*card=node(largeFilter);if(!card)return static_cast<QPushButton*>(nullptr);
+  for(auto*b:card->findChildren<QPushButton*>())if(b->text().startsWith("Show all"))return b;
+  return static_cast<QPushButton*>(nullptr);
+ };
+ auto*showAllButton=showAll();
+ check("window_large_form_show_all",largeFilter&&showAllButton);
+ if(showAllButton){showAllButton->click();wait(650);}
+ auto largeNode=node(largeFilter);
+ auto*scroll=largeNode?largeNode->findChild<QScrollArea*>("aftermarket-graph-"+uid(largeFilter)+"-form-scroll"):nullptr;
+ auto*firstSetting=qobject_cast<QSpinBox*>(control(largeFilter,"property-setting_0"));
+ auto*lastSetting=qobject_cast<QSpinBox*>(control(largeFilter,"property-setting_39"));
+ const int largeCardHeight=largeNode?largeNode->height():0;
+ check("window_large_form_bounded",scroll&&scroll->verticalScrollBar()->maximum()>0&&scroll->widget()->height()>scroll->viewport()->height()&&largeCardHeight>0&&largeCardHeight<650&&firstSetting&&lastSetting);
+ check("window_large_form_small_unchanged",node(first)&&!node(first)->findChild<QScrollArea*>("aftermarket-graph-"+uid(first)+"-form-scroll"));
+ if(scroll&&largeNode&&firstSetting){
+  auto *bar=scroll->verticalScrollBar();bar->setValue(0);
+  auto *proxy=largeNode->graphicsProxyWidget();
+  const auto center=proxy?proxy->mapToScene(proxy->subWidgetRect(scroll).center()):QPointF();
+  v->centerOn(center);
+  const auto point=v->mapFromScene(center);
+  const auto beforeZoom=v->transform().m11();
+  if(v->viewport()->rect().contains(point)){
+   QWheelEvent wheelScroll(QPointF(point),QPointF(v->viewport()->mapToGlobal(point)),QPoint(),QPoint(0,-120),Qt::NoButton,Qt::NoModifier,Qt::NoScrollPhase,false);
+   QApplication::sendEvent(v->viewport(),&wheelScroll);
+  }
+  wait(150);
+  check("window_large_form_wheel_scroll",bar->value()>0&&std::abs(v->transform().m11()-beforeZoom)<.001&&firstSetting->value()==0);
+  bar->setValue(bar->maximum());QApplication::processEvents();wait(80);
+  const auto topLeft=lastSetting->mapTo(scroll->viewport(),QPoint(0,0));
+  check("window_large_form_reachable",scroll->viewport()->rect().intersects(QRect(topLeft,lastSetting->size())));
+ }
+ if(largeFilter){obs_source_filter_remove(source,largeFilter);obs_source_release(largeFilter);}wait(850);
+
+ dlg->resize(300,700);wait(650);
+ auto*compactFirst=node(first);
+ auto*compactSlider=qobject_cast<QSlider*>(control(first,"slider-gamma"));
+ auto*compactNumber=qobject_cast<QDoubleSpinBox*>(control(first,"property-gamma"));
+ auto*compactCaption=qobject_cast<QLabel*>(control(first,"label-gamma"));
+ blog(LOG_INFO,"COMPACT_WIDTH dialog=%d viewport=%d card=%d slider=%d number=%d",dlg->width(),v?v->viewport()->width():0,compactFirst?compactFirst->width():0,compactSlider?compactSlider->width():0,compactNumber?compactNumber->width():0);
+ check("window_compact_width",v&&v->viewport()->width()<285&&compactFirst&&compactFirst->width()<=230&&
+   compactSlider&&compactNumber&&compactCaption&&
+   compactCaption->geometry().center().y()<compactSlider->geometry().center().y()&&
+   compactSlider->geometry().right()<compactNumber->geometry().left()&&
+   compactNumber->geometry().right()<=compactFirst->width()&&std::abs(gamma(first)-oldGamma)<.001);
+ dlg->resize(1100,740);wait(650);
+ auto*regularFirst=node(first);
+ check("window_compact_restore",regularFirst&&regularFirst->width()>250&&control(first,"property-gamma")&&std::abs(gamma(first)-oldGamma)<.001);
+ t->click();wait(400);check("window_list_restored",list->isVisible()&&split->isVisible()&&list->count()==1&&separator&&!separator->isVisible());
  dlg->close();wait(350);obs_frontend_open_source_filters(other);wait(650);
  QDialog*next=nullptr;for(auto*w:QApplication::topLevelWidgets())if(w->inherits("OBSBasicFilters")&&w->isVisible())next=qobject_cast<QDialog*>(w);
  auto*nextToggle=next?next->findChild<QPushButton*>("aftermarket-native-filter-graph-toggle"):nullptr;
@@ -1424,6 +1496,12 @@ static void run(){
  auto *toolbar=d->findChild<QScrollArea*>("aftermarket-graph-toolbar-scroll");
  auto *toolbarToggle=d->findChild<QPushButton*>("aftermarket-inspect-filter-graph-toggle");
  auto *viewButton=d->findChild<QToolButton*>("aftermarket-filter-graph-view");
+ auto *toolbarSeparator=d->findChild<QWidget*>("aftermarket-filter-graph-separator");
+ auto *zoomInButton=d->findChild<QPushButton*>("aftermarket-filter-graph-zoom-in");
+ auto *fitAllButton=d->findChild<QPushButton*>("aftermarket-filter-graph-fit-all");
+ check("toolbar_grouped",toolbarSeparator&&toolbarSeparator->isVisible()&&zoomInButton&&fitAllButton&&
+   toolbarSeparator->mapToGlobal(QPoint(0,0)).x()>zoomInButton->mapToGlobal(zoomInButton->rect().topRight()).x()&&
+   toolbarSeparator->mapToGlobal(QPoint(0,0)).x()<fitAllButton->mapToGlobal(QPoint(0,0)).x());
  auto checkToolbar=[&]{
   if(!toolbar||!toolbarToggle||!toolbar->widget()->isAncestorOf(toolbarToggle))return false;
   if(!viewButton||!viewButton->isVisible()||!viewButton->menu())return false;

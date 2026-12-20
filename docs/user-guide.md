@@ -1060,12 +1060,18 @@ and more saturated media or custom-color headers with accent strips.
 Bypassed cards remain dimmed at 72% opacity, while ports remain visible.
 
 The primary graph controls occupy one horizontal row of equal-width/height
-circular buttons (normally 30 logical pixels, scaling up with the application font), plus a labeled **View** menu button for secondary commands. Icons occupy about three quarters of the button diameter. Hover for each primary action's name; the View menu lists its items with text labels and checkmarks. Native OBS assets are
+circular buttons (normally 30 logical pixels, scaling up with the application font), plus a labeled **View** menu button for secondary commands. Icons occupy about three quarters of the button diameter. A subtle vertical divider separates the zoom cluster from the fit and view controls. Hover for each primary action's name; the View menu lists its items with text labels and checkmarks. Native OBS assets are
 used wherever appropriate; graph-specific icons use the theme's actual
 button-label ink. The zoom percentage remains a clickable number. In
 narrow windows the primary toolbar scrolls horizontally instead of compressing
 or wrapping its controls. In native Filters the List/Graph switch stays in
 the panel header; in Source Inspector it remains reachable with the graph controls.
+
+On very narrow graph hosts, where the regular card would need to shrink
+noticeably to fit, cards switch to a compact width and reflow property rows
+(for example stacking a slider caption above its track and numeric field).
+The cards return to the regular width when space is available; no controls
+are removed.
 
 
 Native plugin actions are not ordinary value edits: their callbacks can
@@ -1100,6 +1106,11 @@ source or mode changes. The enabled switches, processing order, typed
 sockets and external connection rows remain available; right-click a
 collapsed title to open the full native editor. As with Fit all, double-click
 a node to focus it if the overview is below the editable zoom threshold.
+Each node subtitle identifies its position in the native chain (for example
+`Node 2 of 5`). Collapsed and overview cards also show a compact one-line
+summary of up to three readable scalar setting values, elided to the card
+width with the complete text in its tooltip; expanded cards show their
+controls instead.
 
 The minimap is optional, includes a zoom readout and outlines the current
 viewport, and hides in narrow canvases. It draws node geometry rather
@@ -1124,6 +1135,11 @@ text settings, including supported nested groups. Numeric and text
 changes commit on editing completion; checkbox and list changes commit
 directly. Metadata controls ranges, steps, disabled choices and visibility.
 Nodes initially show up to twelve controls; Show all expands up to 128.
+Expanded forms larger than twelve controls stay bounded in a scrollable
+settings area instead of stretching the card; scroll it with its scrollbar
+or the mouse wheel while pointing at the form (the wheel scrolls the form
+rather than zooming the graph there). More compact rows stack when the
+scrollbar reduces the available width. No properties are removed.
 Long chains initially collapse nodes; click the chevron to expand.
 
 Multiline text opens a native Qt plain-text editor with accept/cancel.

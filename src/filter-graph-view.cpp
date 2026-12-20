@@ -34,6 +34,7 @@
 #include <QFileInfo>
 #include <QDir>
 #include <QPointer>
+#include <QScrollArea>
 #include <QScrollBar>
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -59,8 +60,11 @@
 #include <algorithm>
 namespace augment {
 namespace {
-constexpr qreal cardWidth=278,margin=18,gap=38;
-constexpr int propertyWidth=int(cardWidth)-20,propertyGap=5,compactLabelWidth=76,minSliderWidth=80,minNumericWidth=88;
+constexpr qreal regularCardWidth=278,compactCardWidth=220,margin=18,gap=38;
+// Below roughly 90% fit scale, narrow hosts reflow to compact-width cards
+// instead of shrinking the regular layout further.
+constexpr qreal compactWidthThreshold=(regularCardWidth+2*margin)*.9;
+constexpr int propertyGap=5,compactLabelWidth=76,minSliderWidth=80,minNumericWidth=88;
 QLabel* plain(const QString&value,QWidget*parent){
  auto*w=new QLabel(value,parent);w->setTextFormat(Qt::PlainText);w->setWordWrap(true);return w;
 }
@@ -106,6 +110,30 @@ void syncModalButton(QPushButton *button,const FilterGraphProperty &p){
   auto preview=current.left(28);if(current.size()>28)preview+="…";
   button->setText(preview.isEmpty()?"Edit text…":preview);
  }
+}
+QString compactPropertyValue(const FilterGraphProperty &p){
+ if(!p.enabled)return {};
+ switch(p.kind){
+ case OBS_PROPERTY_BOOL:return p.value.toBool()?"On":"Off";
+ case OBS_PROPERTY_INT:return QString::number(p.value.toInt())+p.suffix;
+ case OBS_PROPERTY_FLOAT:return QString::number(p.value.toDouble(),'g',4)+p.suffix;
+ case OBS_PROPERTY_LIST:for(const auto&choice:p.choices)if(choice.value==p.value)return choice.label;return {};
+ case OBS_PROPERTY_TEXT:return p.multiline?QString{}:p.value.toString().simplified().left(18);
+ default:return {};
+ }
+}
+QString settingsSummary(const FilterGraphSettings &model){
+ QStringList parts;int count=0;
+ for(const auto&p:model.properties){
+  if(count>=3)break;
+  const auto value=compactPropertyValue(p);if(value.isEmpty())continue;
+  auto label=p.label.simplified();if(label.isEmpty())label=p.key;
+  if(label.size()>18)label=label.left(17)+"…";
+  auto text=value;if(text.size()>22)text=text.left(21)+"…";
+  parts.append(label+": "+text);++count;
+ }
+ if(parts.isEmpty()&&!model.properties.isEmpty())return QString("%1 settings").arg(model.properties.size());
+ return parts.join(" · ");
 }
 bool sameSchema(const FilterGraphProperty &a,const FilterGraphProperty &b){
  if(a.key!=b.key||a.label!=b.label||a.group!=b.group||a.tooltip!=b.tooltip||
@@ -188,12 +216,12 @@ QColor socketColor(const QPalette&palette,uint32_t media){
 }
 class NodeCard final:public QFrame {
 public:
- explicit NodeCard(uint32_t media=0,bool enabled=true):media_(media){
+ explicit NodeCard(qreal width,uint32_t media=0,bool enabled=true):media_(media){
   setObjectName("aftermarket-graph-node");
   setProperty("amGraphSelected",false);setProperty("amGraphBypassed",!enabled);
   setFrameShape(QFrame::NoFrame);setAutoFillBackground(false);
   setAttribute(Qt::WA_TranslucentBackground);setAttribute(Qt::WA_NoSystemBackground);
-  setFixedWidth(int(cardWidth));
+  setFixedWidth(int(width));
  }
  void setAccent(const QColor&color){setProperty("amGraphColor",color);update();}
  void select(bool value){
@@ -230,7 +258,7 @@ protected:
 private:
  uint32_t media_;
 };
-NodeCard* card(uint32_t media=0,bool enabled=true){return new NodeCard(media,enabled);}
+NodeCard* card(qreal width,uint32_t media=0,bool enabled=true){return new NodeCard(width,media,enabled);}
 // Draw small control glyphs as paths, not theme raster assets. The original
 // Qt controls still own input, focus, size hints and native subcontrol geometry.
 void graphChevron(QPainter&p,QRectF r,Qt::ArrowType direction,const QColor&color){
@@ -801,9 +829,12 @@ QWidget *FilterGraphView::makePropertyForm(QWidget *parent,const QString &id,con
  const auto owner=owner_;
  const auto colors=palette();
  auto *w=new QWidget(parent);
- w->setObjectName(controlName(id,"form"));
  auto *l=new QVBoxLayout(w);l->setContentsMargins(0,0,0,0);l->setSpacing(4);
     QString group;int displayed=0;const int maxRows=allSettings(id)?128:12;
+    const int propertyWidth=std::max(120,int(cardWidth_)-20);
+    const int displayLimit=std::min(int(model.properties.size()),maxRows);
+    const bool bounded=displayLimit>12;
+    const int widthBudget=bounded?std::max(1,propertyWidth-style()->pixelMetric(QStyle::PM_ScrollBarExtent,nullptr,this)-2):propertyWidth;
     auto apply=[this,owner,id](QString key,QVariant value,const QByteArray &expected){
      if(rebuilding_||owner_!=owner||!edit)return;
      edit(owner,id,key,value,expected);
@@ -963,8 +994,8 @@ QWidget *FilterGraphView::makePropertyForm(QWidget *parent,const QString &id,con
        const int numberWidth=std::max({minNumericWidth,field->sizeHint().width(),field->minimumSizeHint().width()});
        const int trackWidth=std::max(minSliderWidth,slider->minimumSizeHint().width());
        const bool inlineLabel=singleLine&&labelWidth<=100&&
-        labelWidth+trackWidth+numberWidth+2*propertyGap<=propertyWidth;
-       const bool inlineNumber=trackWidth+numberWidth+propertyGap<=propertyWidth;
+        labelWidth+trackWidth+numberWidth+2*propertyGap<=widthBudget;
+       const bool inlineNumber=trackWidth+numberWidth+propertyGap<=widthBudget;
        auto*line=new QHBoxLayout;line->setContentsMargins(0,0,0,0);line->setSpacing(propertyGap);
        slider->setMinimumWidth(trackWidth);
        if(inlineLabel){caption->setFixedWidth(labelWidth);caption->setWordWrap(false);line->addWidget(caption);}
@@ -980,7 +1011,7 @@ QWidget *FilterGraphView::makePropertyForm(QWidget *parent,const QString &id,con
       }else{
        field->ensurePolished();
        const bool compact=singleLine&&!p.multiline&&p.kind!=OBS_PROPERTY_PATH&&p.kind!=OBS_PROPERTY_FONT&&
-        labelWidth<=100&&std::max(field->sizeHint().width(),field->minimumSizeHint().width())+labelWidth+propertyGap<=propertyWidth;
+        labelWidth<=100&&std::max(field->sizeHint().width(),field->minimumSizeHint().width())+labelWidth+propertyGap<=widthBudget;
        if(compact){
         auto*pair=new QHBoxLayout;pair->setContentsMargins(0,0,0,0);pair->setSpacing(propertyGap);
         caption->setFixedWidth(labelWidth);caption->setWordWrap(false);pair->addWidget(caption);pair->addWidget(field,1);form->addLayout(pair);
@@ -997,7 +1028,30 @@ QWidget *FilterGraphView::makePropertyForm(QWidget *parent,const QString &id,con
      connect(more,&QPushButton::clicked,this,[this,id]{if(overview_)overviewExpanded_.insert(id);else expanded_.insert(id);queueRebuild({id});});
     }
     if(model.more||model.properties.isEmpty())l->addWidget(plain("Additional settings in native Filters…",w));
- return w;
+    if(!bounded){w->setObjectName(controlName(id,"form"));return w;}
+    auto *outer=new QWidget(parent);
+    outer->setObjectName(controlName(id,"form"));
+    auto *outerLayout=new QVBoxLayout(outer);outerLayout->setContentsMargins(0,0,0,0);outerLayout->setSpacing(0);
+    auto *scroll=new QScrollArea(outer);
+    scroll->setObjectName(controlName(id,"form-scroll"));
+    scroll->setProperty("amGraphFormScroll",true);
+    scroll->setAccessibleName("Scrollable filter settings");
+    scroll->setToolTip("Scroll to reach every inline filter setting");
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setWidgetResizable(true);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scroll->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    scroll->setFocusPolicy(Qt::NoFocus);
+    scroll->setStyleSheet("QScrollArea { background: transparent; border: 0; padding: 0; margin: 0; }");
+    scroll->viewport()->setAutoFillBackground(false);
+    w->setAutoFillBackground(false);
+    const int line=std::max(16,fontMetrics().lineSpacing());
+    scroll->setFixedHeight(std::max(240,line*18));
+    scroll->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Fixed);
+    scroll->verticalScrollBar()->setSingleStep(std::max(18,line));
+    scroll->setWidget(w);
+    outerLayout->addWidget(scroll);
+    return outer;
 }
 QWidget *FilterGraphView::makeAuxRows(QWidget *parent,const QString &id,const QList<FilterGraphAuxSlot>&available){
  const auto owner=owner_;
@@ -1163,7 +1217,7 @@ void FilterGraphView::rebuild(bool retainCards,const QSet<QString>&discard){
   minLeft=std::min(minLeft,r.left()-margin);minTop=std::min(minTop,r.top()-margin);
  };
  auto endpoint=[&](QString title,QString detail,bool input,bool output){
-  auto*w=card(sourceMedia_);auto*l=new QVBoxLayout(w);l->setContentsMargins(1,1,1,1);l->setSpacing(2);
+  auto*w=card(cardWidth_,sourceMedia_);auto*l=new QVBoxLayout(w);l->setContentsMargins(1,1,1,1);l->setSpacing(2);
   auto*header=nodeHeader(w,l);auto*head=new QHBoxLayout(header);head->setContentsMargins(10,4,10,4);
   auto*heading=plain(title,header);auto font=heading->font();font.setBold(true);heading->setFont(font);head->addWidget(heading);
   const bool videoOutput=input&&!output&&(sourceMedia_&OBS_SOURCE_VIDEO)&&(!outputPreview_->nativeHost||outputPreview_->native);
@@ -1197,10 +1251,12 @@ void FilterGraphView::rebuild(bool retainCards,const QSet<QString>&discard){
   endpoint("Select one source",{},false,false);
  }else{
   endpoint(name_,"Source input",false,true);
+  int rowPosition=0;
   for(const auto&r:rows_){
+   ++rowPosition;
    const auto owner=owner_,id=r.id;
    const bool reuse=retainCards&&cards_.contains(id);
-   auto*w=reuse?static_cast<NodeCard*>(cards_.value(id)):card(r.media,r.enabled);
+   auto*w=reuse?static_cast<NodeCard*>(cards_.value(id)):card(cardWidth_,r.media,r.enabled);
    if(!reuse){
    cards_.insert(id,w);w->select(selected_==id);w->setAccent(nodeColors_.value(id));
    auto*root=new QVBoxLayout(w);root->setContentsMargins(1,1,1,1);root->setSpacing(0);
@@ -1218,7 +1274,8 @@ void FilterGraphView::rebuild(bool retainCards,const QSet<QString>&discard){
    connect(fold,&QToolButton::toggled,this,[this,id](bool checked){setNodeExpanded(id,checked);});
    addIoRows(body,l,r.media,true,true,horizontal_);
    const auto display=QString::fromUtf8(obs_source_get_display_name(r.type.toUtf8().constData()));
-   auto*type=plain((display.isEmpty()?r.type:display)+((r.media&OBS_SOURCE_VIDEO)?" · Video":"")+((r.media&OBS_SOURCE_AUDIO)?" · Audio":"")+(r.asynchronous?" · Async":"")+(r.enabled?QString{}:" · Bypassed"),w);type->setForegroundRole(QPalette::WindowText);type->setToolTip(r.type);auto tf=type->font();if(tf.pointSizeF()>8)tf.setPointSizeF(tf.pointSizeF()-1);type->setFont(tf);l->addWidget(type);
+   auto meta=(display.isEmpty()?r.type:display)+((r.media&OBS_SOURCE_VIDEO)?" · Video":"")+((r.media&OBS_SOURCE_AUDIO)?" · Audio":"")+(r.asynchronous?" · Async":"")+(r.enabled?QString{}:" · Bypassed")+QString(" · Node %1 of %2").arg(rowPosition).arg(rows_.size());
+   auto*type=plain(meta,w);type->setObjectName(controlName(id,"type"));type->setForegroundRole(QPalette::WindowText);type->setToolTip(r.type);auto tf=type->font();if(tf.pointSizeF()>8)tf.setPointSizeF(tf.pointSizeF()-1);type->setFont(tf);l->addWidget(type);
    if(filterGraphAuxSupported(r.type)){
     const auto &available=auxiliary_.value(id);
     revisions_.insert(id,snapshots.value(id).settings.revision);
@@ -1229,6 +1286,19 @@ void FilterGraphView::rebuild(bool retainCards,const QSet<QString>&discard){
     auto model=snapshots.contains(id)?snapshots.take(id).settings:readFilterGraphSettings(owner,id);revisions_.insert(id,model.revision);
     models_.insert(id,model);
     l->addWidget(makePropertyForm(body,id,model));
+   }else if(!filterGraphAuxSupported(r.type)&&rows_.size()<=64){
+    auto model=readFilterGraphSettings(owner,id);
+    if(!model.revision.isEmpty()){
+     revisions_.insert(id,model.revision);models_.insert(id,model);
+     const auto summary=settingsSummary(model);
+     if(!summary.isEmpty()){
+      auto*line=plain(summary,w);line->setObjectName(controlName(id,"summary"));line->setWordWrap(false);line->setForegroundRole(QPalette::WindowText);
+      auto sf=line->font();if(sf.pointSizeF()>8)sf.setPointSizeF(sf.pointSizeF()-1);line->setFont(sf);
+      line->setText(line->fontMetrics().elidedText(summary,Qt::ElideRight,std::max(60,int(cardWidth_)-24)));
+      line->setToolTip(summary);line->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);
+      l->addWidget(line);
+     }
+    }
    }
    if(show){
    auto*native=new QPushButton("Native Filters…",w);native->setAutoDefault(false);native->setStyleSheet(QString("QPushButton { color: %1; background: transparent; border: 1px solid %2; border-radius: 6px; padding: 4px; } QPushButton:hover { border-color: %3; color: %3; }").arg(colors.color(QPalette::WindowText).name(),outline.name(),colors.color(QPalette::Highlight).name()));native->setToolTip("Open the authoritative OBS filter editor");l->addWidget(native);
@@ -1256,10 +1326,10 @@ void FilterGraphView::rebuild(bool retainCards,const QSet<QString>&discard){
   }
   endpoint("Output","Native OBS processing order",true,false);
   // External video sources are references, not nodes in the native filter order.
-  const qreal shelfX=std::max(maxRight+gap,cardWidth+2*margin+gap);
+  const qreal shelfX=std::max(maxRight+gap,cardWidth_+2*margin+gap);
   int i=0;
   for(auto it=external.cbegin();it!=external.cend();++it,++i){
-   auto*w=card(it.value().media);w->setFixedWidth(200);applyCardPalette(w,palette());
+   auto*w=card(cardWidth_,it.value().media);w->setFixedWidth(200);applyCardPalette(w,palette());
    auto*l=new QVBoxLayout(w);l->setContentsMargins(1,1,1,1);l->setSpacing(2);
    const auto&src=it.value();auto*header=nodeHeader(w,l);auto*head=new QHBoxLayout(header);head->setContentsMargins(8,3,8,3);
    auto*title=plain(src.name,header);auto f=title->font();f.setBold(true);title->setFont(f);head->addWidget(title);
@@ -1283,7 +1353,7 @@ void FilterGraphView::rebuild(bool retainCards,const QSet<QString>&discard){
   }
  }
  for(auto *obsolete:reusableGeometry)delete obsolete;
- scene()->setSceneRect(QRectF(QPointF(minLeft,minTop),QPointF(std::max(maxRight+margin,cardWidth+2*margin),std::max(maxHeight+margin,qreal(100)))));
+ scene()->setSceneRect(QRectF(QPointF(minLeft,minTop),QPointF(std::max(maxRight+margin,cardWidth_+2*margin),std::max(maxHeight+margin,qreal(100)))));
  if(autoFit_)fitWidth();
  if(navigationExpanded_)centerCanvas(oldCenter);
  else{verticalScrollBar()->setValue(oldScroll);horizontalScrollBar()->setValue(oldX);}
@@ -1293,7 +1363,7 @@ void FilterGraphView::rebuild(bool retainCards,const QSet<QString>&discard){
 void FilterGraphView::fitWidth(){
  if(outputPreview_)outputPreview_->suspend();
  autoFit_=true;resetCanvasExtent();resetTransform();
- const qreal width=(horizontal_||freeLayout_||!auxiliary_.isEmpty())?cardWidth+2*margin:scene()->sceneRect().width();if(width>0){const qreal ratio=std::clamp((viewport()->width()-6.0)/width,0.5,1.0);scale(ratio,ratio);}
+ const qreal width=(horizontal_||freeLayout_||!auxiliary_.isEmpty())?cardWidth_+2*margin:scene()->sceneRect().width();if(width>0){const qreal ratio=std::clamp((viewport()->width()-6.0)/width,0.5,1.0);scale(ratio,ratio);}
  updateMinimap();
 }
 void FilterGraphView::fitAll(){
@@ -1466,13 +1536,45 @@ void FilterGraphView::centerCanvas(QPointF center){
  updateMinimap();
 }
 void FilterGraphView::wheelEvent(QWheelEvent*e){
+ if(middlePanning_||!dragId_.isEmpty()||!wireTag_.isEmpty()){e->accept();return;}
+ auto formScrollAt=[&](QPoint pos)->QScrollArea*{
+  const auto scenePos=mapToScene(pos);
+  for(auto *item:scene()->items()){
+   auto *proxy=qgraphicsitem_cast<QGraphicsProxyWidget*>(item);
+   if(!proxy||!proxy->widget())continue;
+   const auto local=proxy->mapFromScene(scenePos);
+   for(auto *scroll:proxy->widget()->findChildren<QScrollArea*>())
+    if(scroll->property("amGraphFormScroll").toBool()&&proxy->subWidgetRect(scroll).contains(local))
+     return scroll;
+  }
+  return static_cast<QScrollArea*>(nullptr);
+ };
+ if(auto *scroll=formScrollAt(e->position().toPoint())){
+  auto *bar=scroll->verticalScrollBar();
+  const int pixels=e->pixelDelta().y(),angle=e->angleDelta().y();
+  const int delta=pixels!=0?pixels:angle;
+  if(bar&&bar->maximum()>bar->minimum()&&delta!=0){
+   const int step=bar->singleStep();
+   const int multiple=std::max(1,std::abs(angle/120));
+   const int change=pixels!=0?delta:(angle>0?1:-1)*multiple*3*step;
+   bar->setValue(bar->value()-change);
+   e->accept();return;
+  }
+ }
  const qreal steps=e->angleDelta().y()!=0?e->angleDelta().y()/120.:e->pixelDelta().y()/120.;
  if(steps==0){e->accept();return;}
- if(middlePanning_||!dragId_.isEmpty()||!wireTag_.isEmpty()){e->accept();return;}
  zoomAt(std::pow(1.15,std::clamp(steps,-20.,20.)),e->position().toPoint());
  e->accept();
 }
-void FilterGraphView::resizeEvent(QResizeEvent*e){QGraphicsView::resizeEvent(e);if(autoFit_)fitWidth();updateMinimap();}
+void FilterGraphView::updateResponsiveWidth(){
+ const qreal target=viewport()->width()<compactWidthThreshold?compactCardWidth:regularCardWidth;
+ if(target==cardWidth_)return;
+ cardWidth_=target;
+ if(owner_.isEmpty())return;
+ if(!isVisible()){widthDirty_=true;return;}
+ widthDirty_=false;rebuild();if(autoFit_)fitWidth();
+}
+void FilterGraphView::resizeEvent(QResizeEvent*e){QGraphicsView::resizeEvent(e);updateResponsiveWidth();if(autoFit_)fitWidth();updateMinimap();}
 void FilterGraphView::changeEvent(QEvent*e){QGraphicsView::changeEvent(e);if(e->type()==QEvent::PaletteChange||e->type()==QEvent::StyleChange)queueRebuild();}
 QString FilterGraphView::portAt(QPoint pos)const{
  // A fixed screen-space hit radius remains reachable even when zoomed out.
@@ -1539,7 +1641,12 @@ void FilterGraphView::updatePortHighlights(){
  }
 }
 void FilterGraphView::hideEvent(QHideEvent*e){cancelDrag();outputPreview_->stop();QGraphicsView::hideEvent(e);}
-void FilterGraphView::showEvent(QShowEvent*e){QGraphicsView::showEvent(e);outputPreview_->start();}
+void FilterGraphView::showEvent(QShowEvent*e){
+ QGraphicsView::showEvent(e);
+ updateResponsiveWidth();
+ if(widthDirty_&&!owner_.isEmpty()){widthDirty_=false;rebuild();if(autoFit_)fitWidth();}
+ outputPreview_->start();
+}
 void FilterGraphView::cancelDrag(){
  if(dragId_.isEmpty()&&wireTag_.isEmpty()&&!middlePanning_)return;
  if(outputPreview_)outputPreview_->suspend();

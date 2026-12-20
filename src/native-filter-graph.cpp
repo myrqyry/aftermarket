@@ -94,6 +94,8 @@ public:
   auto*out=button("","zoom-out",[this]{graph->zoomBy(1/1.2);});graphController(out,"Zoom out (centered)","minus");
   auto*zoom=button("100%","zoom-level",[this]{graph->actualSize();});graphController(zoom,"Current zoom · click to reset to 100%");
   auto*in=button("","zoom-in",[this]{graph->zoomBy(1.2);});graphController(in,"Zoom in (centered)","plus");
+  auto*zoomSeparator=graphToolbarSeparator(row,"aftermarket-native-filter-graph-separator");
+  tools->addWidget(zoomSeparator);zoomSeparator->hide();
   auto*all=button("","all",[this]{graph->fitAll();});graphController(all,"Fit entire graph in view",{},"fit-all");
   auto*add=new GraphControllerButton("",row);graphController(add,"Add compatible filter","plus");tools->addWidget(add);
   auto*view=graphViewMenuButton(row,"aftermarket-native-filter-graph-view");tools->addWidget(view);view->hide();viewButton=view;
@@ -171,6 +173,13 @@ public:
  QPointer<QDialog> dialog;
  void restore(){if(toggle->isChecked())toggle->setChecked(false);}
 private:
+ void rowControlsVisible(bool visible){
+  auto *scroll=qobject_cast<QScrollArea*>(nav);
+  auto *row=scroll?scroll->widget():nullptr;if(!row)return;
+  for(auto *b:row->findChildren<QPushButton*>(QString(),Qt::FindDirectChildrenOnly))b->setVisible(visible);
+  for(auto *w:row->findChildren<QWidget*>(QString(),Qt::FindDirectChildrenOnly))
+   if(w->property("amGraphToolbarSeparator").toBool())w->setVisible(visible);
+ }
  QString id,sceneCollection,selected;
  QPushButton*toggle=nullptr;QToolButton*viewButton=nullptr;QWidget*body=nullptr,*nav=nullptr;FilterGraphView*graph=nullptr;QLabel*feedback=nullptr;
  QTimer timer;QList<QPair<QPointer<QWidget>,bool>> nativeVisibility;
@@ -222,10 +231,10 @@ private:
    for(auto name:{"actionRemoveFilter","actionMoveUp","actionMoveDown","actionRenameFilter"})if(auto*a=dialog->findChild<QAction*>(name))if(dialog->actions().contains(a)){removedActions.append(a);dialog->removeAction(a);}
    dialog->setProperty("aftermarketNativeGraphActive",true);
    if(auto*w=dialog->findChild<QWidget*>("aftermarket-property-presets"))w->hide();
-   active=true;for(auto*b:nav->findChildren<QPushButton*>())b->show();if(viewButton)viewButton->show();graphModeButton(toggle,true);setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Expanding);body->show();
+   active=true;rowControlsVisible(true);if(viewButton)viewButton->show();graphModeButton(toggle,true);setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Expanding);body->show();
    refresh();graph->fitWidth();
   }else{
-   active=false;for(auto*b:nav->findChildren<QPushButton*>())b->hide();if(viewButton)viewButton->hide();body->hide();graphModeButton(toggle,false);setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Maximum);
+   active=false;rowControlsVisible(false);if(viewButton)viewButton->hide();body->hide();graphModeButton(toggle,false);setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Maximum);
    for(auto&v:nativeVisibility)if(v.first)v.first->setVisible(v.second);
    nativeVisibility.clear();if(columns){columns->setStretch(0,leftStretch);columns->setStretch(1,rightStretch);columns.clear();}
    for(auto&a:removedActions)if(a)dialog->addAction(a);removedActions.clear();

@@ -74,6 +74,9 @@ private:
  bool minimapEnabled_=false;
  void updateMinimap();
  QString owner_,name_,selected_;
+ qreal cardWidth_=278;
+ bool widthDirty_=false;
+ void updateResponsiveWidth();
  QList<FilterGraphRow> rows_;
  QSet<QString> collapsed_,expanded_,overviewExpanded_;
  bool overview_=false;

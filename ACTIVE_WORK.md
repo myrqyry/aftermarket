@@ -1,5 +1,9 @@
 # Active work
 
+## 2026-12-20 — Filter graph visual summaries and compact forms
+
+Expanded forms over twelve controls are bounded in a scrollable settings area with a scrollbar-aware width budget; wheel over the form scrolls it instead of zooming. Narrow hosts below roughly 90% fit scale switch cards from 278 to 220 logical pixels and reflow property rows into stacked captions/controls. Primary toolbars insert a subtle divider between the zoom cluster and fit/view controls in both graph hosts. Node subtitles show `Node N of M`; collapsed and overview cards show an elided one-line summary of up to three readable scalar values (non-auxiliary nodes, bounded to chains of 64). 62/62 CTests, isolated OBS native-window 99/99 and default filter-graph 115/115. Linux X11 only; no install or restart. Independent detached property inspector and further navigation additions remain open.
+
 ## 2026-12-19 — Restore Studio preferences on startup
 
 The shared fixed/docked Studio toolbar saves the last explicit display

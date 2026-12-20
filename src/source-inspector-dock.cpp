@@ -153,6 +153,7 @@ SourceInspectorDock::SourceInspectorDock(QMainWindow *main,QString presetFile,st
  auto *zoomOut=make(graphTools,"","zoom-out","Zoom out (centered)","minus");
  auto *zoom=make(graphTools,"100%","zoom-level","Current zoom · click to reset to 100%");
  auto *zoomIn=make(graphTools,"","zoom-in","Zoom in (centered)","plus");
+ graphTools->addWidget(graphToolbarSeparator(rowWidget,"aftermarket-filter-graph-separator"));
  auto *fitAll=make(graphTools,"","fit-all","Fit entire graph in view",{},"fit-all");
  auto *view=graphViewMenuButton(rowWidget,"aftermarket-filter-graph-view");
  graphTools->addWidget(view);
