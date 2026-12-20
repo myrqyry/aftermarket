@@ -1057,6 +1057,11 @@ static bool startCustomUi(){
             if(!healthStats||!healthStats->setEnabled(enabled))return false;
             setHealthResources(enabled);return true;
         };
+        services.openWorkspace=[]{
+            if(!frontendReady||!uiActive||!toolsMenu)return;
+            if(auto *workspace=toolsMenu->action(augment::ToolsMenu::Command::Workspace))
+                if(workspace->isEnabled())workspace->trigger();
+        };
         nativeSettings=std::make_unique<augment::ObsSettingsPage>(
             *controller,*dockTitleIcons,std::move(services));
     }
@@ -1081,7 +1086,8 @@ static bool startCustomUi(){
                 if(!frontendReady||!uiActive)return result;
                 result.append({"workspace","Open Workspace","Aftermarket",false});
                 result.append({"output-monitor","Production output monitor","Aftermarket",false});
-                if(rhythmTriggers)result.append({"rhythm-triggers","Rhythm cue triggers","Aftermarket",false});
+                if(rhythmTriggers&&(obs_get_module("jkps")||rhythmTriggers->hasConfiguration()))
+                    result.append({"rhythm-triggers","Rhythm cue triggers","Aftermarket",false});
                 if(dockLayouts){
                     for(const auto &layout:dockLayouts->snapshots())
                         result.append({"workspace-layout:"+layout.id,"Switch workspace: "+layout.name,"Workspace layouts",false});
@@ -1417,6 +1423,9 @@ MODULE_EXPORT bool obs_module_load(void) {
         static_cast<QAction*>(obs_frontend_add_tools_menu_qaction("Aftermarket")));
     using Command=augment::ToolsMenu::Command;
     toolsMenu->setPluginExplorer(pluginExplorerAction);
+    toolsMenu->setRhythmAvailability([]{
+        return obs_get_module("jkps")!=nullptr||(rhythmTriggers&&rhythmTriggers->hasConfiguration());
+    });
     auto *workspaceAction=toolsMenu->action(Command::Workspace);
     if(workspaceAction)QObject::connect(workspaceAction,&QAction::triggered,controller,[]{
         if(!uiActive||!frontendReady)return;

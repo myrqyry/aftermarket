@@ -61,7 +61,7 @@ private:
     void setTitleTabs(bool enabled);
     QDockWidget *tabDock(QTabBar *bar,int index) const;
     bool titleTabs_=true;
-    bool hoverRevealOverflow_=true;
+    bool hoverRevealOverflow_=false;
     QHash<QDockWidget*,QPointer<QWidget>> tabTitles_;
     QSet<QTabBar*> tabBars_;
     struct TabIcon {QIcon original,applied;};

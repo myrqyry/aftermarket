@@ -161,7 +161,10 @@ static void probe(){
                 check("occupied_channel_preserved",!prior63||prior63==after63);
                 if(prior63)obs_source_release(prior63);
                 if(after63)obs_source_release(after63);
-                blog(LOG_INFO,"SPATIAL live enabled=%d checked=%d air=%d",live->isEnabled(),live->isChecked(),air->isChecked());check("live_attaches",liveChannel()&&air->isChecked());
+                blog(LOG_INFO,"SPATIAL live enabled=%d checked=%d air=%d",live->isEnabled(),live->isChecked(),air->isChecked());
+                check("live_off_air",live->isChecked()&&air->isEnabled()&&!air->isChecked()&&emptyChannel());
+                air->click();
+                check("live_attaches",liveChannel()&&air->isChecked());
                 arrow->click();mouse(preview,QEvent::MouseButtonPress,center-QPointF(60,0));mouse(preview,QEvent::MouseMove,center+QPointF(60,0));
                 QTimer::singleShot(180,qApp,[=]{
                 sample([=](QColor draft){

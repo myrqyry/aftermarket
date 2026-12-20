@@ -35,7 +35,7 @@ ToolsMenu::ToolsMenu(QAction *anchor):anchor_(anchor){
     add("Plugin Manager…","plugins");
     add("Rhythm Cue Triggers…","rhythm-triggers");
     QObject::connect(action(Command::Plugins),&QAction::triggered,menu_,[this]{openPluginExplorer();});
-    QObject::connect(menu_,&QMenu::aboutToShow,menu_,[this]{refreshPluginExplorer();});
+    QObject::connect(menu_,&QMenu::aboutToShow,menu_,[this]{refreshPluginExplorer();refreshRhythmTriggers();});
     setState(false,false);
 }
 ToolsMenu::~ToolsMenu(){
@@ -65,6 +65,17 @@ bool ToolsMenu::openPluginExplorer(){
     target->trigger();
     return true;
 }
+void ToolsMenu::setRhythmAvailability(std::function<bool()> provider){
+    rhythm_=std::move(provider);
+    refreshRhythmTriggers();
+}
+void ToolsMenu::refreshRhythmTriggers(){
+    if(auto *a=action(Command::RhythmTriggers)){
+        const bool available=active_&&ready_&&(!rhythm_||rhythm_());
+        a->setVisible(available);
+        a->setEnabled(available);
+    }
+}
 void ToolsMenu::setState(bool active,bool frontendReady){
     active_=active;ready_=frontendReady;
     for(int i=0;i<actions_.size();++i){
@@ -77,5 +88,6 @@ void ToolsMenu::setState(bool active,bool frontendReady){
     for(const auto &separator:separators_)if(separator)separator->setVisible(active);
     if(anchor_)anchor_->setEnabled(true);
     refreshPluginExplorer();
+    refreshRhythmTriggers();
 }
 }

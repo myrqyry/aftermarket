@@ -20,6 +20,7 @@
 #include <QLabel>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QMessageBox>
 #include <QInputDialog>
 #include <QListWidget>
 #include <QLineEdit>
@@ -776,10 +777,19 @@ void ActionStrip::showEditor(QWidget *parent,QMenuBar *menuBar){
     auto *close=new QDialogButtonBox(QDialogButtonBox::Close,&dialog);
     connect(close,&QDialogButtonBox::rejected,&dialog,&QDialog::accept);
     root->addWidget(close);
-    connect(enabled,&QCheckBox::toggled,&dialog,[this,enabled,editorBar](bool value){
+    const bool nativeBar=editorBar&&editorBar->isNativeMenuBar();
+    if(nativeBar){
+        enabled->setEnabled(false);
+        enabled->setToolTip("Action strip is unavailable when OBS uses the system native menu bar.");
+        hint->setText("Action strip is unavailable when OBS uses the system native menu bar.");
+    }
+    connect(enabled,&QCheckBox::toggled,&dialog,[this,enabled,editorBar,hint,nativeBar](bool value){
         if(!setEnabled(editorBar,value)){
             const QSignalBlocker blocker(enabled);
             enabled->setChecked(desiredEnabled_);
+            hint->setText(nativeBar||(editorBar&&editorBar->isNativeMenuBar())?
+                "Action strip is unavailable when OBS uses the system native menu bar.":
+                "Action strip is unavailable in this OBS layout.");
         }
     });
     connect(add,&QPushButton::clicked,&dialog,[this,add,&dialog,rebuildList,surviving,editorBar](){
@@ -791,8 +801,13 @@ void ActionStrip::showEditor(QWidget *parent,QMenuBar *menuBar){
             if(surviving&&addFromEditor(choices.value(chosen),&dialog,editorBar)&&surviving)rebuildList();
         }
     });
-    connect(remove,&QPushButton::clicked,&dialog,[this,list,rebuildList](){
-        if(auto *item=list->currentItem()){removeItem(item->data(Qt::UserRole).toString());rebuildList();}
+    connect(remove,&QPushButton::clicked,&dialog,[this,list,rebuildList,&dialog](){
+        auto *item=list->currentItem();if(!item)return;
+        const QString id=item->data(Qt::UserRole).toString();
+        if(QMessageBox::question(&dialog,"Remove action strip item?",
+                QString("Remove \"%1\" from the action strip?").arg(itemText(id)),
+                QMessageBox::Yes|QMessageBox::No,QMessageBox::No)!=QMessageBox::Yes)return;
+        removeItem(id);rebuildList();
     });
     auto move=[this,list,rebuildList](int offset){
         if(auto *row=list->currentItem()){

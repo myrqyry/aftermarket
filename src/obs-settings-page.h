@@ -36,6 +36,7 @@ public:
         std::function<bool(int)> setDiskWarningGiB;
         std::function<bool()> micWarnings;
         std::function<bool(bool)> setMicWarnings;
+        std::function<void()> openWorkspace;
     };
     explicit ObsSettingsPage(Controller &controller,DockTitleIcons &titles,
                              Services services={},QObject *parent=nullptr);

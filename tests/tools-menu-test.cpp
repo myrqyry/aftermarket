@@ -59,6 +59,13 @@ int main(int argc,char **argv){
   delete companion;
   plugins->trigger();REQUIRE(opened==1);
   menu.refreshPluginExplorer();REQUIRE(!plugins->isVisible());
+  bool rhythmAvailable=true;
+  menu.setRhythmAvailability([&]{return rhythmAvailable;});
+  REQUIRE(rhythm->isVisible()&&rhythm->isEnabled());
+  rhythmAvailable=false;menu.refreshRhythmTriggers();
+  REQUIRE(!rhythm->isVisible()&&!rhythm->isEnabled());
+  rhythmAvailable=true;menu.refreshRhythmTriggers();
+  REQUIRE(rhythm->isVisible()&&rhythm->isEnabled());
   find->trigger();REQUIRE(invoked==1);
   augment::MenuBarCompact compact;
   REQUIRE(compact.setEnabled(bar,true));app.processEvents();

@@ -64,6 +64,11 @@ Q_DECLARE_METATYPE(OBSSource);
 OBS_DECLARE_MODULE()
 static void check(const char*n,bool ok){blog(ok?LOG_INFO:LOG_ERROR,"GRAPHCHECK %s=%d",n,ok);}
 static void wait(int ms){QEventLoop loop;QTimer::singleShot(ms,&loop,&QEventLoop::quit);loop.exec();}
+static QAbstractButton *graphButton(QWidget *root,const QString &name){return root?root->findChild<QAbstractButton*>(name):nullptr;}
+static QAction *graphAction(QWidget *root,const QString &name){return root?root->findChild<QAction*>(name):nullptr;}
+static bool graphHas(QWidget *root,const QString &name){return graphButton(root,name)||graphAction(root,name);}
+static bool graphChecked(QWidget *root,const QString &name){if(auto *b=graphButton(root,name))return b->isChecked();if(auto *a=graphAction(root,name))return a->isChecked();return false;}
+static void graphActivate(QWidget *root,const QString &name){if(auto *b=graphButton(root,name))b->click();else if(auto *a=graphAction(root,name))a->trigger();}
 static double gamma(obs_source_t*f){auto*s=obs_source_get_settings(f);double g=obs_data_get_double(s,"gamma");obs_data_release(s);return g;}
 static bool history(QMainWindow*m,bool undo){auto*a=m->findChild<QAction*>(undo?"actionMainUndo":"actionMainRedo");if(!a||!a->isEnabled())return false;a->trigger();return true;}
 static const char*fixtureName(void*){return "Graph property fixture";}
@@ -118,15 +123,13 @@ static void restartProbe(bool seed){
  if(!d||!item||!filter||!source){check(seed?"restart_seed_setup":"restart_loaded_scene",false);finish();return;}
  obs_sceneitem_select(item,true);d->show();d->setFloating(true);d->resize(1100,700);wait(1100);
  auto*t=d->findChild<QPushButton*>("aftermarket-inspect-filter-graph-toggle");
- auto*free=d->findChild<QPushButton*>("aftermarket-filter-graph-free");
- auto*direction=d->findChild<QPushButton*>("aftermarket-filter-graph-direction");
  if(t&&!t->isChecked())t->click();wait(250);
- if(direction&&!direction->isChecked())direction->click();wait(250);
- if(free&&!free->isChecked())free->click();wait(250);
+ if(!graphChecked(d,"aftermarket-filter-graph-direction"))graphActivate(d,"aftermarket-filter-graph-direction");wait(250);
+ if(!graphChecked(d,"aftermarket-filter-graph-free"))graphActivate(d,"aftermarket-filter-graph-free");wait(250);
  auto*v=d->findChild<QGraphicsView*>("aftermarket-filter-graph");
  auto uid=[](obs_source_t*f){return QString::fromUtf8(obs_source_get_uuid(f));};
  auto grip=[&](){if(v)for(auto*item:v->scene()->items())if(item->data(0).toString()=="am-drag:"+uid(filter))return item;return static_cast<QGraphicsItem*>(nullptr);};
- if(!v||!free||!grip()){check(seed?"restart_seed_canvas":"restart_loaded_canvas",false);finish();return;}
+ if(!v||!graphHas(d,"aftermarket-filter-graph-free")||!grip()){check(seed?"restart_seed_canvas":"restart_loaded_canvas",false);finish();return;}
  if(seed){
   QPointF before=grip()->sceneBoundingRect().center();
   auto start=v->mapFromScene(before),end=v->mapFromScene(before+QPointF(15,100));
@@ -608,10 +611,10 @@ static void nativeWindowProbe(){
  check("window_output_preview_list_restore",nativePreview&&nativePreview->parentWidget()==nativePreviewParent&&nativePreview->isVisible()&&nativePreview->minimumSize()==nativePreviewMinimum&&nativePreviewParent->layout()->indexOf(nativePreview)>=0);
  t->click();wait(350);
 
- auto*initialFree=dlg->findChild<QPushButton*>("aftermarket-native-filter-graph-free");
+ auto*initialFree=graphAction(dlg,"aftermarket-native-filter-graph-free");
  check("window_free_default",initialFree&&initialFree->isChecked());
  // Native reorder assertions below deliberately exercise the automatic mode.
- if(initialFree&&initialFree->isChecked())initialFree->click();wait(180);
+ if(initialFree&&initialFree->isChecked())initialFree->trigger();wait(180);
 
  auto node=[&](obs_source_t*f)->QWidget*{
   if(v)for(auto*i:v->scene()->items())if(auto*p=qgraphicsitem_cast<QGraphicsProxyWidget*>(i))
@@ -658,8 +661,8 @@ static void nativeWindowProbe(){
  check("window_native_return",native&&!t->isChecked()&&list->isVisible()&&split->isVisible()&&list->currentItem()&&list->currentItem()->data(Qt::UserRole).value<OBSSource>()==first);
  t->click();wait(300);check("window_reopen",v&&v->isVisible()&&control(first,"property-gamma")&&std::abs(qobject_cast<QDoubleSpinBox*>(control(first,"property-gamma"))->value()-.35)<.01);
  // Test the actual wire gesture, not a direct reorder helper.
- auto*dir=dlg->findChild<QPushButton*>("aftermarket-native-filter-graph-direction");
- if(dir&&!dir->isChecked())dir->click();wait(250);
+ auto*dir=graphAction(dlg,"aftermarket-native-filter-graph-direction");
+ if(dir&&!dir->isChecked())dir->trigger();wait(250);
  auto port=[&](const QString&tag){if(v)for(auto*i:v->scene()->items())if(i->data(0).toString()==tag)return i;return static_cast<QGraphicsItem*>(nullptr);};
  auto*g=port("am-out:"+uid(last)),*h=port("am-in:"+uid(first));
  int originalFirst=obs_source_filter_get_index(source,first),originalLast=obs_source_filter_get_index(source,last);
@@ -696,9 +699,9 @@ static void nativeWindowProbe(){
  check("window_title_drag",dragged);
  check("window_title_drag_undo",dragged&&history(m,true)&&obs_source_filter_get_index(source,first)==originalFirst);wait(300);
  // Free title drag must change geometry without changing native order.
- auto*free=dlg->findChild<QPushButton*>("aftermarket-native-filter-graph-free");
- auto*reset=dlg->findChild<QPushButton*>("aftermarket-native-filter-graph-reset");
- if(free&&!free->isChecked())free->click();wait(180);
+ auto*free=graphAction(dlg,"aftermarket-native-filter-graph-free");
+ auto*reset=graphAction(dlg,"aftermarket-native-filter-graph-reset");
+ if(free&&!free->isChecked())free->trigger();wait(180);
  auto startTitle=titlePoint(first);v->centerOn(startTitle+QPointF(0,50));
  auto start=v->mapFromScene(startTitle),end=start+QPoint(0,76);
  if(v->viewport()->rect().contains(start)&&v->viewport()->rect().contains(end)){
@@ -708,17 +711,15 @@ static void nativeWindowProbe(){
  }
  wait(400);
  check("window_free_title",free&&std::abs(titlePoint(first).y()-startTitle.y())>45&&obs_source_filter_get_index(source,first)==originalFirst);
- if(reset)reset->click();if(free&&free->isChecked())free->click();wait(250);
+ if(reset)reset->trigger();if(free&&free->isChecked())free->trigger();wait(250);
  // Plain wheel zoom must work even over an embedded control without editing it.
- auto*fit=dlg->findChild<QPushButton*>("aftermarket-native-filter-graph-fit");
+ auto*fit=graphAction(dlg,"aftermarket-native-filter-graph-fit");
  auto*all=dlg->findChild<QPushButton*>("aftermarket-native-filter-graph-all");
  auto*toolbarOut=dlg->findChild<QPushButton*>("aftermarket-native-filter-graph-zoom-out");
  auto*toolbarIn=dlg->findChild<QPushButton*>("aftermarket-native-filter-graph-zoom-in");
  auto*zoomReadout=dlg->findChild<QPushButton*>("aftermarket-native-filter-graph-zoom-level");
- if(fit)fit->click();wait(100);
- check("window_toolbar_state",dir&&dir->isChecked()&&dir->text().isEmpty()&&dir->toolTip().startsWith("Horizontal flow")&&zoomReadout&&zoomReadout->text()=="100%"&&toolbarOut&&toolbarIn&&toolbarOut->height()==toolbarIn->height()&&!fit->toolTip().isEmpty());
- auto *reloadButton=dlg->findChild<QPushButton*>("aftermarket-native-filter-graph-reload");
- auto *removeButton=dlg->findChild<QPushButton*>("aftermarket-native-filter-graph-remove");
+ if(fit)fit->trigger();wait(100);
+ check("window_toolbar_state",dir&&dir->isChecked()&&dir->text()=="Horizontal flow"&&zoomReadout&&zoomReadout->text()=="100%"&&toolbarOut&&toolbarIn&&toolbarOut->height()==toolbarIn->height()&&!fit->text().isEmpty());
  auto *addButton=dlg->findChild<QPushButton*>("aftermarket-native-filter-graph-add");
  auto themedAsset=[](QPushButton *button,const QString &asset){
   if(!button||button->icon().isNull()||!button->property("class").toString().contains("icon-"+asset))return false;
@@ -727,11 +728,17 @@ static void nativeWindowProbe(){
    return !expected.isNull()&&button->icon().pixmap(24,24).toImage()==expected.pixmap(24,24).toImage();
   return true;
  };
- check("window_toolbar_native_assets",themedAsset(toolbarOut,"minus")&&themedAsset(toolbarIn,"plus")&&themedAsset(dir,"layout-horizontal")&&themedAsset(reset,"revert")&&themedAsset(reloadButton,"refresh")&&themedAsset(removeButton,"trash")&&themedAsset(addButton,"plus"));
+ check("window_toolbar_native_assets",themedAsset(toolbarOut,"minus")&&themedAsset(toolbarIn,"plus")&&themedAsset(addButton,"plus"));
  QList<QPushButton*> toolbarButtons;
- for(auto key:{"zoom-out","zoom-level","zoom-in","fit","all","focus","map","direction","free","reset","tidy","overview","reload","add","remove","toggle"})
+ for(auto key:{"zoom-out","zoom-level","zoom-in","all","add","toggle"})
   if(auto *b=dlg->findChild<QPushButton*>(QString("aftermarket-native-filter-graph-")+key))toolbarButtons.append(b);
- bool roundRow=toolbarButtons.size()==16;
+ auto *viewButton=dlg->findChild<QToolButton*>("aftermarket-native-filter-graph-view");
+ bool viewMenu=viewButton&&viewButton->menu();
+ for(const auto *name:{"fit","focus","direction","free","tidy","reset","overview","map","reload","remove"})
+  viewMenu&=graphAction(dlg,QString("aftermarket-native-filter-graph-")+name)&&
+   !graphAction(dlg,QString("aftermarket-native-filter-graph-")+name)->text().isEmpty();
+ check("window_secondary_view_menu",viewMenu);
+ bool roundRow=toolbarButtons.size()==6;
  const int y=toolbarOut?toolbarOut->mapToGlobal(toolbarOut->rect().center()).y():-1;
  for(auto *b:toolbarButtons){
   blog(LOG_INFO,"ROUND_BUTTON %s %dx%d y=%d icon=%d text=%s",b->objectName().toUtf8().constData(),b->width(),b->height(),b->mapToGlobal(b->rect().center()).y(),!b->icon().isNull(),b->text().toUtf8().constData());
@@ -770,7 +777,7 @@ static void nativeWindowProbe(){
  if(zoomReadout)zoomReadout->click();wait(100);
  check("window_toolbar_actual_size",zoomReadout&&zoomReadout->text()=="100%"&&std::abs(v->transform().m11()-1.)<.01);
  auto wheel=[&](QPoint pt,int dy){QWheelEvent ev(QPointF(pt),QPointF(v->viewport()->mapToGlobal(pt)),QPoint(),QPoint(0,dy),Qt::NoButton,Qt::NoModifier,Qt::NoScrollPhase,false);QApplication::sendEvent(v->viewport(),&ev);};
- if(v&&fit)fit->click();wait(100);v->centerOn(titlePoint(first)+QPointF(0,95));
+ if(v&&fit)fit->trigger();wait(100);v->centerOn(titlePoint(first)+QPointF(0,95));
  auto wheelPos=v->mapFromScene(titlePoint(first)+QPointF(0,95));
  const auto beforeZoom=v->transform().m11();const auto beforePoint=v->mapToScene(wheelPos);const double beforeGamma=gamma(first);
  wheel(wheelPos,120);wait(100);
@@ -778,7 +785,7 @@ static void nativeWindowProbe(){
  wheel(wheelPos,-120);wait(100);
  check("window_wheel_back",std::abs(v->transform().m11()-beforeZoom)<.01);
  // Real magnified viewport paints, rather than screenshots enlarged afterward.
- if(fit)fit->click();wait(80);
+ if(fit)fit->trigger();wait(80);
  QPointer<QWidget> zoomIdentity=control(first,"property-gamma");
  auto*zoomNode=node(first);
  auto*zoomProxy=zoomNode?zoomNode->graphicsProxyWidget():nullptr;
@@ -801,7 +808,7 @@ static void nativeWindowProbe(){
  auto panDelta=v->mapToScene(v->viewport()->rect().center())-fitCenter;
  check("window_pan_fitted",panDelta.x()<-20&&panDelta.y()<-20&&gamma(first)==beforeGamma);
  // Free placement supports negative Y above the initial row; use actual viewport gesture.
- if(fit)fit->click();if(free&&!free->isChecked())free->click();wait(150);
+ if(fit)fit->trigger();if(free&&!free->isChecked())free->trigger();wait(150);
  auto upOrigin=titlePoint(first);v->centerOn(upOrigin);auto panA=v->mapFromScene(upOrigin),panB=panA+QPoint(0,125);
  send(QEvent::MouseButtonPress,panA,Qt::MiddleButton,Qt::MiddleButton);send(QEvent::MouseMove,panB,Qt::NoButton,Qt::MiddleButton);send(QEvent::MouseButtonRelease,panB,Qt::MiddleButton,Qt::NoButton);
  auto upStart=v->mapFromScene(upOrigin),upEnd=upStart-QPoint(0,85);
@@ -868,13 +875,13 @@ static void nativeWindowProbe(){
  check("window_move_output",moveEndpoint("am-in:@output"));
  const auto placedInput=port("am-out:@source")->sceneBoundingRect().center();
  const auto placedOutput=port("am-in:@output")->sceneBoundingRect().center();
- if(dir)dir->click();wait(180);if(dir)dir->click();wait(250);
+ if(dir)dir->trigger();wait(180);if(dir)dir->trigger();wait(250);
  check("window_endpoint_positions_persist",placedInput!=originalInput&&placedOutput!=originalOutput&&QLineF(placedInput,port("am-out:@source")->sceneBoundingRect().center()).length()<2&&QLineF(placedOutput,port("am-in:@output")->sceneBoundingRect().center()).length()<2);
- if(reset)reset->click();wait(200);
+ if(reset)reset->trigger();wait(200);
  check("window_endpoint_reset",QLineF(originalInput,port("am-out:@source")->sceneBoundingRect().center()).length()<2&&QLineF(originalOutput,port("am-in:@output")->sceneBoundingRect().center()).length()<2);
 
 
- if(reset)reset->click();if(free&&free->isChecked())free->click();if(fit)fit->click();wait(200);
+ if(reset)reset->trigger();if(free&&free->isChecked())free->trigger();if(fit)fit->trigger();wait(200);
  // Native wire editing also works below the inline editor cutoff.
  v->resetTransform();v->scale(.35,.35);
  auto*smallOut=port("am-out:"+uid(last)),*smallIn=port("am-in:"+uid(first));
@@ -888,10 +895,10 @@ static void nativeWindowProbe(){
   }
  }
  check("window_zoomed_out_wire",smallWire);
- if(smallWire)history(m,true);wait(400);if(fit)fit->click();wait(100);
+ if(smallWire)history(m,true);wait(400);if(fit)fit->trigger();wait(100);
  // The map should operate only on viewport navigation.
- auto*mapButton=dlg->findChild<QPushButton*>("aftermarket-native-filter-graph-map");
- if(mapButton)mapButton->click();wait(150);
+ auto*mapButton=graphAction(dlg,"aftermarket-native-filter-graph-map");
+ if(mapButton)mapButton->trigger();wait(150);
  auto*map=v->findChild<QWidget*>("aftermarket-graph-minimap");
  check("window_map_visible",map&&map->isVisible()&&mapButton->isChecked()&&v->viewport()->rect().contains(map->geometry()));
  v->horizontalScrollBar()->setValue(v->horizontalScrollBar()->minimum());wait(80);
@@ -906,7 +913,7 @@ static void nativeWindowProbe(){
  wait(100);
  check("window_map_pan",map&&v->mapToScene(v->viewport()->rect()).boundingRect().center().x()>beforeMap.center().x()+40&&obs_source_filter_get_index(source,first)==originalFirst);
  if(map)dlg->grab().save(QString::fromUtf8(qgetenv("PRESET_ROOT"))+"/native-graph-minimap.png");
- if(mapButton)mapButton->click();wait(100);
+ if(mapButton)mapButton->trigger();wait(100);
  check("window_map_toggle",map&&!map->isVisible()&&!mapButton->isChecked());
  // Node title context removal must ask before altering membership.
  v->centerOn(titlePoint(first));
@@ -939,17 +946,17 @@ static void nativeWindowProbe(){
  auto colorOf=[&]{auto*c=node(first);return c?c->property("amGraphColor").value<QColor>():QColor();};
  auto*settingsAfter=obs_source_get_settings(first);const QByteArray afterColor=obs_data_get_json(settingsAfter);obs_data_release(settingsAfter);
  check("window_color_set",colorAction&&colorOf()==custom&&beforeColor==afterColor);
- if(dir)dir->click();wait(250);
+ if(dir)dir->trigger();wait(250);
  check("window_color_orientation",colorOf()==custom);
- if(dir)dir->click();wait(250);
+ if(dir)dir->trigger();wait(250);
  t->click();wait(180);t->click();wait(300);
  check("window_color_reopen",colorOf()==custom);
  QFile store(QString::fromUtf8(qgetenv("PRESET_ROOT"))+"/home/.config/obs-studio/plugin_config/aftermarket/filter-graph-layouts.json");
  QByteArray colorBytes;if(store.open(QIODevice::ReadOnly)){colorBytes=store.readAll();store.close();}
  check("window_color_persisted",colorBytes.contains("filter-graph:v1:colors")&&colorBytes.contains(custom.name().toUtf8()));
- if(mapButton)mapButton->click();wait(150);
+ if(mapButton)mapButton->trigger();wait(150);
  dlg->grab().save(QString::fromUtf8(qgetenv("PRESET_ROOT"))+"/native-graph-accent.png");
- if(mapButton)mapButton->click();wait(100);
+ if(mapButton)mapButton->trigger();wait(100);
  bool resetColor=titleAction(first,"color-reset");wait(300);
  check("window_color_reset",resetColor&&!colorOf().isValid());
 
@@ -1014,17 +1021,17 @@ static void nativeWindowProbe(){
   v->setPalette(old);wait(250);
  }
  // Overview must collapse presentation only, keep sockets, and allow local expansion.
- auto*overview=dlg->findChild<QPushButton*>("aftermarket-native-filter-graph-overview");
+ auto*overview=graphAction(dlg,"aftermarket-native-filter-graph-overview");
  const int detailHeight=node(first)?node(first)->height():0;
  const int firstIndex=obs_source_filter_get_index(source,first),lastIndex=obs_source_filter_get_index(source,last);
- if(overview)overview->click();wait(250);
+ if(overview)overview->trigger();wait(250);
  check("window_overview_compact",overview&&overview->isChecked()&&node(first)&&node(first)->height()<detailHeight&&!control(first,"property-gamma")&&!control(last,"property-gamma")&&port("am-in:"+uid(first))&&port("am-out:"+uid(last)));
  auto*fold=qobject_cast<QToolButton*>(control(first,"fold"));if(fold)fold->click();wait(250);
  check("window_overview_local_expand",fold&&control(first,"property-gamma")&&!control(last,"property-gamma")&&obs_source_filter_get_index(source,first)==firstIndex&&obs_source_filter_get_index(source,last)==lastIndex);
- if(overview)overview->click();wait(250);
+ if(overview)overview->trigger();wait(250);
  check("window_overview_restore",overview&&!overview->isChecked()&&control(first,"property-gamma")&&control(last,"property-gamma"));
  // Header click rolls up; a drag from the same header pans instead.
- if(fit)fit->click();wait(100);
+ if(fit)fit->trigger();wait(100);
  v->centerOn(titlePoint(first));auto hp=v->mapFromScene(titlePoint(first));
  const int beforeFoldHeight=node(first)?node(first)->height():0;
  send(QEvent::MouseButtonPress,hp,Qt::MiddleButton,Qt::MiddleButton);send(QEvent::MouseButtonRelease,hp,Qt::MiddleButton,Qt::NoButton);wait(250);
@@ -1078,7 +1085,7 @@ static void nativeWindowProbe(){
  if(actionButton){
   auto *proxy=node(actionFilter)->graphicsProxyWidget();
   const auto center=proxy->mapToScene(proxy->subWidgetRect(actionButton).center());
-  if(fit)fit->click();v->centerOn(center);
+  if(fit)fit->trigger();v->centerOn(center);
   const auto pt=v->mapFromScene(center);
   send(QEvent::MouseButtonPress,pt,Qt::LeftButton,Qt::LeftButton);send(QEvent::MouseButtonRelease,pt,Qt::LeftButton,Qt::NoButton);wait(450);
  }
@@ -1410,16 +1417,18 @@ static void run(){
  wait(300);check("stale_setting_refused",std::abs(gamma(a)-.81)<.001);
  // A real canvas gets substantially more room in graph mode.
  check("graph_focus_space",v&&v->height()>180);
- auto*direction=d->findChild<QPushButton*>("aftermarket-filter-graph-direction");
- if(direction)direction->click();wait(250);
+ auto*direction=graphAction(d,"aftermarket-filter-graph-direction");
+ if(direction)direction->trigger();wait(250);
  check("horizontal_layout",v&&direction&&v->sceneRect().width()>1000);
  d->setFloating(true);d->resize(1100,700);wait(300);
  auto *toolbar=d->findChild<QScrollArea*>("aftermarket-graph-toolbar-scroll");
  auto *toolbarToggle=d->findChild<QPushButton*>("aftermarket-inspect-filter-graph-toggle");
+ auto *viewButton=d->findChild<QToolButton*>("aftermarket-filter-graph-view");
  auto checkToolbar=[&]{
   if(!toolbar||!toolbarToggle||!toolbar->widget()->isAncestorOf(toolbarToggle))return false;
+  if(!viewButton||!viewButton->isVisible()||!viewButton->menu())return false;
   auto buttons=toolbar->widget()->findChildren<QPushButton*>();
-  if(buttons.size()!=14)return false;
+  if(buttons.size()>5)return false;
   const int y=toolbarToggle->mapToGlobal(toolbarToggle->rect().center()).y();
   for(auto *b:buttons)if(b->width()!=b->height()||b->height()<24||qAbs(b->mapToGlobal(b->rect().center()).y()-y)>1)return false;
   return true;
@@ -1427,11 +1436,14 @@ static void run(){
  bool wideRow=checkToolbar();
  d->resize(420,700);wait(300);
  const bool narrowRow=checkToolbar();
- const bool scrollable=toolbar&&toolbar->horizontalScrollBar()->maximum()>0;
- if(toolbar&&scrollable){toolbar->horizontalScrollBar()->setValue(toolbar->horizontalScrollBar()->maximum());wait(100);}
+ bool viewMenu=viewButton&&viewButton->menu();
+ for(const auto *name:{"fit-node","focus","direction","free","tidy","reset","overview","map","reload"})
+  viewMenu&=graphAction(d,QString("aftermarket-filter-graph-")+name)&&
+   !graphAction(d,QString("aftermarket-filter-graph-")+name)->text().isEmpty();
+ check("toolbar_view_menu",viewMenu);
  bool lastVisible=toolbar&&toolbarToggle&&toolbar->viewport()->rect().contains(toolbarToggle->mapTo(toolbar->viewport(),toolbarToggle->rect().center()));
- blog(LOG_INFO,"GRAPH_TOOLBAR_DOCK width=%d wide=%d narrow=%d scroll=%d last=%d",d->width(),wideRow,narrowRow,scrollable,lastVisible);
- check("toolbar_single_row_overflow",wideRow&&narrowRow&&scrollable&&lastVisible);
+ blog(LOG_INFO,"GRAPH_TOOLBAR_DOCK width=%d wide=%d narrow=%d last=%d",d->width(),wideRow,narrowRow,lastVisible);
+ check("toolbar_single_row_overflow",wideRow&&narrowRow&&lastVisible);
  if(toolbar)toolbar->horizontalScrollBar()->setValue(0);
  d->resize(1100,700);wait(300);
  // Drive actual viewport mouse events from a node grip to a later node.
@@ -1611,8 +1623,8 @@ static void run(){
  bool fontUndo=fontDialog&&history(m,true);data=obs_source_get_settings(dynamic);
  check("font_undo",fontUndo&&!obs_data_has_user_value(data,"font"));obs_data_release(data);wait(950);
  // Free placement changes geometry, never OBS processing order.
- auto*free=d->findChild<QPushButton*>("aftermarket-filter-graph-free");
- auto*reset=d->findChild<QPushButton*>("aftermarket-filter-graph-reset");
+ auto*free=graphAction(d,"aftermarket-filter-graph-free");
+ auto*reset=graphAction(d,"aftermarket-filter-graph-reset");
  check("free_controls",free&&reset);
  if(v)v->horizontalScrollBar()->setValue(v->horizontalScrollBar()->minimum());
  auto position=[&](obs_source_t*f){auto*g=grip(f);return g?g->sceneBoundingRect().center():QPointF(-1,-1);};
@@ -1628,7 +1640,7 @@ static void run(){
   send(QEvent::MouseMove,end,Qt::NoButton,Qt::LeftButton);
   send(QEvent::MouseButtonRelease,end,Qt::LeftButton,Qt::NoButton);return true;
  };
- if(free)free->click();wait(200);
+ if(free)free->trigger();wait(200);
  QPointF original=position(first);int nativeBefore=obs_source_filter_get_index(s,first);
  bool moved=free&&relocate(first,QPointF(30,85));wait(350);
  QPointF placed=position(first);
@@ -1636,7 +1648,7 @@ static void run(){
  check("free_native_unchanged",moved&&obs_source_filter_get_index(s,first)==nativeBefore);
  if(t)t->click();wait(150);if(t)t->click();wait(350);
  check("free_reopen",moved&&QLineF(placed,position(first)).length()<2);
- if(direction)direction->click();wait(250);if(direction)direction->click();wait(250);
+ if(direction)direction->trigger();wait(250);if(direction)direction->trigger();wait(250);
  check("free_orientation_restore",moved&&QLineF(placed,position(first)).length()<2);
  // Read the actual persisted configuration, not just the view's cache.
  const QString layoutPath=QString::fromUtf8(qgetenv("PRESET_ROOT"))+"/home/.config/obs-studio/plugin_config/aftermarket/filter-graph-layouts.json";
@@ -1655,13 +1667,13 @@ static void run(){
  check("free_overlap_refused",collision&&QLineF(placed,position(first)).length()<2&&persisted().value(uid(first)).toArray()==stored);
  // Fit the entire canvas, not just one node; jump back to a selected node.
  auto*fitAll=d->findChild<QPushButton*>("aftermarket-filter-graph-fit-all");
- auto*focusNode=d->findChild<QPushButton*>("aftermarket-filter-graph-focus");
+ auto*focusNode=graphAction(d,"aftermarket-filter-graph-focus");
  if(fitAll)fitAll->click();wait(200);
  bool fits=v&&fitAll&&v->viewport()->rect().adjusted(-2,-2,2,2).contains(v->mapFromScene(v->sceneRect()).boundingRect());
  check("fit_all",fits);
  auto*chosen=qobject_cast<QPushButton*>(findFor(first,"select"));
  if(chosen)chosen->click();
- if(focusNode)focusNode->click();wait(200);
+ if(focusNode)focusNode->trigger();wait(200);
  const auto focusedPoint=v->mapFromScene(position(first));
  blog(LOG_INFO,"GRAPH_FOCUS viewport=%dx%d grip=%d,%d scale=%f",v->viewport()->width(),v->viewport()->height(),focusedPoint.x(),focusedPoint.y(),v->transform().m11());
  check("focus_selected",focusNode&&chosen&&v->transform().m11()>=.75&&v->viewport()->rect().contains(v->mapFromScene(position(first))));
@@ -1686,7 +1698,7 @@ static void run(){
  }
  check("middle_pan",middle);
  if(v)v->horizontalScrollBar()->setValue(v->horizontalScrollBar()->minimum());
- if(auto*fit=d->findChild<QPushButton*>("aftermarket-filter-graph-fit-node"))fit->click();wait(150);
+ if(auto*fit=graphAction(d,"aftermarket-filter-graph-fit-node"))fit->trigger();wait(150);
  // The free arrangement belongs to the source; it is not inherited by a
  // different source, and a return reloads it from the persisted store.
  auto *other=obs_source_create("color_source_v3","Other graph layout",nullptr,nullptr);
@@ -1713,8 +1725,8 @@ static void run(){
   return QRectF{};
  };
  const bool overlapped=rectFor(first).intersects(rectFor(last));
- auto*tidy=d->findChild<QPushButton*>("aftermarket-filter-graph-tidy");
- if(tidy)tidy->click();wait(350);
+ auto*tidy=graphAction(d,"aftermarket-filter-graph-tidy");
+ if(tidy)tidy->trigger();wait(350);
  check("tidy_overlap",overlapWire&&overlapped&&tidy&&!rectFor(first).intersects(rectFor(last)));
  check("tidy_pinned",tidy&&QLineF(placed,position(first)).length()<2&&obs_source_filter_get_index(s,last)==prior);
  check("tidy_persisted",tidy&&persisted().contains(uid(last)));
@@ -1725,10 +1737,10 @@ static void run(){
  if(v)v->grab().save(QString::fromUtf8(qgetenv("PRESET_ROOT"))+"/graph-free.png");
 
  // Reset returns geometry to the native order without editing it.
- if(reset)reset->click();wait(300);
+ if(reset)reset->trigger();wait(300);
  check("free_reset",moved&&reset&&QLineF(original,position(first)).length()<2&&obs_source_filter_get_index(s,first)==nativeBefore);
  check("free_reset_persisted",persisted().isEmpty());
- if(free&&free->isChecked())free->click();wait(200);
+ if(free&&free->isChecked())free->trigger();wait(200);
  // At overview scale embedded controls are protected: double-click to focus a
  // real node instead of accidentally changing a tiny embedded control.
  d->resize(620,620);wait(250);if(fitAll)fitAll->click();wait(250);
@@ -1762,7 +1774,7 @@ static void run(){
  check("overview_controls_protected",overviewSafe);
  check("overview_doubleclick_focus",overviewFocus);
  d->resize(1100,700);wait(250);
- if(auto*fit=d->findChild<QPushButton*>("aftermarket-filter-graph-fit-node"))fit->click();wait(150);
+ if(auto*fit=graphAction(d,"aftermarket-filter-graph-fit-node"))fit->trigger();wait(150);
 
  if(v){v->horizontalScrollBar()->setValue(v->horizontalScrollBar()->maximum()/2);v->grab().save(QString::fromUtf8(qgetenv("PRESET_ROOT"))+"/graph-horizontal.png");}
  // Use an actual async-capable input with sync and async filters.
@@ -1803,7 +1815,7 @@ static void run(){
 
  obs_sceneitem_select(item2,false);obs_sceneitem_select(i,true);
  obs_sceneitem_remove(item2);obs_source_remove(mixed);obs_source_release(sync);obs_source_release(async);obs_source_release(mixed);wait(950);
- if(direction)direction->click();wait(250);
+ if(direction)direction->trigger();wait(250);
  check("vertical_layout",v&&v->sceneRect().width()<400);
  QPointer<QWidget> removeNeighbor=findFor(a,"property-gamma"),removedControl=findFor(dynamic,"select");
  const bool hadRemoved=bool(removedControl);

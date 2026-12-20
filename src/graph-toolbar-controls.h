@@ -1,5 +1,8 @@
 #pragma once
 #include <QPushButton>
+#include <QToolButton>
+#include <QMenu>
+#include <QAction>
 #include <QApplication>
 #include <QStyle>
 #include <QStyleOptionButton>
@@ -149,6 +152,24 @@ inline void graphDirection(QPushButton *button,bool horizontal){
 inline void graphModeButton(QPushButton *button,bool graph){
     button->setText({});
     graphController(button,graph?"Return to native Filters list":"Switch to filter graph",{},graph?"list":"graph");
+}
+inline QToolButton *graphViewMenuButton(QWidget *parent,const QString &objectName){
+    auto *button=new QToolButton(parent);
+    button->setObjectName(objectName);
+    button->setText("View");
+    button->setToolTip("Graph layout and view options");
+    button->setAccessibleName("Graph layout and view options");
+    button->setPopupMode(QToolButton::InstantPopup);
+    button->setFocusPolicy(Qt::StrongFocus);
+    auto *menu=new QMenu(button);
+    menu->setObjectName(objectName+"-menu");
+    button->setMenu(menu);
+    return button;
+}
+inline QAction *graphViewAction(QMenu *menu,const QString &text,const QString &objectName){
+    auto *action=menu->addAction(text);
+    action->setObjectName(objectName);
+    return action;
 }
 inline void graphZoomReadout(QPushButton *button,double scale){
     const int percent=qRound(scale*100.);

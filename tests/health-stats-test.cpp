@@ -195,6 +195,7 @@ int main(int argc,char**argv){
   CHECK(widget.placement()==HealthPlacement::CommandField);
   app.processEvents();
   CHECK(b->parentWidget()==&field&&b->isVisible());
+  CHECK(b->focusPolicy()==Qt::TabFocus);
   CHECK(field.rect().contains(b->geometry())&&field.textMargins().right()>b->width());
   const auto fieldGeometry=field.geometry();
   field.resize(180,28);app.processEvents();

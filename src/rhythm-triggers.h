@@ -35,6 +35,7 @@ public:
         obs_frontend_remove_save_callback(save,this);
         if(dialog_)dialog_->reject();
     }
+    bool hasConfiguration()const{return enabled_||!rules_.isEmpty();}
     void open(){
         if(!ready_)return;
         if(dialog_){dialog_->raise();dialog_->activateWindow();return;}

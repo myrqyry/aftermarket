@@ -409,20 +409,6 @@ std::shared_ptr<SettingsPages> buildSettings(Controller &controller,QTabWidget *
     QObject::connect(ditherPattern,&QComboBox::currentIndexChanged,preview,updateDither);updateDither();
     QObject::connect(scale,&QSpinBox::valueChanged,preview,&PalettePreview::setScale);
     auto *colorHint=new QLabel(paletteGroup->parentWidget());colorHint->setWordWrap(true);paletteGroup->addWidget(colorHint);
-    auto *selection=compactSection(gradient,gl,"Preview selection · saves immediately");
-    auto *modernTransforms=check("Modern transform frame and handles","augment-modern-transform",selection,selection->parentWidget());
-    modernTransforms->setChecked(controller.modernTransformFrame());
-    modernTransforms->setToolTip("Saves immediately, independently of Apply changes. Use the active theme accent for OBS's native selection, crop, and hover colors, with a visual-only rounded-handle layer. Off restores the previous OBS accessibility colors.");
-    QObject::connect(modernTransforms,&QCheckBox::toggled,gradient,[&controller,modernTransforms,status](bool value){
-        QString error;
-        if(controller.setModernTransformFrame(value,&error))
-            status->setText(value?"Transform styling enabled. Native handles retain OBS's original click radius.":"Transform styling disabled. Original OBS colors will be restored.");
-        else {
-            const QSignalBlocker blocker(modernTransforms);
-            modernTransforms->setChecked(controller.modernTransformFrame());
-            status->setText(error);
-        }
-    });
     gl->addStretch();
     tabs->addTab(workspaceScroll(mixer,tabs),"Mixer");tabs->addTab(workspaceScroll(gradient,tabs),"Gradients");
     auto checkedNames=[=]{return checkedMixerNames(sources);};
@@ -469,7 +455,6 @@ std::shared_ptr<SettingsPages> buildSettings(Controller &controller,QTabWidget *
     };
     auto load=[=,&controller]{
         state->baseline=controller.gradientSettings();GradientSpec spec;GradientSpec::parse(state->baseline,spec);
-        {const QSignalBlocker blocker(modernTransforms);modernTransforms->setChecked(controller.modernTransformFrame());}
         knobs->setChecked(spec.knobs);knobMeters->setChecked(spec.knobMeters);all->setChecked(spec.knobSources.isEmpty());populate(spec.knobSources);
         reactive->setChecked(spec.audioReactive);meters->setChecked(spec.meters);enable->setChecked(spec.enabled);sliders->setChecked(spec.sliders);progress->setChecked(spec.progress);titlebars->setChecked(spec.titlebars);titlebarFill->setChecked(spec.titlebarFill);dither->setChecked(spec.dither);ditherStrength->setValue(spec.ditherStrength);ditherPixelSize->setValue(spec.ditherPixelSize);ditherColorStep->setValue(spec.ditherColorStep);ditherPattern->setCurrentIndex(ditherPattern->findData(spec.ditherPattern));updateDither();pattern->setCurrentIndex(pattern->findData(spec.pattern));
         QStringList hex;for(const auto &c:spec.colors)hex.append(c.name());colors->setText(hex.join(", "));period->setValue(spec.period);scale->setValue(spec.scale);titlebarStrength->setValue(spec.titlebarStrength);accentStrength->setValue(spec.accentStrength);
@@ -520,7 +505,7 @@ struct Inspector::Ui {
     QWidget *footer=nullptr,*details=nullptr;
     QCheckBox *advanced=nullptr;
     std::shared_ptr<SettingsPages> settings;
-    QLabel *type=nullptr,*geometry=nullptr,*status=nullptr,*sample=nullptr,*scopeHint=nullptr;
+    QLabel *type=nullptr,*geometry=nullptr,*status=nullptr,*sample=nullptr,*scopeHint=nullptr,*emptyHint=nullptr;
     QPlainTextEdit *ancestry=nullptr,*selector=nullptr;
     QListWidget *actions=nullptr;
     QComboBox *icons=nullptr,*preset=nullptr,*tooltipWidth=nullptr;
@@ -550,6 +535,11 @@ Inspector::Inspector(Controller &controller,QWidget *parent,Panels *panels,Prope
     setMinimumSize(570,420);
     auto *root=new QVBoxLayout(this);
     root->setContentsMargins(6,6,6,6);root->setSpacing(5);
+    auto *roleBanner=new QLabel(
+        "Interactive authoring tools (menu rules, layouts, cues). For global preferences, use OBS Settings → Aftermarket.",this);
+    roleBanner->setObjectName("augment-workspace-role");
+    roleBanner->setWordWrap(true);
+    root->addWidget(roleBanner);
     auto *toolbarHost=new QWidget(this);toolbarHost->setObjectName("augment-workspace-toolbar");
     auto *toolbar=new QHBoxLayout(toolbarHost);toolbar->setContentsMargins(0,0,0,0);toolbar->setSpacing(5);
     auto *menuOptions=new QWidget(this);menuOptions->setObjectName("augment-workspace-menu-options");
@@ -557,7 +547,7 @@ Inspector::Inspector(Controller &controller,QWidget *parent,Panels *panels,Prope
     ui->pick=new QPushButton("Pick target",this);
     ui->pick->setObjectName("augment-pick");
     ui->pick->setToolTip("Pick target, then open a context menu and hover an action before the timer expires.");
-    ui->status=new QLabel("Ready. Pick a target to edit menu artwork or inspect a widget.",this);
+    ui->status=new QLabel("1. Click Pick target   2. Right-click any OBS menu before the timer ends   3. Hover an item to capture it.",this);
     ui->status->setWordWrap(true);ui->status->setTextFormat(Qt::PlainText);
     toolbar->addWidget(ui->pick);toolbar->addStretch();
     ui->motion=new QCheckBox("Motion",this);ui->motion->setObjectName("augment-motion");
@@ -653,7 +643,14 @@ Inspector::Inspector(Controller &controller,QWidget *parent,Panels *panels,Prope
         if(auto *item=ui->actions->currentItem();item&&item->isHidden())ui->actions->setCurrentRow(-1);
         if(ui->actions->currentRow()<0)for(int i=0;i<ui->actions->count();++i)if(!ui->actions->item(i)->isHidden()){ui->actions->setCurrentRow(i);break;}
     });
-    ui->actions=new QListWidget(left);ui->actions->setObjectName("augment-actions");ll->addWidget(ui->actions,1);
+    ui->emptyHint=new QLabel("1. Click Pick target   2. Right-click any OBS menu before the timer ends   3. Hover an item to capture it.",left);
+    ui->emptyHint->setObjectName("augment-empty-hint");
+    ui->emptyHint->setWordWrap(true);
+    ui->emptyHint->setAlignment(Qt::AlignCenter);
+    ll->addWidget(ui->emptyHint,1);
+    ui->actions=new QListWidget(left);ui->actions->setObjectName("augment-actions");
+    ui->actions->hide();
+    ll->addWidget(ui->actions,1);
     auto *editor=new QWidget(split);auto *editorLayout=new QVBoxLayout(editor);editorLayout->setContentsMargins(0,0,0,0);editorLayout->setSpacing(4);
     auto *right=new QWidget;auto *rl=new QVBoxLayout(right);rl->setContentsMargins(2,0,2,0);rl->setSpacing(5);
     auto *ruleScroll=workspaceScroll(right,editor);ruleScroll->setObjectName("augment-workspace-rule-scroll");
@@ -680,7 +677,7 @@ Inspector::Inspector(Controller &controller,QWidget *parent,Panels *panels,Prope
     ui->duration->setRange(60,600);ui->duration->setSingleStep(20);ui->duration->setSuffix(" ms");ui->duration->setValue(160);
     motionRow->addWidget(ui->duration);artForm->addRow("Animation",motionRow);
     art->addLayout(artForm);
-    ui->scope=new QCheckBox("Scope to observed menu",right);ui->scope->setObjectName("augment-scope");ui->scope->setChecked(true);
+    ui->scope=new QCheckBox("Apply only to this menu",right);ui->scope->setObjectName("augment-scope");ui->scope->setChecked(true);
     ui->replace=new QCheckBox("Replace existing native icon",right);
     art->addWidget(ui->replace);
     auto *placement=compactSection(right,rl,"Scope and placement");
@@ -833,7 +830,7 @@ Inspector::Inspector(Controller &controller,QWidget *parent,Panels *panels,Prope
     rl->addWidget(ui->details);ui->details->hide();
     auto *buttons=new QHBoxLayout;
     ui->copy=new QPushButton("Copy JSON",right);
-    ui->remove=new QPushButton("Remove exact rule",right);
+    ui->remove=new QPushButton("Reset to default",right);
     ui->save=new QPushButton("Save rule",right);ui->save->setObjectName("augment-save");
     buttons->addWidget(ui->copy);buttons->addWidget(ui->remove);buttons->addWidget(ui->save);
     rl->addStretch();editorLayout->addLayout(buttons);split->addWidget(left);split->addWidget(editor);split->setSizes({300,460});
@@ -1064,6 +1061,10 @@ Inspector::Inspector(Controller &controller,QWidget *parent,Panels *panels,Prope
         auto *visible=new QCheckBox("Show action strip",page);
         visible->setObjectName("augment-action-strip-enable");
         visible->setChecked(actionStrip->enabled());
+        if(bar&&bar->isNativeMenuBar()){
+            visible->setEnabled(false);
+            visible->setToolTip("Action strip is unavailable when OBS uses the system native menu bar.");
+        }
         controls->addWidget(visible);
         auto *edit=new QPushButton("Edit buttons and status readouts…",page);
         edit->setObjectName("augment-action-strip-edit");
@@ -1087,10 +1088,16 @@ Inspector::Inspector(Controller &controller,QWidget *parent,Panels *panels,Prope
             visible->setChecked(safeStrip->enabled());
         };
         refresh();
-        connect(visible,&QCheckBox::toggled,this,[safeStrip,safeBar,visible,refresh](bool on){
+        connect(visible,&QCheckBox::toggled,this,[this,safeStrip,safeBar,visible,refresh](bool on){
             if(!safeStrip||!safeBar||!safeStrip->setEnabled(safeBar,on)){
                 if(safeStrip){const QSignalBlocker block(visible);visible->setChecked(safeStrip->enabled());}
+                ui->status->setText(safeBar&&safeBar->isNativeMenuBar()?
+                    "Action strip is unavailable when OBS uses the system native menu bar.":
+                    "Action strip is unavailable in this OBS layout.");
+                refresh();
+                return;
             }
+            ui->status->setText(on?"Action strip shown in the OBS menu bar.":"Action strip hidden.");
             refresh();
         });
         connect(edit,&QPushButton::clicked,this,[safeStrip,safeBar,this,refresh]{
@@ -1163,7 +1170,7 @@ Inspector::Inspector(Controller &controller,QWidget *parent,Panels *panels,Prope
         const auto selector=selectorFor(ui->snapshot,ui->actions->currentRow(),ui->scope->isChecked());
         QString error;
         if(ui->controller.removeRule(selector,&error)) {
-            ui->status->setText("Exact rule removed. Reopen the target menu.");
+            ui->status->setText("Reset to default. Reopen the target menu.");
             selectRow(ui->actions->currentRow());
             if(auto *item=ui->actions->currentItem()) {
                 const auto rule=ui->controller.effectiveRule(targetFor(ui->snapshot,ui->actions->currentRow()),actionLabels(ui->snapshot,ui->actions->currentRow()));
@@ -1301,9 +1308,11 @@ void Inspector::capture(const WidgetSnapshot &snapshot) {
     ui->type->setText(snapshot.valid() ? snapshot.type+(snapshot.objectName.isEmpty()?"":"  #"+snapshot.objectName) : "No OBS widget under the pointer");
     ui->geometry->setText(snapshot.geometry+(snapshot.accessibility.isEmpty()?"":"  ·  "+snapshot.accessibility));
     ui->ancestry->setPlainText(snapshot.ancestry);
+    ui->emptyHint->setVisible(ui->actions->count()==0);
+    ui->actions->setVisible(ui->actions->count()>0);
     ui->status->setText(!snapshot.valid()?"Pick again with the pointer over OBS.":
         snapshot.isMenu?"Captured native menu. Pick an action to author an override.":
-        "Widget inspected. This slice can edit menu actions; other widgets are read-only.");
+        "This element is read-only. To customize icons or hide items, click Pick target and right-click a menu before the timer finishes.");
     selectRow(ui->actions->currentRow());
     if(!snapshot.mixerSource.isEmpty()) {
         // A picked source must be visible even when a previous search is active.

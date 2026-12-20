@@ -407,6 +407,9 @@ int main(int argc,char **argv) {
         REQUIRE(inspector.windowTitle()=="Aftermarket · Workspace");
         REQUIRE(tabs->tabText(5)=="Dock layouts"&&tabs->tabText(6)=="Cue Deck");
         inspector.show();app.processEvents();
+        REQUIRE(inspector.findChild<QLabel*>("augment-workspace-role")->text().contains("OBS Settings"));
+        REQUIRE(inspector.findChild<QLabel*>("augment-empty-hint")->isVisible());
+        REQUIRE(!inspector.findChild<QCheckBox*>("augment-modern-transform"));
         auto *settingsLink=inspector.findChild<QPushButton*>("augment-workspace-settings-link");
         REQUIRE(settingsLink&&settingsLink->isVisible());
         const QStringList categories{"Menus","Mixer","Gradients","Panels","Action strip"};

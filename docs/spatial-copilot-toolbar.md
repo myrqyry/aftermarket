@@ -204,10 +204,11 @@ Studio layer and an audience-visible Live layer, with a layer selector
 and independent On air visibility. Both layers have separately retained
 marks and undo/clear; per-mark RGB color survives later color changes.
 Studio is the default, with no output source attached. Selecting Live
-with an empty layer explicitly arms it; switching to Studio keeps Live
-ink on air. On air toggles the retained Live layer without copying
-Studio geometry or deleting the hidden Live marks. Returning to a
-nonempty hidden Live layer does not re-arm it. Scene/collection/studio
+switches to the Live layer off air (**LIVE (OFF AIR)**); click **On air**
+to publish it to program output. Switching to Studio keeps Live ink on air.
+On air toggles the retained Live layer without copying Studio geometry or
+deleting the hidden Live marks. Returning to the Live layer preserves the
+explicit off-air/on-air state and never auto-enables On air. Scene/collection/studio
 mode changes and native toolbar hiding clear both layers and detach
 the Live output. The private layer remains separate from OBS Studio Mode.
 

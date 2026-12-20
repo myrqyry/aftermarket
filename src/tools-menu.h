@@ -21,11 +21,14 @@ public:
     void setPluginExplorer(std::function<QAction*()> provider);
     void refreshPluginExplorer();
     bool openPluginExplorer();
+    void setRhythmAvailability(std::function<bool()> provider);
+    void refreshRhythmTriggers();
 private:
     QPointer<QAction> anchor_;
     QPointer<QMenu> menu_;
     QList<QPointer<QAction>> actions_,separators_;
     std::function<QAction*()> explorer_;
+    std::function<bool()> rhythm_;
     bool active_=false, ready_=false;
 };
 }

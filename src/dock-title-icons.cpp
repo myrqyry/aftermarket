@@ -270,7 +270,7 @@ DockTitleIcons::DockTitleIcons(QMainWindow *window,Panels *panels,
     if(!settingsPath_.isEmpty()){
         const QSettings settings(settingsPath_,QSettings::IniFormat);
         titleTabs_=settings.value("title/tabsInTitlebar",true).toBool();
-        hoverRevealOverflow_=settings.value("title/hoverRevealOverflow",true).toBool();
+        hoverRevealOverflow_=settings.value("title/hoverRevealOverflow",false).toBool();
         if(settings.value("title/ellipsis","end").toString()=="middle")
             ellipsisMode_=Qt::ElideMiddle;
     }

@@ -232,17 +232,13 @@ void SpatialTools::selectLayer(bool on){
     cancelStroke();
     if(on&&!publisher)on=false;
     liveSelected=on;
-    if(on&&!liveVisited){
-        liveVisited=true;
-        liveCanvas=canvas?canvas():QSize{};
-        liveVisible=true;publishLive(true);
-    }
+    if(on&&liveCanvas.isEmpty())liveCanvas=canvas?canvas():QSize{};
     (liveSelected?live:studio)->setChecked(true);
     sync();
 }
 void SpatialTools::reset(){
     ++colorEpoch;ownedPress=false;nativePress=false;cancelStroke();objects.clear();liveObjects.clear();markCanvas={};
-    liveVisible=false;liveSelected=false;liveVisited=false;publishLive(true);liveCanvas={};
+    liveVisible=false;liveSelected=false;publishLive(true);liveCanvas={};
     if(studio)studio->setChecked(true);
     select(SpatialMode::Edit);
 }
@@ -278,7 +274,7 @@ void SpatialTools::sync(){
     air->setToolTip(liveSelected?"Show or hide live ink on program output":(liveVisible?"Live ink remains on air. Select Live to change it.":"Select Live to change on-air visibility."));
     air->setChecked(liveVisible);
     undo->setEnabled(!selectedMarks().isEmpty());clear->setEnabled(!selectedMarks().isEmpty()||strokeValid);
-    const QString hint=!supported?"Unavailable":!usable?"Fit preview":liveSelected?(liveVisible?"LIVE":"LIVE HIDDEN"):(liveVisible?"PRIVATE · LIVE ON":"PRIVATE");
+    const QString hint=!supported?"Unavailable":!usable?"Fit preview":liveSelected?(liveVisible?"LIVE":"LIVE (OFF AIR)"):(liveVisible?"PRIVATE · LIVE ON":"PRIVATE");
     if(status->text()!=hint)status->setText(hint);
     repaintLayer();
 }

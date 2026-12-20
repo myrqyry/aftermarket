@@ -46,7 +46,7 @@ static bool open(const QString &query){
  if(!input||!popup->isVisible())return false;
  input->setText(query);
  auto *list=popup->findChild<QListWidget*>("aftermarket-command-results");
- return list&&list->count()==1;
+ return list&&list->count()>=1;
 }
 static void enter(){if(input)QMetaObject::invokeMethod(input,"returnPressed",Qt::DirectConnection);}
 static QString heading(){
@@ -78,8 +78,11 @@ static void probe(){
   bool guidance=open("workspace");
   auto *results=popup?popup->findChild<QListWidget*>("aftermarket-command-results"):nullptr;
   auto *inspect=popup?popup->findChild<QPushButton*>("aftermarket-command-inspect-keys"):nullptr;
-  check("unprefixed_guidance",guidance&&results&&results->item(0)->text().contains("/workspace")&&(!inspect||!inspect->isVisible()));
-  enter();
+  bool commandRow=false;
+  if(results)for(int i=0;i<results->count();++i)
+   if(results->item(i)->flags()&Qt::ItemIsEnabled)commandRow|=results->item(i)->text().contains("Workspace");
+  check("unprefixed_combined",guidance&&results&&results->count()>=2&&results->item(0)->text()=="Commands & Hotkeys"&&commandRow&&(!inspect||!inspect->isVisible()));
+  QKeyEvent tab(QEvent::KeyPress,Qt::Key_Tab,Qt::NoModifier);QApplication::sendEvent(input,&tab);
   check("guidance_switches_without_running",input&&input->text()=="/workspace"&&results&&results->count()>0&&results->item(0)->text().contains("Workspace")&&fired==0);
   if(popup)popup->reject();
   check("source_query",open("@CommandProbeUniqueAlpha"));
@@ -194,8 +197,20 @@ static void probe(){
       watcher.start();launch();loop.exec();
       return opened;
     };
-    check("rhythm_tools_opens",rhythm&&rhythm->isEnabled()&&inspectRhythm([rhythm]{rhythm->trigger();}));
-    check("rhythm_command_opens",inspectRhythm([]{if(open("/rhythm cue triggers"))enter();}));
+    if(obs_get_module("jkps")){
+     check("rhythm_tools_opens",rhythm&&rhythm->isEnabled()&&inspectRhythm([rhythm]{rhythm->trigger();}));
+     check("rhythm_command_opens",inspectRhythm([]{if(open("/rhythm cue triggers"))enter();}));
+    }else{
+     check("rhythm_tools_hidden",rhythm&&!rhythm->isVisible()&&!rhythm->isEnabled());
+     bool hiddenCommand=false;
+     if(open("/rhythm cue triggers")){
+       auto *results=popup?popup->findChild<QListWidget*>("aftermarket-command-results"):nullptr;
+       hiddenCommand=results&&results->count()==1&&!(results->item(0)->flags()&Qt::ItemIsEnabled)&&
+          results->item(0)->text().contains("No matching commands");
+       if(popup)popup->reject();
+     }
+     check("rhythm_command_hidden",hiddenCommand);
+    }
     if(mainWindow)mainWindow->grab().save(QString::fromUtf8(qgetenv("PRESET_ROOT"))+"/command-center.png");
     if(source){obs_source_remove(source);obs_source_release(source);source=nullptr;}
     mainWindow->close();

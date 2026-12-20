@@ -102,6 +102,8 @@ int main(int argc,char **argv){
         embeddedPickerEnabled=value;++pickerUpdates;return true;
     };
     bool healthEnabled=true;int healthUpdates=0,healthPlacement=0;
+    bool workspaceOpened=false;
+    services.openWorkspace=[&]{workspaceOpened=true;};
     services.healthPlacement=[&]{return healthPlacement;};
     services.setHealthPlacement=[&](int value){healthPlacement=value;return true;};
     services.healthStatsEnabled=[&]{return healthEnabled;};
@@ -191,10 +193,10 @@ int main(int argc,char **argv){
         auto *gradientPage=tabs->widget(3);
         auto *mixerPage=tabs->widget(2);
         auto *overflow=dialog->findChild<QCheckBox*>("aftermarket-setting-hover-overflow");
-        REQUIRE(overflow&&overflow->isChecked());
-        overflow->setChecked(false);
-        REQUIRE(titles.hoverRevealOverflow());
+        REQUIRE(overflow&&!overflow->isChecked());
         overflow->setChecked(true);
+        REQUIRE(!titles.hoverRevealOverflow());
+        overflow->setChecked(false);
         auto *routing=mixerPage->findChild<QCheckBox*>("aftermarket-setting-mixer-back");
         REQUIRE(routing&&routing->text()=="AudioBus routing view (Audio Mixer)");
         REQUIRE(gradientPage->findChild<QCheckBox*>("aftermarket-setting-titlebar-fill"));
@@ -285,7 +287,7 @@ int main(int argc,char **argv){
         REQUIRE(ellipsis&&mixer&&ellipsis->currentData().toString()=="end");
         ellipsis->setCurrentIndex(ellipsis->findData("middle"));
         mixer->setChecked(true);
-        dialog->findChild<QCheckBox*>("aftermarket-setting-hover-overflow")->setChecked(false);
+        dialog->findChild<QCheckBox*>("aftermarket-setting-hover-overflow")->setChecked(true);
         dialog->findChild<QCheckBox*>("aftermarket-setting-scene-stripes")->setChecked(true);
         dialog->findChild<QSlider*>("aftermarket-setting-stripe-strength")->setValue(175);
         dialog->findChild<QCheckBox*>("aftermarket-setting-sections")->setChecked(true);
@@ -365,7 +367,7 @@ int main(int argc,char **argv){
         dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Apply)->click();
         QApplication::processEvents();
         REQUIRE(controller.mixerBacksideEnabled()&&mixerCalls==1);
-        REQUIRE(!titles.hoverRevealOverflow()&&!QSettings(dir.filePath("dock-title-settings.ini"),QSettings::IniFormat).value("title/hoverRevealOverflow",true).toBool());
+        REQUIRE(titles.hoverRevealOverflow()&&QSettings(dir.filePath("dock-title-settings.ini"),QSettings::IniFormat).value("title/hoverRevealOverflow",false).toBool());
         REQUIRE(controller.listRowSettings().value("scenes").toBool()&&stripeUpdates==1);
         REQUIRE(controller.listRowSettings().value("strength").toInt()==175);
         REQUIRE(!embeddedPickerEnabled&&pickerUpdates==1);
@@ -402,7 +404,7 @@ int main(int argc,char **argv){
         REQUIRE(dialog->findChild<QComboBox*>("augment-global-ellipsis")
                        ->currentData().toString()=="middle");
         REQUIRE(dialog->findChild<QCheckBox*>("aftermarket-setting-mixer-back")->isChecked());
-        REQUIRE(!dialog->findChild<QCheckBox*>("aftermarket-setting-hover-overflow")->isChecked());
+        REQUIRE(dialog->findChild<QCheckBox*>("aftermarket-setting-hover-overflow")->isChecked());
         REQUIRE(dialog->findChild<QSlider*>("aftermarket-setting-stripe-strength")->value()==175);
         REQUIRE(dialog->findChild<QCheckBox*>("aftermarket-setting-knobs")->isChecked());
         REQUIRE(dialog->findChild<QCheckBox*>("aftermarket-setting-title-gradients")->isChecked());
@@ -521,6 +523,15 @@ int main(int argc,char **argv){
         REQUIRE(tabs&&tabs->tabText(tabs->currentIndex())=="Panels");
         REQUIRE(opened->findChild<QListWidget*>("listWidget")->currentRow()==9);
         opened->close();app.processEvents();
+    }
+    {
+        auto *dialog=openSettings();
+        bridge->scan();
+        dialog->findChild<QListWidget*>("listWidget")->setCurrentRow(9);
+        auto *open=dialog->findChild<QPushButton*>("aftermarket-settings-open-workspace");
+        REQUIRE(open&&open->isEnabled()&&open->text()=="Open Workspace…");
+        open->click();QApplication::processEvents();
+        REQUIRE(workspaceOpened&&!dialog->isVisible());
     }
     {
         auto *dialog=openSettings();

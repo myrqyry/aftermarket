@@ -9,6 +9,7 @@
 #include <QSpinBox>
 #include <QTemporaryDir>
 #include <QMouseEvent>
+#include <QKeyEvent>
 #include <QContextMenuEvent>
 #include <QPainter>
 #include <QImage>
@@ -556,6 +557,19 @@ int main(int argc,char **argv){
      REQUIRE(!clock->isActive());
  }
  sendMouse(nc,QEvent::MouseMove,QPoint(nc->width()-27,43),Qt::NoButton,Qt::NoButton);
+ // Keyboard focus ring, source cycling and track toggling.
+ nc->setFocus(Qt::TabFocusReason);app.processEvents();
+ REQUIRE(nc->hasFocus());
+ const auto focusRing=nc->grab().toImage();
+ nc->clearFocus();app.processEvents();
+ REQUIRE(focusRing!=nc->grab().toImage());
+ QKeyEvent down(QEvent::KeyPress,Qt::Key_Down,Qt::NoModifier);QApplication::sendEvent(nc,&down);app.processEvents();
+ REQUIRE(narrowBay.selectedId()=="b");
+ const int writesBefore=narrowWrites;
+ QKeyEvent two(QEvent::KeyPress,Qt::Key_2,Qt::NoModifier);QApplication::sendEvent(nc,&two);app.processEvents();
+ REQUIRE(narrowWrites==writesBefore+1);
+ QKeyEvent up(QEvent::KeyPress,Qt::Key_Up,Qt::NoModifier);QApplication::sendEvent(nc,&up);app.processEvents();
+ REQUIRE(narrowBay.selectedId()=="a");
  narrowBay.hide();app.processEvents();REQUIRE(!clock->isActive());
 
 

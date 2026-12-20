@@ -77,9 +77,12 @@ int main(int argc,char **argv){
  pick->click();mouse(preview,QEvent::MouseButtonPress,z);mouse(preview,QEvent::MouseButtonRelease,z);
  REQUIRE(tools.color()==QColor("#123456")&&tools.marks().size()==1);
  const QSize beforeLive=preview->size();
- live->click();app.processEvents();REQUIRE(live->isChecked()&&airing&&aired.isEmpty()&&preview->size()==beforeLive);
+ live->click();app.processEvents();
+ REQUIRE(live->isChecked()&&!airing&&!air->isChecked()&&air->isEnabled()&&aired.isEmpty()&&preview->size()==beforeLive&&status->text()=="LIVE (OFF AIR)");
  arrow->click();mouse(preview,QEvent::MouseButtonPress,a);mouse(preview,QEvent::MouseButtonRelease,z);
- REQUIRE(tools.liveMarks().size()==1&&aired.size()==1&&aired.first().color==QColor("#123456"));
+ REQUIRE(tools.liveMarks().size()==1&&!airing);
+ air->click();app.processEvents();
+ REQUIRE(airing&&air->isChecked()&&aired.size()==1&&aired.first().color==QColor("#123456"));
  edit->click();app.processEvents();
  REQUIRE(edit->isChecked()&&arrow->isVisible()&&airing&&aired.size()==1);
  mouse(preview,QEvent::MouseButtonPress,z);mouse(preview,QEvent::MouseButtonRelease,z);
@@ -102,7 +105,9 @@ int main(int argc,char **argv){
  undo->click(); REQUIRE(tools.marks().size()==1);
  tools.reset(); REQUIRE(tools.marks().isEmpty()&&tools.liveMarks().isEmpty()&&!airing&&edit->isChecked());
  // Even an empty live layer must remember an explicit off state.
- live->click();REQUIRE(air->isEnabled()&&air->isChecked());
+ live->click();
+ REQUIRE(air->isEnabled()&&!air->isChecked()&&!airing&&status->text()=="LIVE (OFF AIR)"&&tools.liveMarks().isEmpty());
+ air->click();REQUIRE(airing&&air->isChecked());
  air->click();studio->click();live->click();
  REQUIRE(air->isEnabled()&&!air->isChecked()&&!airing&&tools.liveMarks().isEmpty());
  tools.reset();REQUIRE(!air->isEnabled()&&!air->isChecked());

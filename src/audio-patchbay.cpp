@@ -562,6 +562,14 @@ protected:
             p.drawText(QRect(7,35,width()-14,55),Qt::AlignHCenter|Qt::TextWordWrap,
                        "No active OBS audio sources");
         }
+        if(hasFocus()){
+            QStyleOptionFocusRect option;
+            option.initFrom(this);
+            option.state|=QStyle::State_HasFocus|QStyle::State_KeyboardFocusChange;
+            option.rect=rect().adjusted(2,2,-2,-2);
+            option.backgroundColor=palette().color(QPalette::Window);
+            style()->drawPrimitive(QStyle::PE_FrameFocusRect,&option,&p,this);
+        }
     }
     void hideEvent(QHideEvent *event) override {resetDrag();QWidget::hideEvent(event);}
     void contextMenuEvent(QContextMenuEvent *event) override {
@@ -689,6 +697,38 @@ protected:
     void keyPressEvent(QKeyEvent *event) override {
         if(event->key()==Qt::Key_Escape&&dragging){
             resetDrag();
+            event->accept();
+            return;
+        }
+        if(event->key()==Qt::Key_Up||event->key()==Qt::Key_Down){
+            if(!routes.isEmpty()){
+                int index=-1;
+                for(int i=0;i<routes.size();++i)if(routes.at(i).id==selected){index=i;break;}
+                if(index<0)index=0;
+                else index=(index+(event->key()==Qt::Key_Down?1:-1)+routes.size())%routes.size();
+                if(onSource)onSource(routes.at(index).id);
+                event->accept();
+                return;
+            }
+        }
+        if(event->key()>=Qt::Key_1&&event->key()<=Qt::Key_6){
+            const int track=event->key()-Qt::Key_0;
+            if(!selected.isEmpty()&&track<=targetCount()&&onTrack){
+                onTrack(track);
+                event->accept();
+                return;
+            }
+        }
+        if(event->key()==Qt::Key_M){
+            if(!selected.isEmpty()&&onTrack){
+                onTrack(monitorTarget);
+                event->accept();
+                return;
+            }
+        }
+        if(((event->key()==Qt::Key_F10&&(event->modifiers()&Qt::ShiftModifier))||event->key()==Qt::Key_Menu)&&
+           !selected.isEmpty()&&onContextTarget){
+            onContextTarget(monitorTarget,mapToGlobal(trackRect(monitorTarget).center()));
             event->accept();
             return;
         }

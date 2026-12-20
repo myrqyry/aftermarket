@@ -315,7 +315,7 @@ int main(int argc,char **argv){
          if(radius<image.width()*.24&&color.red()>170&&color.green()>170&&color.blue()>170)++bright;
      }
      REQUIRE(tinted==0);
-     REQUIRE(dial==offsetDial?bright==0:bright>=3);
+     REQUIRE(bright>=3);
  }
  panDial->setPalette(rotaryPalette);offsetDial->setPalette(rotaryPalette);
  const auto oldFace=offsetDial->grab().toImage();

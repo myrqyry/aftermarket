@@ -665,10 +665,30 @@ void ObsSettingsPage::attach(QDialog *dialog){
 
     }
     actionStrip.second->addStretch(1);
-    auto *workspaceHint=new QLabel("Settings is the home for global preferences. For interactive menu rules, mixer/gradient previews, dock layouts and Cue Deck, open Tools → Aftermarket → Workspace after closing Settings.",page);
+    auto *workspaceRow=new QHBoxLayout;
+    workspaceRow->setContentsMargins(0,0,0,0);
+    workspaceRow->setSpacing(5);
+    auto *workspaceHint=new QLabel("Interactive menu rules, mixer/gradient previews, dock layouts and Cue Deck live in the Workspace.",page);
     workspaceHint->setObjectName("aftermarket-settings-workspace-hint");
     workspaceHint->setWordWrap(true);
-    root->addWidget(workspaceHint);
+    workspaceRow->addWidget(workspaceHint,1);
+    auto *openWorkspace=new QPushButton("Open Workspace…",page);
+    openWorkspace->setObjectName("aftermarket-settings-open-workspace");
+    openWorkspace->setAutoDefault(false);
+    openWorkspace->setEnabled(bool(services_.openWorkspace));
+    openWorkspace->setToolTip(services_.openWorkspace?
+        "Closes Settings without applying staged Aftermarket changes, then opens Tools → Aftermarket → Workspace.":
+        "Workspace is available from Tools → Aftermarket → Workspace.");
+    if(services_.openWorkspace){
+        QPointer<QDialog> safeDialog(dialog);
+        const auto open=services_.openWorkspace;
+        QObject::connect(openWorkspace,&QPushButton::clicked,page,[safeDialog,open]{
+            if(safeDialog)safeDialog->reject();
+            if(open)open();
+        });
+    }
+    workspaceRow->addWidget(openWorkspace);
+    root->addLayout(workspaceRow);
     entry->message=new QLabel("Changes take effect when you choose Apply or OK.",page);
     entry->message->setObjectName("aftermarket-settings-status");
     entry->message->setWordWrap(true);

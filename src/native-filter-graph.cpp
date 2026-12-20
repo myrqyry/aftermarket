@@ -86,7 +86,7 @@ public:
   body=new QWidget(this);auto*bodyLayout=new QVBoxLayout(body);bodyLayout->setContentsMargins(0,0,0,0);bodyLayout->setSpacing(4);
   auto*scroll=new GraphToolbarScroll(this);nav=scroll;nav->setObjectName("aftermarket-native-filter-graph-navigation");
   auto *row=new QWidget;auto*tools=new QHBoxLayout(row);tools->setContentsMargins(0,0,0,0);tools->setSpacing(4);
-  scroll->setRow(row);header->addWidget(nav,1);
+  scroll->setRow(row);header->addWidget(nav,1);header->addWidget(toggle);
   auto button=[&](QString label,QString key,auto callback){
    auto*b=new GraphControllerButton(label,row);b->setObjectName("aftermarket-native-filter-graph-"+key);graphController(b,label);
    connect(b,&QPushButton::clicked,this,callback);tools->addWidget(b);return b;
@@ -94,33 +94,48 @@ public:
   auto*out=button("","zoom-out",[this]{graph->zoomBy(1/1.2);});graphController(out,"Zoom out (centered)","minus");
   auto*zoom=button("100%","zoom-level",[this]{graph->actualSize();});graphController(zoom,"Current zoom · click to reset to 100%");
   auto*in=button("","zoom-in",[this]{graph->zoomBy(1.2);});graphController(in,"Zoom in (centered)","plus");
-  auto*fit=button("","fit",[this]{graph->fitWidth();});graphController(fit,"Fit node width at editable scale",{},"fit-node");
   auto*all=button("","all",[this]{graph->fitAll();});graphController(all,"Fit entire graph in view",{},"fit-all");
-  auto*focus=button("","focus",[this]{graph->focusSelected();});graphController(focus,"Focus selected filter",{},"focus");
-  auto*map=button("","map",[this]{graph->toggleMinimap();});map->setCheckable(true);graphController(map,"Toggle graph minimap",{},"map");
-  auto*direction=button("","direction",[this](bool on){graph->setHorizontal(on);});direction->setCheckable(true);graphDirection(direction,false);
-  connect(direction,&QPushButton::toggled,this,[direction](bool on){graphDirection(direction,on);});
-  tools->addSpacing(4);
-  auto*free=button("","free",[this](bool on){graph->setFreeLayout(on);});free->setCheckable(true);graphController(free,"Free placement in both axes; turn off to reorder by dragging titles",{},"free");
-  graphController(button("","reset",[this]{graph->resetLayout();}),"Reset saved node positions","revert");
-  auto*tidy=button("","tidy",[this]{graph->tidyLayout();});tidy->setEnabled(false);graphController(tidy,"Separate overlapping nodes",{},"tidy");
-  connect(free,&QPushButton::toggled,tidy,&QPushButton::setEnabled);
-  auto*overview=button("","overview",[this](bool on){graph->setOverview(on);});
-  overview->setCheckable(true);graphController(overview,"Compact signal-flow overview; expand individual filters without changing the normal detail layout",{},"overview");
-  graphController(button("","reload",[this]{graph->reload();}),"Reload settings and property metadata","refresh");
-  tools->addSpacing(4);
-  auto*add=new GraphControllerButton("",row),*remove=new GraphControllerButton("",row);
-  graphController(add,"Add compatible filter","plus");graphController(remove,"Remove selected filter","trash");tools->addWidget(add);tools->addWidget(remove);tools->addStretch();tools->addWidget(toggle);
-  for(auto *b:row->findChildren<QPushButton*>(QString(),Qt::FindDirectChildrenOnly))if(b!=toggle)b->hide();
-  add->setObjectName("aftermarket-native-filter-graph-add");remove->setObjectName("aftermarket-native-filter-graph-remove");
+  auto*add=new GraphControllerButton("",row);graphController(add,"Add compatible filter","plus");tools->addWidget(add);
+  auto*view=graphViewMenuButton(row,"aftermarket-native-filter-graph-view");tools->addWidget(view);view->hide();viewButton=view;
+  auto *viewMenu=view->menu();
+  auto*fitAction=graphViewAction(viewMenu,"Fit node width","aftermarket-native-filter-graph-fit");
+  connect(fitAction,&QAction::triggered,this,[this]{graph->fitWidth();});
+  auto*focusAction=graphViewAction(viewMenu,"Focus selected filter","aftermarket-native-filter-graph-focus");
+  connect(focusAction,&QAction::triggered,this,[this]{graph->focusSelected();});
+  viewMenu->addSeparator();
+  auto*directionAction=graphViewAction(viewMenu,"Horizontal flow","aftermarket-native-filter-graph-direction");
+  directionAction->setCheckable(true);directionAction->setChecked(true);
+  auto*freeAction=graphViewAction(viewMenu,"Free placement","aftermarket-native-filter-graph-free");
+  freeAction->setCheckable(true);freeAction->setChecked(true);
+  auto*tidyAction=graphViewAction(viewMenu,"Separate overlapping nodes","aftermarket-native-filter-graph-tidy");
+  tidyAction->setEnabled(true);
+  auto*resetAction=graphViewAction(viewMenu,"Reset layout","aftermarket-native-filter-graph-reset");
+  auto*overviewAction=graphViewAction(viewMenu,"Compact overview","aftermarket-native-filter-graph-overview");
+  overviewAction->setCheckable(true);
+  auto*mapAction=graphViewAction(viewMenu,"Show minimap","aftermarket-native-filter-graph-map");
+  mapAction->setCheckable(true);
+  auto*reloadAction=graphViewAction(viewMenu,"Reload settings","aftermarket-native-filter-graph-reload");
+  viewMenu->addSeparator();
+  auto*removeAction=graphViewAction(viewMenu,"Remove selected filter…","aftermarket-native-filter-graph-remove");
+  for(auto *b:row->findChildren<QPushButton*>(QString(),Qt::FindDirectChildrenOnly))b->hide();
+  add->setObjectName("aftermarket-native-filter-graph-add");
   graph=new FilterGraphView(body,path);
   auto *preview=d->findChild<QWidget*>("preview");
   graph->setNativeOutputPreview(preview&&preview->inherits("OBSQTDisplay")?preview:nullptr);
   bodyLayout->addWidget(graph,1);
   graph->zoomChanged=[zoom=QPointer<QPushButton>(zoom)](double scale){if(zoom)graphZoomReadout(zoom,scale);};
-  direction->click();free->click();
+  connect(directionAction,&QAction::toggled,this,[this](bool on){graph->setHorizontal(on);});
+  connect(freeAction,&QAction::toggled,this,[this](bool on){graph->setFreeLayout(on);});
+  connect(freeAction,&QAction::toggled,tidyAction,&QAction::setEnabled);
+  connect(tidyAction,&QAction::triggered,this,[this]{graph->tidyLayout();});
+  connect(resetAction,&QAction::triggered,this,[this]{graph->resetLayout();});
+  connect(overviewAction,&QAction::toggled,this,[this](bool on){graph->setOverview(on);});
+  connect(mapAction,&QAction::triggered,this,[this]{graph->toggleMinimap();});
+  connect(reloadAction,&QAction::triggered,this,[this]{graph->reload();});
+  connect(removeAction,&QAction::triggered,this,[this]{if(graph->removeFilter)graph->removeFilter(id,selected);});
+  graph->setHorizontal(true);graph->setFreeLayout(true);
   graphZoomReadout(zoom,graph->transform().m11());
-  graph->minimapChanged=[map](bool enabled){map->setChecked(enabled);};
+  graph->minimapChanged=[mapAction](bool enabled){QSignalBlocker blocker(mapAction);mapAction->setChecked(enabled);};
   feedback=new QLabel(body);feedback->setObjectName("aftermarket-native-filter-graph-feedback");feedback->setTextFormat(Qt::PlainText);feedback->setWordWrap(true);bodyLayout->addWidget(feedback);
   root->addWidget(body,1);body->hide();
   layout->insertWidget(0,this);setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Maximum);
@@ -150,7 +165,6 @@ public:
    connect(prompt,&QMessageBox::finished,this,[this,owner,target](int result){if(result==QMessageBox::Yes&&valid(owner)){report(removeInspectorFilter(owner,target),"Filter removed");queueRefresh();}});prompt->open();
   };
   connect(add,&QPushButton::clicked,this,[this]{graph->openFilterPicker();});
-  connect(remove,&QPushButton::clicked,this,[this]{if(graph->removeFilter)graph->removeFilter(id,selected);});
   connect(toggle,&QPushButton::toggled,this,[this](bool on){switchMode(on);});
   timer.setInterval(400);connect(&timer,&QTimer::timeout,this,[this]{refresh();});timer.start();
  }
@@ -158,7 +172,7 @@ public:
  void restore(){if(toggle->isChecked())toggle->setChecked(false);}
 private:
  QString id,sceneCollection,selected;
- QPushButton*toggle=nullptr;QWidget*body=nullptr,*nav=nullptr;FilterGraphView*graph=nullptr;QLabel*feedback=nullptr;
+ QPushButton*toggle=nullptr;QToolButton*viewButton=nullptr;QWidget*body=nullptr,*nav=nullptr;FilterGraphView*graph=nullptr;QLabel*feedback=nullptr;
  QTimer timer;QList<QPair<QPointer<QWidget>,bool>> nativeVisibility;
  QList<QPointer<QAction>> removedActions;
  QPointer<QBoxLayout> columns;int leftStretch=0,rightStretch=0;
@@ -208,10 +222,10 @@ private:
    for(auto name:{"actionRemoveFilter","actionMoveUp","actionMoveDown","actionRenameFilter"})if(auto*a=dialog->findChild<QAction*>(name))if(dialog->actions().contains(a)){removedActions.append(a);dialog->removeAction(a);}
    dialog->setProperty("aftermarketNativeGraphActive",true);
    if(auto*w=dialog->findChild<QWidget*>("aftermarket-property-presets"))w->hide();
-   active=true;for(auto*b:nav->findChildren<QPushButton*>())if(b!=toggle)b->show();graphModeButton(toggle,true);setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Expanding);body->show();
+   active=true;for(auto*b:nav->findChildren<QPushButton*>())b->show();if(viewButton)viewButton->show();graphModeButton(toggle,true);setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Expanding);body->show();
    refresh();graph->fitWidth();
   }else{
-   active=false;for(auto*b:nav->findChildren<QPushButton*>())if(b!=toggle)b->hide();body->hide();graphModeButton(toggle,false);setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Maximum);
+   active=false;for(auto*b:nav->findChildren<QPushButton*>())b->hide();if(viewButton)viewButton->hide();body->hide();graphModeButton(toggle,false);setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Maximum);
    for(auto&v:nativeVisibility)if(v.first)v.first->setVisible(v.second);
    nativeVisibility.clear();if(columns){columns->setStretch(0,leftStretch);columns->setStretch(1,rightStretch);columns.clear();}
    for(auto&a:removedActions)if(a)dialog->addAction(a);removedActions.clear();

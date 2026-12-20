@@ -86,6 +86,10 @@ public:
         setNotchesVisible(false);
         setFocusPolicy(Qt::StrongFocus);
     }
+    void setCaption(const QString &caption){
+        if(caption_==caption)return;
+        caption_=caption;update();
+    }
 protected:
     void paintEvent(QPaintEvent *) override {
         QPainter p(this);p.setRenderHint(QPainter::Antialiasing);
@@ -111,6 +115,18 @@ protected:
             paintRotaryFace(p,ring,face,dialPalette,group,brush,225,-270,90,angle-90,angle,.8,true,true,isSliderDown(),this);
             p.setPen(QPen(pal.color(group,QPalette::ButtonText),1.,Qt::SolidLine,Qt::RoundCap));
             p.drawLine(QPointF(outer.center().x(),outer.top()-.4),QPointF(outer.center().x(),outer.top()+1.8));
+        }
+        if(!caption_.isEmpty()){
+            QColor ink=pal.color(group,QPalette::ButtonText);
+            if(softTouchMaterialEnabled())
+                ink=materialInk(ink,materialBackingColor(this,group,QPalette::Window),4.5);
+            QFont f=font();
+            f.setWeight(QFont::DemiBold);
+            f.setStyleStrategy(QFont::StyleStrategy(f.styleStrategy()|QFont::NoSubpixelAntialias));
+            f.setPixelSize(qMax(6,qRound(outer.width()*.25)));
+            p.setFont(f);
+            p.setPen(ink);
+            p.drawText(outer,Qt::AlignCenter,caption_);
         }
         if(hasFocus()){
             p.setBrush(Qt::NoBrush);p.setPen(QPen(accent,.8,Qt::DotLine));
@@ -158,6 +174,7 @@ protected:
         return QDial::event(e);
     }
 private:
+    QString caption_;
     bool endless_,dragging=false;
     QPointF last;
     double remainder=0;
@@ -1862,15 +1879,17 @@ void FrontAudioControls::refresh(){
             panDial->setNotchesVisible(false);
             panDial->setFixedSize(compactDialSize,compactDialSize);
             panDial->setToolTip(pan->toolTip());
+            panDial->setCaption("PAN");
             outer->addWidget(panDial);
-            auto *offsetLabel=new QLabel("Δ",controls);
-            offsetLabel->setFixedWidth(12);
+            auto *offsetLabel=new QLabel("Sync",controls);
+            offsetLabel->setFixedWidth(offsetLabel->fontMetrics().horizontalAdvance("Sync")+2);
             offsetLabel->setToolTip("Native OBS sync offset (milliseconds)");
             outer->addWidget(offsetLabel);
             auto *offsetDial=new SyncEncoder(controls);
             offsetDial->setObjectName("aftermarket-offset-dial");
             offsetDial->setFixedSize(compactDialSize,compactDialSize);
             offsetDial->setToolTip("Relative sync encoder · drag or scroll · Shift: fine");
+            offsetDial->setCaption("ms");
             outer->addWidget(offsetDial);
             auto *offset=new QSpinBox(controls);
             offset->setObjectName("aftermarket-offset-ms");

@@ -330,7 +330,7 @@ was observed in run 46110039221; new hosted signing remains to qualify.
 
 ## Optional Qt Commander layout probe (Linux)
 
-**Historical qualification:** the recorded runner targets the earlier seven-control graph and its screenshot landmarks. The current circular toolbar and node geometry require fixture requalification; use the native C++ probes above for current graph acceptance.
+**Historical qualification:** the recorded runner targets the earlier seven-control graph and its screenshot landmarks. The current primary-control toolbar with its labeled **View** menu and node geometry require fixture requalification; use the native C++ probes above for current graph acceptance.
 
 The external development-only [Qt Commander](https://github.com/tiefeiyu/qt-commander)
 bridge can verify live widget geometry and actions without compiling a C++
@@ -351,10 +351,12 @@ sequence. Assertions verify actual distinct widths, no intersection with
 native menu actions, containment, responsive hide/restore, popup search and
 Escape dismissal. The checked-in synthetic OBS scene fixture (color sources
 and two color correction filters only) also exercises source inspection via
-Command Center, graph/list switching, seven toolbar controls, orientation,
-fit-all, and Sources dock header geometry. The inspector is also floated,
-resized on the isolated X11 display at 540/400/300/220/540 px, checked for
-positive canvas size and seven visible non-overlapping controls, exercised
+Command Center, graph/list switching, the earlier seven toolbar controls
+(fixture requalification pending for the current primary-control/View-menu
+toolbar), orientation, fit-all, and Sources dock header geometry. The
+inspector is also floated, resized on the isolated X11 display at
+540/400/300/220/540 px, checked for positive canvas size and the earlier
+seven visible non-overlapping controls, exercised
 with Fit All at each width. At 1400 px, the probe locates six rendered
 video sockets from a full-size graph screenshot and uses actual XTEST pointer
 events inside the private Xvfb session: a wire reverses the two-filter order,

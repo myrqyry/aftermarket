@@ -68,7 +68,7 @@ Keep the familiar native mixer or customize selected channels:
 - Per-source audio-reactive gradient faders and native meter color modulation.
 - Compact Pan and Sync controls that operate native OBS source properties.
 - Channel widths independent of source-name length, with readable labels.
-- Compact rotary mixer channels in both orientations: native dB value below gain, orientation-aware control pairs spaced to the gain face (left/right in stacked channels, above/below in side-by-side channels), title state styling and a right-aligned three-dot source menu in the header. Pan and sync use 32px theme-aware single-scale faces (no center pointer on sync) and the gain knob’s relative drag direction. Endless relative sync encoder (Shift for fine adjustment); right-click for exact milliseconds. Double-click any mixer knob to reset (gain 0 dB, pan center, sync 0 ms); reset actions are also available in the knob context menus.
+- Compact rotary mixer channels in both orientations: native dB value below gain, orientation-aware control pairs spaced to the gain face (left/right in stacked channels, above/below in side-by-side channels), title state styling and a right-aligned three-dot source menu in the header. Pan and sync use 32px theme-aware single-scale faces (no center pointer on sync; **PAN** and **ms** micro-labels; the inline offset label reads **Sync**) and the gain knob’s relative drag direction. Endless relative sync encoder (Shift for fine adjustment); right-click for exact milliseconds. Double-click any mixer knob to reset (gain 0 dB, pan center, sync 0 ms); reset actions are also available in the knob context menus.
 - Responsive mixer grid: up to four columns for horizontal-fader rows, and automatic wrapping of compact side-by-side rotary strips when all rows fit. Auto mixer grid toggle in the title menu.
 - Persistent channel order: unlock in the mixer title menu, drag source names,
   then lock again. AudioBus follows the same saved order. Optionally remember
@@ -98,19 +98,19 @@ The mixer still belongs to OBS. AudioBus does not implement a second audio engin
 The main **Tools → Aftermarket → Workspace** window contains seven tabs:
 Menus & widgets, Mixer, Gradients, Panels, Action strip, Dock layouts and
 Cue Deck. Quick Find, Command Center and Emergency restore are the other Tools
-commands. Routine preferences remain in OBS Settings. The Workspace uses compact native sections, a plain theme-palette surface, context-specific controls, searchable mixer sources, and a two-pane cue-step preview.
+commands. Routine preferences remain in OBS Settings, which also offers **Open Workspace…**. The Workspace header points global preferences to OBS Settings and uses compact native sections, a plain theme-palette surface, context-specific controls, searchable mixer sources, and a two-pane cue-step preview.
 
 ### Docks and layouts
 
 **Tabs in titlebar** replaces duplicate titles in supported native tab groups
 with their existing tabs at the top. Tabs inherit the dock font, theme-aware
-icons and optional gradient fill/accent. Hover a tab for its own three-dot
-menu, without moving the label or selecting the tab; right-click also works.
-Disable the option in the dock menu to restore ordinary titles. Floating
+icons and optional gradient fill/accent. The active tab has its own subtle
+three-dot menu without moving the label or selecting the tab; right-click
+also works. Disable the option in the dock menu to restore ordinary titles. Floating
 and ungrouped docks recover their native titlebar. Custom title widgets
 and vertical tab layouts retain the ordinary layout.
 
-| Native titlebar tabs | Hover-only overflow |
+| Native titlebar tabs | Optional hover-only overflow |
 | :---: | :---: |
 | ![Scenes and Sources tabs with theme-aware icons](docs/screenshots/readme/aftermarket-title-tabs-icons-dark.png) | ![Overflow on an inactive tab](docs/screenshots/readme/aftermarket-tab-hover-overflow-dark.png) |
 | ![Light theme titlebar tabs](docs/screenshots/readme/aftermarket-title-tabs-icons-light.png) | ![Light theme hover menu button](docs/screenshots/readme/aftermarket-tab-hover-overflow-light.png) |
@@ -201,7 +201,7 @@ of being clipped. The optional hamburger menu frees additional space.
 
 ### Preview drawing and telestration
 
-The native source toolbar sits above the preview. Drawing tools use familiar paint icons in one compact row; hover for tool names. Private/Live is a connected layer toggle. On air is disabled while editing Private and preserves live output state across layer switches. Use Region, Arrow or Ink for Private annotations, or switch to Live and **On air** for audience-visible ink. Pick samples the current video color; Undo and Clear affect only the selected layer. Drawing requires a fitted, unlocked X11 preview; Live and pixel sampling require ordinary (non-Studio-Mode) preview. Edit or Escape returns to native editing without clearing committed marks or changing live output. Changing scenes or hiding the native toolbar clears the marks. Soma annotation handoff is not implemented. See [preview controls](docs/user-guide.md#dockable-video-preview).
+The native source toolbar sits above the preview. Drawing tools use familiar paint icons in one compact row; hover for tool names. Private/Live is a connected layer toggle. On air is disabled while editing Private and preserves live output state across layer switches. Selecting Live prepares the live layer off air (**LIVE (OFF AIR)**); click **On air** to publish it. Use Region, Arrow or Ink for Private annotations, or switch to Live and **On air** for audience-visible ink. Pick samples the current video color; Undo and Clear affect only the selected layer. Drawing requires a fitted, unlocked X11 preview; Live and pixel sampling require ordinary (non-Studio-Mode) preview. Edit or Escape returns to native editing without clearing committed marks or changing live output. Changing scenes or hiding the native toolbar clears the marks. Soma annotation handoff is not implemented. See [preview controls](docs/user-guide.md#dockable-video-preview).
 
 ### Cue Deck
 
@@ -217,9 +217,10 @@ actions themselves can change what's on air.
 
 [See Cue Deck instructions](docs/user-guide.md#cue-deck)
 
-**Rhythm cue triggers:** To configure JKPS Rhythm Scene Director integration, open
-**Tools → Aftermarket → Rhythm Cue Triggers…** (also searchable in the
-Command Center). Assign saved Cue Deck sequences to game states and
+**Rhythm cue triggers:** When the JKPS module is loaded or saved trigger
+configuration exists, **Tools → Aftermarket → Rhythm Cue Triggers…** (also
+searchable in the Command Center) appears; it stays hidden otherwise without
+JKPS or saved rules. Assign saved Cue Deck sequences to game states and
 rulesets, then explicitly enable the table for the current scene
 collection. An exact ruleset match overrides Any mode. The trigger
 does not start another sequence while the deck is busy, does not fire
@@ -260,8 +261,12 @@ mappings are saved per scene collection. See the
 ### Command Center and Source Inspector
 
 The centered menu-strip field opens a keyboard-navigable command palette.
-Use `@` to find sources, scenes and filters, or `/` for Aftermarket commands
-and registered OBS hotkeys. If an unprefixed source search has no results, Tab or Enter switches to the same query in command mode without executing anything. Hotkeys require explicit confirmation. Source
+Typing without a prefix searches sources, scenes, filters, Aftermarket
+commands and registered OBS hotkeys together, grouped under labeled,
+non-selectable section headers. Use `@` to narrow to sources, scenes and
+filters, or `/` to narrow to Aftermarket commands and registered OBS hotkeys.
+When an unprefixed search finds commands but no sources, Tab prefixes the
+query with `/`. Hotkeys require explicit confirmation. Source
 results pin the optional native Source Inspector dock without changing scenes.
 Select a search result and press **Shift+Enter** or **View source properties (read-only)**
 to see its declared OBS setting IDs, types and scalar values without editing it.
@@ -310,19 +315,23 @@ The optional Source Inspector also offers the same graph canvas.
 - Right-click empty canvas for a searchable compatible-filter picker or
   Fit entire graph. Right-click a node title for focus, native properties
   and confirmed removal. The native Add filter button uses the same picker.
-- Toggle **Map** for a clickable, draggable overview. Assign a local node
-  accent from the title context menu; colors persist across orientations
-  without changing native filter settings or socket types.
-- A single horizontally scrollable row of circular theme-aware controls
-  offers centered toolbar zoom, cursor-anchored wheel zoom, a clickable
-  zoom percentage, Fit node, Fit all, Focus, Map and orientation.
+- Choose **View → Show minimap** (or use the canvas context menu) for a
+  clickable, draggable overview. Assign a local node accent from the title
+  context menu; colors persist across orientations without changing native
+  filter settings or socket types.
+- The compact horizontally scrollable toolbar keeps centered toolbar zoom,
+  cursor-anchored wheel zoom, the clickable zoom percentage, Fit all and the
+  List/Graph switch; native Filters also keeps Add filter. A labeled **View**
+  menu holds Fit node, Focus selected filter, Horizontal flow, Free placement,
+  Tidy, Reset layout, Compact overview, Show minimap, Reload settings and
+  Remove selected filter (native Filters).
   Drag empty space or middle-drag to pan even at overview zoom.
-  Middle-click a node header to fold its settings; Overview offers a
+  Middle-click a node header to fold its settings; Compact overview offers a
   compact signal-flow view. Below 50%, node bodies and wires remain
   interactive while tiny property editors are protected.
 - Horizontal flow and Free placement are the native Filters defaults.
   Free mode moves filter, Input and Output nodes in either axis without
-  changing processing order; Tidy repairs overlaps and Reset clears saved
+  changing processing order; Tidy repairs overlaps and Reset layout clears saved
   placement. Source Inspector shares positions by source UUID and orientation.
 - Video Output nodes in the native Filters dialog reuse the existing OBS
   List preview by default, without additional frame capture. The preview
@@ -418,12 +427,12 @@ palette. Optional refinements include:
 - Alternating Scenes and Sources row backgrounds with adjustable strength.
 - Theme-colored transform selection frames and handles.
 - End or middle ellipses for long labels, while preserving actual names.
-- Hover-revealed dock overflow buttons, including the Audio Mixer; keyboard access and open-menu feedback remain available without shifting titles.
+- Subtle-at-rest dock overflow buttons, including the Audio Mixer, with optional hover-only concealment; keyboard access and open-menu feedback remain available without shifting titles.
 - Theme-aware Settings gear anchored at the far-right edge of the native menu bar, independent of the optional Action Strip and transient health warnings.
 - Responsive source/filter property columns (Auto, 1, up to 2, or up to 3), with a preferred column width of 180–420 logical pixels (default 240). Native editor minima govern fit; paths and oversized controls stay full-width. Equivalent settings reloads, value changes and folding retain the existing column plan at the same window width. Horizontal window resizing or preference changes recalculate the arrangement; structural schema changes may require reflow.
 - Named source/filter property and whole filter-chain presets directly in the native Defaults/OK/Close footer, with portable JSON import/export.
 - Gradient tracks and optional native dock titlebar accents or full-header gradients: Flow, Reverse, Ping-pong, Breathing, Shimmer, Drift, Aurora, Tide, Bloom, Orbit, Nebula, Vortex, Ripple and Static, using one shared palette, loop and clock. Organic styles deform and blend cyclic color bands; spatial styles render radial, spiral and mesh color fields in two dimensions; loop durations extend to 60 seconds, with adjustable 50–400% gradient size, independent 0–300% titlebar intensity (200% full color, above 200% boosted pigment) and 0–100% accent strength. Both strengths default to 100% (the existing appearance); zero restores native surfaces and keeps a functional gain arc. Native meter colors are independent. Optional **Dither gradients** reduces 8-bit banding with stationary physical-pixel ordered or noise patterns and adjustable 0–100% strength and 1–16 physical-pixel cell size and 1–32 color step; off by default.
-- Animated menu artwork (soft, pop, spin, fade and lift), dock collapse, and a reversible two-sided perspective flip between Audio Mixer and AudioBus that retraces the last painted frame when interrupted. Aftermarket-owned dock, Studio and Action Strip toggle controls have subtle animated state feedback. Native menu-row accents and hover-revealed dock overflow glyphs also animate. Bounded elapsed-time steps, partial repaint regions, cached audio metadata, hidden-widget skipping and idle timers reduce GUI work; active outputs bypass repeated dock layout resizing. Disable Motion for immediate transitions.
+- Animated menu artwork (soft, pop, spin, fade and lift), dock collapse, and a reversible two-sided perspective flip between Audio Mixer and AudioBus that retraces the last painted frame when interrupted. Aftermarket-owned dock, Studio and Action Strip toggle controls have subtle animated state feedback. Native menu-row accents and dock overflow glyph visibility/opacity also animate. Bounded elapsed-time steps, partial repaint regions, cached audio metadata, hidden-widget skipping and idle timers reduce GUI work; active outputs bypass repeated dock layout resizing. Disable Motion for immediate transitions.
 
 | Alternating scene rows | Alternating source rows |
 | :---: | :---: |
@@ -545,6 +554,8 @@ Appearance, Menus, Mixer, Gradients, Panels, and Action strip. Native palette-aw
 All Aftermarket tools are grouped in a single **Tools → Aftermarket** submenu. For advanced per-target rules, open **Tools → Aftermarket → Workspace**.
 Capture an actual menu or widget, browse its native identity, and customize
 supported targets. Detailed gradient and mixer editors are available there too.
+The Settings page includes **Open Workspace…** to close Settings without
+applying staged changes and open the Workspace.
 
 ## Install locally (Linux)
 

@@ -69,7 +69,7 @@ static void next(){
  check("controls_fit",controls);
  tabs->setCurrentIndex(4);
  auto *overflow=dialog->findChild<QCheckBox*>("aftermarket-setting-hover-overflow");
- check("hover_overflow_default",overflow&&overflow->isChecked());
+ check("hover_overflow_default",overflow&&!overflow->isChecked());
  if(overflow)overflow->setChecked(false);
  tabs->setCurrentIndex(2);
  auto *knobs=dialog->findChild<QCheckBox*>("aftermarket-setting-knobs");
@@ -131,7 +131,7 @@ static void next(){
     check("native_apply_persists",data.contains("#ff0000")&&data.contains("#00ff00"));
     const auto gradient=QJsonDocument::fromJson(data).object().value("gradient").toObject();
     QSettings titleSettings(QDir::homePath()+"/.config/obs-studio/plugin_config/aftermarket/dock-title-settings.ini",QSettings::IniFormat);
-    check("native_overflow_persists",titleSettings.contains("title/hoverRevealOverflow")&&!titleSettings.value("title/hoverRevealOverflow").toBool());
+    check("native_overflow_persists",!titleSettings.value("title/hoverRevealOverflow",false).toBool());
     check("native_source_identity_persists",gradient.value("knobSources").toArray()==QJsonArray{"Fixture, offline"});
     check("native_dither_persists",gradient.value("dither").toBool()&&gradient.value("ditherStrength").toInt()==65&&gradient.value("ditherPattern").toString()=="noise"&&gradient.value("ditherPixelSize").toInt()==4&&gradient.value("ditherColorStep").toInt()==24);
     dialog->reject();

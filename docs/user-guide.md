@@ -97,7 +97,7 @@ Panels, and Action strip**. The app-wide **Long text** option lives under
 **Appearance → At end / In middle**; it no longer appears in every dock's
 three-dot menu.
 
-Under **Panels → Dock controls**, **Show dock overflow menu only on hover** is on by default to preserve the minimal titlebar. Turn it off and Apply to keep a subtle three-dot glyph visible at rest; hovering, keyboard focus and an open menu reveal it fully. The setting applies to ordinary dock headers, the mixer title overflow and the active tab of tabified docks. Native fallback controls are unchanged. The preference persists in dock-title-settings.ini.
+Under **Panels → Dock controls**, **Show dock overflow menu only on hover** is off by default: the three-dot overflow glyph remains subtly visible at rest so dock controls are discoverable. Enable it and Apply to conceal the glyph until hover; hovering, keyboard focus and an open menu always reveal it fully. The setting applies to ordinary dock headers, the mixer title overflow and the active tab of tabified docks. Native fallback controls are unchanged. The preference persists in dock-title-settings.ini.
 
 
 The options are staged until you click OBS's existing **Apply** or **OK**
@@ -118,7 +118,7 @@ In **Mixer**, enable gain knobs and use **Select sources…** to choose all curr
 ### Unified Workspace
 
 The native Tools menu has one Aftermarket submenu: Workspace, Find Sources, Command Center, and Emergency restore. The Workspace contains Menus & widgets, Mixer, Gradients, Panels, Action strip, Dock layouts, and Cue Deck tabs. In emergency safe mode only Resume UI customizations is visible. Open **Tools → Aftermarket → Workspace** for advanced per-target editing and
-richer visual editors. The Workspace uses the active theme palette without patterned chrome, compact native sections and contextual toolbar/Apply controls. Dense pages scroll at smaller window sizes while their primary actions stay reachable. The **OBS Settings…** button on Menus & widgets, Mixer, Gradients, Panels and Action strip opens the corresponding category of the native Aftermarket Settings page. Native Apply/OK/Cancel rules remain intact; navigating does not apply or discard a Workspace draft. Clean Mixer/Gradients controls reload saved preferences on return; a pending draft retains its baseline and must still be applied or explicitly reloaded. Workspace keeps the interactive mixer/gradient editors. Motion and compact-menu toolbar preferences save immediately (as their tooltips explain); the Gradients page places modern transform styling in a separate “Preview selection · saves immediately” section. These immediate controls are independent of the mixer/gradient Apply changes transaction. The button is absent on Dock layouts and Cue Deck, which are Workspace-specific editors. The Settings page also explains where to find the advanced Workspace tools. Its specialized pages remain available for:
+richer visual editors. The Workspace header identifies it as interactive authoring tools and points global preferences to OBS Settings → Aftermarket. The Workspace uses the active theme palette without patterned chrome, compact native sections and contextual toolbar/Apply controls. Dense pages scroll at smaller window sizes while their primary actions stay reachable. The **OBS Settings…** button on Menus & widgets, Mixer, Gradients, Panels and Action strip opens the corresponding category of the native Aftermarket Settings page. Native Apply/OK/Cancel rules remain intact; navigating does not apply or discard a Workspace draft. Clean Mixer/Gradients controls reload saved preferences on return; a pending draft retains its baseline and must still be applied or explicitly reloaded. Workspace keeps the interactive mixer/gradient editors. Motion and compact-menu toolbar preferences save immediately (as their tooltips explain) and are independent of the mixer/gradient Apply changes transaction. The button is absent on Dock layouts and Cue Deck, which are Workspace-specific editors. Settings also offers **Open Workspace…** to close Settings without applying staged changes and open the advanced Workspace tools. Modern transform styling lives in **OBS Settings → Aftermarket → Appearance**. Its specialized pages remain available for:
 
 - **Menus & widgets:** Pick target with an adjustable 2–10 second delay,
   open a context menu and hover an action. A non-interactive countdown banner
@@ -127,7 +127,7 @@ richer visual editors. The Workspace uses the active theme palette without patte
   Filter captured labels, see saved
   icon previews, choose an icon/color/animation and save a rule. Technical
   geometry, ancestry and generated JSON are available through Show technical
-  details in the scrolling rule editor; Save rule, Remove exact rule and Copy JSON remain outside that scroll area. Ordinary widget capture remains read-only.
+  details in the scrolling rule editor; Save rule, Reset to default and Copy JSON remain outside that scroll area. Ordinary widget capture remains read-only.
 - **Mixer:** choose all current/future mixer sources or check individual
   live source names. Filter by name without changing checked sources. Refresh the actual mixer list or add an exact offline
   name, including names containing semicolons. Select knobs, integrated
@@ -161,7 +161,7 @@ richer visual editors. The Workspace uses the active theme palette without patte
 ### Dock tabs in the titlebar
 
 Tabified dock groups use their original Qt tab strip at the top of the
-group, in place of the duplicate native dock title. Hover a tab to reveal its three-dot dock options button, or right-click it for
+group, in place of the duplicate native dock title. The active tab has a three-dot dock options button (subtly visible at rest, or revealed on hover when hover-only overflow is enabled), or right-click it for
 the same dock options (including the mixer's specialized options), or toggle
 **Tabs in titlebar** to return to the ordinary layout. The preference is
 remembered. Floating or ungrouped docks regain their regular titlebar.
@@ -316,7 +316,7 @@ Motion remains a global immediate toggle. Menu rules still save individually.
 
 Scope a menu rule to its captured menu (default), or uncheck scope to target
 the action across menus. Reopen the menu after saving. Existing native icons
-require explicit replacement. Remove exact rule deletes only the identical
+require explicit replacement. Reset to default deletes only the identical
 selector and leaves broader rules intact. The menu matcher's previous
 heuristic and rule precedence are unchanged.
 
@@ -331,9 +331,11 @@ heuristic and rule precedence are unchanged.
 ![OBS dock titles with theme-aware icons](screenshots/readme/dock-title-icons.webp)
 
 **Three-dot menus on native dock titles:** Every native-titled OBS or plugin
-dock gets a theme-colored vertical ellipsis that appears on header hover,
-keyboard focus, or while its menu is open. The reserved space and title
-layout stay unchanged; the Audio Mixer uses the same reveal behavior.
+dock gets a theme-colored vertical ellipsis that remains subtly visible at
+rest by default and reaches full opacity on header hover, keyboard focus,
+or while its menu is open. Enable **Show dock overflow menu only on hover**
+to conceal it at rest. The reserved space and title layout stay unchanged;
+the Audio Mixer uses the same reveal behavior.
 **Collapse / Expand**, **Pop out**
 and **Close** live together in that menu instead of giving Pop out and Close
 separate icons in the header. Collapse/Expand still uses the existing Panels
@@ -411,10 +413,10 @@ Aftermarket positions the existing native source toolbar above the preview
 when its UI is active. Properties, Filters, source-specific controls and the
 native context-toolbar visibility action remain OBS-owned. The original
 placement returns on Aftermarket UI teardown. The single-row drawing toolbar uses icon-only paint tools with tooltips and accessible names: cursor for Edit (native OBS), rectangle for Region, Arrow, pencil for Ink,
-Undo and Clear. Private and Live form a connected layer toggle. On air is disabled in Private; the status still reports any live output. Switching back to Live preserves the existing on-air state. On first selecting Live after a scene reset, the existing auto-enable behavior is retained. Escape returns to native editing. Private marks are
+Undo and Clear. Private and Live form a connected layer toggle. On air is disabled in Private; the status still reports any live output. Switching back to Live preserves the existing on-air state. Selecting Live never enables On air automatically: the status reads **LIVE (OFF AIR)** while live ink can be prepared in the preview without reaching program output; click **On air** to publish or hide live ink on program output. Escape returns to native editing. Private marks are
 session-only and clear on scene changes or toolbar hiding. Drawing is
 currently enabled only on fitted, unlocked X11 previews; the annotations
-are not sent to Soma yet. The Private layer is operator-only; select Live to draw audience-visible ink and use **On air** to hide or restore it.
+are not sent to Soma yet. The Private layer is operator-only; select Live to prepare audience-visible ink and use **On air** to hide or restore it.
 Undo/Clear affect only the selected layer, and existing marks keep their
 colors. **Pick** samples a video pixel; click the swatch to choose a color.
 Live ink and video sampling require ordinary (non-Studio-Mode) OBS preview
@@ -687,7 +689,9 @@ Available items:
 - **Flexible spacers and separators** for arranging groups.
 
 Drag controls to reorder them directly on the strip, or use the editor's
-move buttons. Right-click an existing control to rename, move or remove it.
+move buttons. Right-click an existing control to rename, move or remove it;
+the editor's **Remove** button asks for confirmation before deleting the
+selected item.
 The bar uses the active OBS Qt palette and existing typefaces, with the same
 subtle checkable-button style as other Aftermarket controls. When there is
 not enough horizontal room, excess items move to a working **⋯** overflow
@@ -707,8 +711,8 @@ dock late, and stops retrying on emergency recovery. It does not copy Timeline's
 
 ### Cue Deck
 
-Use **Tools → Aftermarket → Rhythm Cue Triggers…** to map the stable
-game-state events published by JKPS to existing saved cues. Each row
+When the JKPS module is loaded or saved trigger rules/configuration exist, **Tools → Aftermarket → Rhythm Cue Triggers…** (also searchable in Command Center) appears to map the stable
+game-state events published by JKPS to existing saved cues. Without JKPS and without saved trigger configuration, the entry and Command Center command stay hidden. Each row
 represents a game state; columns select Any mode or an individual
 ruleset. Select No action to leave a cell unbound. The configuration
 is saved with the scene collection and disabled by default. Enable
@@ -858,9 +862,9 @@ To map an OBS control:
    Volume uses OBS's native logarithmic fader curve. Buttons fire on
    note-on edges or CC transitions from below 64 to at least 64.
    A CC must first be seen below 64 before its first rising edge.
-4. Select a mapping and click **Remove selected mapping** to remove it.
-   Learning a previously mapped channel/number/type explicitly replaces
-   that mapping.
+4. Select a mapping and click **Remove selected mapping**, then confirm the
+   prompt, to remove it. Learning a previously mapped channel/number/type
+   explicitly replaces that mapping without a separate confirmation.
 
 The optional **Unmapped MIDI → instrument / pad** selector routes note-on/off,
 CC, pitch bend, program changes and pressure messages to an existing
@@ -911,20 +915,25 @@ their own layout and action identities.
 
 When a compatible Pluginarium module is loaded, **Tools → Aftermarket → Plugin Manager…** and the command `/ Open Plugin Manager` open Pluginarium’s existing explorer. The shortcut is hidden when the companion is absent or unavailable. Its native Settings → Plugins page, independent Tools entry, package verification and offline installer remain owned by Pluginarium. Opening the explorer does not authorize installation. The integration was qualified with Pluginarium 0.1.27 on native Linux OBS 32.2; Pluginarium remains an independently distributed alpha, and package verification, dependency review, authorization and offline cleanup remain in that plugin.
 
-The popup starts with two modes, without enumerating sources or hotkeys:
+The popup opens without enumerating sources or hotkeys. Typing without a prefix searches both the current collection and Aftermarket commands/OBS hotkeys, showing non-selectable **Sources, Scenes & Filters** and **Commands & Hotkeys** section headers when matching results exist. Use the prefixes to narrow:
 
 - `@ camera`: search the current collection with the existing Quick Find
-  catalog and ranking. Bare text also searches sources. Choosing a source
-  pins the inspector without navigating to its scene; choosing a scene
-  navigates to it (preview in Studio Mode), and filters open their owner's
-  native Filters dialog after validating the filter still exists.
+  catalog and ranking, showing only source, scene and filter results.
+  Choosing a source pins the inspector without navigating to its scene;
+  choosing a scene navigates to it (preview in Studio Mode), and filters
+  open their owner's native Filters dialog after validating the filter
+  still exists.
 - `/ workspace`, `/ source inspector`, `/ recording`: search Aftermarket
-  commands and registered OBS hotkeys. Every hotkey requires an explicit
-  confirmation; the bridge resolves its current identity again at execution.
-  No shell commands, automatic execution, or new global default shortcut.
+  commands and registered OBS hotkeys only. Every hotkey requires an explicit
+  confirmation; the bridge resolves its current identity again at
+  execution. No shell commands, automatic execution, or new global default
+  shortcut.
 
-Use Up/Down, Enter and Escape, or click a result. An unmatched unprefixed search offers Tab or Enter to switch to command mode; an unmatched explicit source or command search displays a non-actionable message. The catalog is populated
-once per mode per open and is local to the current popup. With an @ result
+Use Up/Down, Enter and Escape, or click a result; disabled section headers
+are skipped. When an unprefixed search finds matching commands but no
+sources, Tab prefixes the query with `/` to narrow it; pressing Enter
+activates the selected result directly. An unmatched explicit source or command search displays a non-actionable message. The catalog is populated
+once per category per open and is local to the current popup. With a source result
 selected, use **View source properties (read-only)** or Shift+Enter for a read-only schema
 of the current source, scene or filter. Nested property paths include IDs,
 types and scalar boolean/integer/float values. Text, file paths and compound
@@ -1013,19 +1022,19 @@ graph mode; apply or discard a pending transform draft before switching.
 
 | Control | Behavior |
 | --- | --- |
-| Horizontal / Vertical | The icon and tooltip show the current direction; click to switch. Native Filters starts horizontally; Source Inspector starts vertically. |
+| Horizontal flow | In the **View** menu, check or uncheck the current direction. Native Filters starts horizontally; Source Inspector starts vertically. |
 | − / +, mouse wheel | Toolbar zoom preserves the viewport center; wheel zoom follows the cursor without changing embedded property values. Text and vector control glyphs redraw at the current scale, up to 200%. |
 | Zoom percentage | Shows current magnification. Click to return to 100%. |
-| Fit node | Fit node width at an editable scale. |
-| Fit all | Fit the entire chain. Below half-size zoom, drag the whole node or its sockets; embedded property editors are protected. Double-click a node to focus it. |
-| Focus | Focus the selected filter. |
-| Overview | Fit the compact signal-flow cards, hiding property forms until an individual node is expanded. Toggle off to return to the previous detail-fold state. |
-| Map | Toggle the minimap in either graph host; click or drag to navigate without changing processing order. |
+| Fit node | **View → Fit node width** fits node width at an editable scale. |
+| Fit all | Primary toolbar control. Fit the entire chain. Below half-size zoom, drag the whole node or its sockets; embedded property editors are protected. Double-click a node to focus it. |
+| Focus | **View → Focus selected filter** focuses the selected filter. |
+| Compact overview | **View → Compact overview** fits the compact signal-flow cards, hiding property forms until an individual node is expanded. Toggle off to return to the previous detail-fold state. |
+| Map | **View → Show minimap** toggles the minimap in either graph host; click or drag to navigate without changing processing order. |
 | Drag empty canvas / middle-drag | Pan in either direction at any zoom level, including when the entire graph fits. Middle-drag also works over embedded controls. Fit node and Fit all return to the content bounds. |
 | Middle-click node header | Fold or expand settings without changing filter order, bypass or typed connections. A middle drag from the header pans instead. |
-| Free / Tidy / Reset | Position cards (including Input and Output) independently in both axes, repair overlaps, or reset saved positions. Native Filters opens with Free enabled; Source Inspector retains its automatic-layout default. |
-| Reload | Refresh settings and property metadata. |
-| Add filter… / Remove selected… | Search compatible filter names/IDs and press Enter to add, or confirm undoable removal. |
+| Free placement / Tidy / Reset layout | In the **View** menu, position cards (including Input and Output) independently in both axes, repair overlaps, or reset saved positions. Native Filters opens with Free placement enabled; Source Inspector retains its automatic-layout default. |
+| Reload settings | **View → Reload settings** refreshes settings and property metadata. |
+| Add filter… / Remove selected filter… | Primary **Add** button in native Filters searches compatible filter names/IDs and press Enter to add; **View → Remove selected filter…** confirms undoable removal. |
 | Right-click empty canvas | Add a filter node, fit the graph, toggle the minimap, or tidy when Free is active. |
 | Right-click node title | Focus, open native properties, choose/reset node accent color, or confirm removal. |
 | Drag node title or grip | Reorder in automatic layout, move visually in Free mode. Below 50% zoom, the entire node body is a drag handle. Endpoints move only in Free mode; their positions persist per source and orientation, and moving them never changes the native filter order. |
@@ -1050,12 +1059,13 @@ Cards use contrasting theme-derived body surfaces, stronger outlines,
 and more saturated media or custom-color headers with accent strips.
 Bypassed cards remain dimmed at 72% opacity, while ports remain visible.
 
-The graph controllers occupy one horizontal row of equal-width/height
-circular buttons (normally 30 logical pixels, scaling up with the application font). Icons occupy about three quarters of the button diameter. Hover for each action's name. Native OBS assets are
+The primary graph controls occupy one horizontal row of equal-width/height
+circular buttons (normally 30 logical pixels, scaling up with the application font), plus a labeled **View** menu button for secondary commands. Icons occupy about three quarters of the button diameter. Hover for each primary action's name; the View menu lists its items with text labels and checkmarks. Native OBS assets are
 used wherever appropriate; graph-specific icons use the theme's actual
 button-label ink. The zoom percentage remains a clickable number. In
-narrow windows the toolbar scrolls horizontally instead of compressing
-or wrapping its controls; scroll to the right to reach List mode.
+narrow windows the primary toolbar scrolls horizontally instead of compressing
+or wrapping its controls. In native Filters the List/Graph switch stays in
+the panel header; in Source Inspector it remains reachable with the graph controls.
 
 
 Native plugin actions are not ordinary value edits: their callbacks can
@@ -1233,13 +1243,14 @@ OBS processing order; auxiliary ports bind existing owning-plugin inputs.
 Neither creates arbitrary parallel processing or intermediate textures.
 
 **Free layout:** Native Filters opens in Free mode. In Source Inspector,
-enable Free in the graph toolbar to position filter nodes independently
+enable **View → Free placement** to position filter nodes independently
 of processing order. Drag the title or grip in either axis, including
 above or left of the original chain;
 the outline previews the destination and the existing wires are redrawn
 on release. Drops that would overlap another card or endpoint are refused;
 this does not automatically rearrange existing positions after a property
-expansion or native reorder. Use Tidy in Free mode to resolve such overlaps:
+expansion or native reorder. Use **View → Separate overlapping nodes**
+(Tidy) in Free mode to resolve such overlaps:
 it prioritizes saved positions, then automatic nodes in native order, moving
 intersecting cards perpendicular to the flow. It saves the repaired layout
 without changing filter settings or processing order. Port wiring still reorders the native chain. Input and
@@ -1434,7 +1445,7 @@ Enable **AudioBus routing view (Audio Mixer)** in **OBS Settings → Aftermarket
 
 ![Native Audio Mixer: Live Latent TTS shown in full, very long name truncated, both channels equally wide](screenshots/readme/mixer-name-independent-width.webp)
 
-**Compact rotary channels:** In the horizontal mixer with gain knobs and **Pan and sync as knobs** enabled, the native dB label moves beneath the main gain knob. Pan and sync knobs sit opposite the original mute and monitor controls. Right-click the sync knob to enter an exact millisecond value, or drag up/right or down/left or scroll to adjust the endless encoder by 10 ms per combined drag pixel or wheel detent (Shift: 1 ms). The indicator wraps; the actual offset saturates at the existing ±999999 ms range rather than wrapping. Hover shows current pan or sync. The 32px pan and sync knobs share the main gain knob’s face and theme-derived gradient colors, but use only one value scale. Pan retains its pointer; sync uses its rotating accent segment without a center pointer. Both use relative, no-jump drag in the gain knob’s direction: up/right increases, down/left decreases. Shift slows drag to one tenth speed. Pan retains its bounded balance and native wheel/keyboard behavior. Pan indicates deviation from center; the sync accent segment rotates with the relative encoder. Neither small knob samples audio or runs an animation clock; animated custom gradient fills and peak rings remain on the gain controls. Recognized native Pinned, Active and Inactive states are represented through the source title styling (accent and bold, normal, and muted respectively), without a separate status badge. The native label is retained and unknown status text falls back to native display. The source name and its menu indicator use the reclaimed full header width. Side-by-side channels reserve two title lines, with the last line elided when necessary. Switching off rotary presentation restores the native header and adjustment row. Recognized side-by-side channels keep their compact arrangement even when OBS initially allocates a narrow width; integrated rotary strips request the minimum width needed for their controls, subject to the native maximum. The stacked mixer retains its separate narrow-width fallback. These changes retain the original fader, meter and source settings.
+**Compact rotary channels:** In the horizontal mixer with gain knobs and **Pan and sync as knobs** enabled, the native dB label moves beneath the main gain knob. Pan and sync knobs sit opposite the original mute and monitor controls. Right-click the sync knob to enter an exact millisecond value, or drag up/right or down/left or scroll to adjust the endless encoder by 10 ms per combined drag pixel or wheel detent (Shift: 1 ms). The indicator wraps; the actual offset saturates at the existing ±999999 ms range rather than wrapping. Hover shows current pan or sync. The offset label reads **Sync**, and the 32px pan and sync knobs carry **PAN** and **ms** micro-labels so both remain identifiable when the inline labels are hidden in compact or narrow layouts. The 32px pan and sync knobs share the main gain knob’s face and theme-derived gradient colors, but use only one value scale. Pan retains its pointer; sync uses its rotating accent segment without a center pointer. Both use relative, no-jump drag in the gain knob’s direction: up/right increases, down/left decreases. Shift slows drag to one tenth speed. Pan retains its bounded balance and native wheel/keyboard behavior. Pan indicates deviation from center; the sync accent segment rotates with the relative encoder. Neither small knob samples audio or runs an animation clock; animated custom gradient fills and peak rings remain on the gain controls. Recognized native Pinned, Active and Inactive states are represented through the source title styling (accent and bold, normal, and muted respectively), without a separate status badge. The native label is retained and unknown status text falls back to native display. The source name and its menu indicator use the reclaimed full header width. Side-by-side channels reserve two title lines, with the last line elided when necessary. Switching off rotary presentation restores the native header and adjustment row. Recognized side-by-side channels keep their compact arrangement even when OBS initially allocates a narrow width; integrated rotary strips request the minimum width needed for their controls, subject to the native maximum. The stacked mixer retains its separate narrow-width fallback. These changes retain the original fader, meter and source settings.
 
 ![Compact rotary mixer channels in an isolated OBS test profile](screenshots/readme/mixer-rotary-current.png)
 
@@ -1455,6 +1466,7 @@ In the side-by-side (vertical-fader) orientation, **Pan and sync as knobs** with
 **AudioBus (alternate routing view)** is a compact source-to-output patchbay. Numbered outputs and the monitor destination use true 28px circles with matching hit geometry; short docks scroll rather than flatten the nodes:
 
 - **Click a source node to select it**, then click a numbered destination to toggle its route or drag the source to connect. Clicking an already-connected track toggles it off; repeating a drag never disconnects it. **Show all wires is enabled by default**, showing every source connection immediately. You can turn it off in the dock menu for a selected-only view. Hovering a source or output highlights related paths without modifying routing or hiding unrelated wires while the all-wires view is enabled.
+- **Keyboard:** Tab into the routing canvas to show its focus ring. Up/Down select the previous/next source; keys 1–6 toggle tracks 1–6 on the selected source; M toggles the selected source between Off and Monitor and Output; Shift+F10 or the Menu key opens the native monitoring menu. These keys are consumed only while the canvas has focus.
 - **Routing display controls are in the Audio Mixer dock’s three-dot title menu, only while AudioBus is open:** **Show all wires** is a native checkable menu action that opens **checked by default**, and **Refresh audio routes** re-queries OBS immediately. Their separate checkbox and refresh button have been removed from the routing header. Reopening the menu preserves the wire toggle state, while normal automatic route/signal refresh continues. The menu, checked state, hover/focus presentation, fonts and refresh glyph honor OBS’s current Qt theme: the refresh shape comes from QStyle, tinted with the menu’s actual text palette rather than the desktop icon theme. Switching back to the original Audio Mixer hides the routing-only menu entries.
 - The six **circular output nodes** represent OBS's actual tracks 1–6. The separate circular **headphones node** represents OBS monitoring, not Track 7. **Left-click** the headphones to toggle Off / Monitor and Output for the selected source; **right-click** it for the native monitoring menu. OBS32 and earlier expose **Off / Monitor Only / Monitor and Output**; OBS33 and newer expose **Off / Monitor On**. Aftermarket does not emulate the removed Monitor Only state by changing track assignments. There is no bottom monitoring dropdown. Dragging to headphones preserves an existing Monitor Only connection and never rewrites track assignments. The selected source is identified by OBS UUID, not its potentially duplicated or renamed display name.
 - **One outline per node, two distinct colors:** selection is blue (the theme's Link role), and **measured active audio is green** when the theme's Highlight and Link colors would otherwise both be blue. Colors remain palette-derived, adapting to OBS themes. A selected source retains its blue outline whether silent or active; an **unselected active** source and active output circles use green. Selection takes precedence, without a second ring or activity dot. Inactive unselected nodes stay subdued. Output activity aggregates the eligible routed sources and respects Monitor Only. Tooltips retain the distinction between silence, muted, and unknown states. The source-type icons remain on the left, and removing the dots makes extra room for longer source names. All highlights use the active OBS theme palette. A highlighted output **does not prove a physical playback device is audible**.
@@ -1798,7 +1810,7 @@ the target menu, then use the **Menus & widgets** page:
 
 The editor scopes changes to the captured menu by its native object name
 when available, or by observed action labels for anonymous menus.
-Unchecking **Scope to observed menu** while hiding a native entry permits
+Unchecking **Apply only to this menu** while hiding a native entry permits
 an explicitly broader match. No original OBS action is deleted.
 
 Custom commands invoke the specified executable directly with its argument
@@ -1918,10 +1930,11 @@ widgets, menus and source list selection remain owned by OBS and its theme.**
 ### Theme-aware transform selection
 
 OBS's native selection frame normally uses red borders with square resize
-handles. Aftermarket now offers **Modern transform frame and handles** in
-**Tools → Aftermarket → Workspace → Gradients → Preview selection**.
-This option is **off by default**, applies immediately, and is independent
-of gradient tracks and the Motion toggle.
+handles. Aftermarket offers **Modern transform frame and handles** in
+**OBS Settings → Aftermarket → Appearance**.
+This option is **off by default**, follows the native Settings Apply/OK/Cancel
+transaction, and behaves independently of gradient tracks and the Motion
+toggle once applied.
 
 - Uses the active Qt/Colorway theme's link/accent color for **native selection
   borders**, highlight for crop, and a brighter accent for hover. This uses
@@ -1999,7 +2012,7 @@ supported by painting inside the destination, without a new native window.
 
 Aftermarket-owned title controls and AudioBus, Studio and Action Strip dock
 toggles use short **132 ms** palette-based hover/press/checked feedback,
-retargeting from the current value. Hover-revealed dock overflow glyphs ease into view without changing their hit targets; they still disappear immediately when no longer eligible. Ordinary native menu rows, even those without custom icons, gain a short animated leading-edge highlight on mouse or keyboard selection. Only the current and previous row accents are tracked; native selection and activation stay immediate. Menu icons and row accents repaint animated regions at roughly 30 Hz. Tab-switch highlights and mixer flips also limit frame updates to approximately 30 Hz; hidden gradient widgets are skipped by the shared clock. The animation clocks stop when settled or hidden. These
+retargeting from the current value. Dock overflow glyphs remain subtly visible at rest by default, ease to full opacity on header hover/focus, and disappear immediately when no longer eligible; when hover-only overflow is enabled, they ease into view from hidden instead. Ordinary native menu rows, even those without custom icons, gain a short animated leading-edge highlight on mouse or keyboard selection. Only the current and previous row accents are tracked; native selection and activation stay immediate. Menu icons and row accents repaint animated regions at roughly 30 Hz. Tab-switch highlights and mixer flips also limit frame updates to approximately 30 Hz; hidden gradient widgets are skipped by the shared clock. The animation clocks stop when settled or hidden. These
 decorations do not resize controls or change their hit targets. Existing OBS
 native state and routing are never animated.
 

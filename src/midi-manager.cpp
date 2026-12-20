@@ -6,6 +6,7 @@
 #include <QCheckBox>
 #include <QLabel>
 #include <QListWidget>
+#include <QMessageBox>
 #include <QPushButton>
 #include <QVBoxLayout>
 #include <QFormLayout>
@@ -193,7 +194,16 @@ void MidiManager::show(QWidget *parent){
         if(v.size()==3)learn(MidiTarget(v[0].toInt()),v[1],v[2]);
         else if(status_)status_->setText("Choose a target first.");
     });
-    QObject::connect(remove,&QPushButton::clicked,d,[this]{int n=list_->currentRow();if(n>=0&&n<settings_.mappings.size()){auto next=settings_;next.mappings.removeAt(n);apply(next);}});
+    QObject::connect(remove,&QPushButton::clicked,d,[this,d]{
+        if(!list_)return;
+        const int n=list_->currentRow();
+        if(n<0||n>=settings_.mappings.size())return;
+        const auto mapping=settings_.mappings.at(n);
+        if(QMessageBox::question(d,"Remove MIDI mapping?",
+                QString("Remove mapping \"%1\"?").arg(bindingText(mapping)),
+                QMessageBox::Yes|QMessageBox::No,QMessageBox::No)!=QMessageBox::Yes)return;
+        auto next=settings_;next.mappings.removeAt(n);apply(next);
+    });
     QObject::connect(cancel,&QPushButton::clicked,d,[this]{learning_=false;refreshUi();});
     QObject::connect(close,&QPushButton::clicked,d,&QDialog::close);
     QObject::connect(d,&QObject::destroyed,this,[this]{dialog_.clear();learning_=false;device_=target_=instrument_=nullptr;enabled_=nullptr;status_=nullptr;list_=nullptr;});

@@ -274,7 +274,7 @@ void HealthStats::placeButtons(){
             move(button_,false,false);
             button_->setParent(commandField_);
         }
-        button_->setFocusPolicy(Qt::NoFocus);
+        button_->setFocusPolicy(Qt::TabFocus);
     }else{
         move(button_,placement_==HealthPlacement::MenuBar,true);
         button_->setFocusPolicy(Qt::TabFocus);
