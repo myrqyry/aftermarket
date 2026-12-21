@@ -54,6 +54,19 @@ int main(int argc,char**argv){
     REQUIRE(names(augment::QuickFind::search(data,"Browser",80,facets))==QStringList{"source-b"});
     facets={};facets.scope=augment::QuickFindFilter::Unplaced;
     REQUIRE(names(augment::QuickFind::search(data,"",80,facets))==QStringList{"source-c"});
+    // Top-k ranking must be exactly the prefix of the full ordering for
+    // every query and limit, independent of the search/ranking backend.
+    for(const QString &query:QStringList{"","g","ga","game","game capture","web view","blur","starting soon source","example.com","not-found","Game OTHER"}){
+        const auto full=augment::QuickFind::search(data,query,data.size());
+        for(int limit:{0,1,2,3,5,80,int(data.size()),int(data.size())+5}){
+            const auto got=augment::QuickFind::search(data,query,limit);
+            REQUIRE(got.size()==qMin(limit,int(full.size())));
+            for(int i=0;i<got.size();++i){
+                REQUIRE(got[i].id==full[i].id&&got[i].kind==full[i].kind&&
+                        got[i].ownerId==full[i].ownerId&&got[i].name==full[i].name);
+            }
+        }
+    }
     QMainWindow main;
     augment::QuickFind palette(&main,[&]{return data;},[&](const QuickFindEntry &hit,augment::QuickFind::Action action){
         return hit.id=="filter-a"&&action==augment::QuickFind::Filters;
@@ -64,6 +77,16 @@ int main(int argc,char**argv){
     auto *list=palette.findChild<QListWidget*>("aftermarket-quick-find-results");
     REQUIRE(input&&list);
     REQUIRE(list->count()==5);
+    {
+        const auto expected=augment::QuickFind::search(data,"",data.size());
+        REQUIRE(int(expected.size())==list->count());
+        for(int i=0;i<list->count();++i){
+            const int index=list->item(i)->data(Qt::UserRole).toInt();
+            REQUIRE(index>=0&&index<data.size());
+            REQUIRE(data[index].kind==expected[i].kind&&data[index].id==expected[i].id&&
+                    data[index].ownerId==expected[i].ownerId&&data[index].sceneId==expected[i].sceneId);
+        }
+    }
     input->setText("blur");
     REQUIRE(list->count()==1);
     REQUIRE(list->item(0)->text().contains("Blur Pass"));

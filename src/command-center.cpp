@@ -147,8 +147,7 @@ void CommandCenter::updateResults(){
  };
  auto matchSources=[&](int limit){
   loadSources();
-  hits_=QuickFind::search(sources_,query);
-  if(limit>=0&&hits_.size()>limit)hits_=hits_.mid(0,limit);
+  hits_=QuickFind::search(sources_,query,limit<0?80:limit);
  };
  auto matchCommands=[&](int limit){
   loadCommands();

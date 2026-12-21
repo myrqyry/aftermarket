@@ -2,6 +2,7 @@
 #include "context-notes.h"
 #include "plugin-theme-icons.h"
 #include <QHash>
+#include <QHashFunctions>
 #include <QSet>
 #include <QComboBox>
 #include <QSignalBlocker>
@@ -23,58 +24,109 @@
 
 namespace augment {
 namespace {
-int score(const QuickFindEntry &entry,const QStringList &terms) {
-    const QString name=entry.name.toCaseFolded();
-    const QString type=(entry.type+" "+entry.typeName).toCaseFolded();
-    const QString location=(entry.location+" "+entry.canvasNames.join(" ")).toCaseFolded();
-    const QString detail=entry.detail.toCaseFolded();
+template<typename TypeFn,typename LocationFn,typename DetailFn>
+int scoreWith(const QuickFindEntry &entry,const QString &name,const QStringList &terms,
+              TypeFn type,LocationFn location,DetailFn detail) {
     int total=0;
     for(const auto &term:terms){
         if(name==term)total+=100;
         else if(name.startsWith(term))total+=70;
         else if(name.contains(term))total+=50;
-        else if(type.contains(term))total+=25;
-        else if(location.contains(term)||std::any_of(entry.placements.cbegin(),entry.placements.cend(),
+        else if(type().contains(term))total+=25;
+        else if(location().contains(term)||std::any_of(entry.placements.cbegin(),entry.placements.cend(),
              [&](const auto &p){return p.path.contains(term,Qt::CaseInsensitive);}))total+=15;
-        else if(detail.contains(term))total+=10;
+        else if(detail().contains(term))total+=10;
         else if(entry.note.contains(term,Qt::CaseInsensitive))total+=8;
         else return -1;
     }
     return total;
+}
+int score(const QuickFindEntry &entry,const QStringList &terms) {
+    const QString name=entry.name.toCaseFolded();
+    QString type,location,detail;
+    bool haveType=false,haveLocation=false,haveDetail=false;
+    auto foldedType=[&]() -> const QString& {
+        if(!haveType){type=(entry.type+" "+entry.typeName).toCaseFolded();haveType=true;}
+        return type;
+    };
+    auto foldedLocation=[&]() -> const QString& {
+        if(!haveLocation){location=(entry.location+" "+entry.canvasNames.join(" ")).toCaseFolded();haveLocation=true;}
+        return location;
+    };
+    auto foldedDetail=[&]() -> const QString& {
+        if(!haveDetail){detail=entry.detail.toCaseFolded();haveDetail=true;}
+        return detail;
+    };
+    return scoreWith(entry,name,terms,foldedType,foldedLocation,foldedDetail);
+}
+struct EntryIdentity {
+    QuickFindEntry::Kind kind;
+    QString ownerId,id,sceneId;
+    bool operator==(const EntryIdentity &other) const {
+        return kind==other.kind&&ownerId==other.ownerId&&id==other.id&&sceneId==other.sceneId;
+    }
+};
+size_t qHash(const EntryIdentity &key,size_t seed=0) noexcept {
+    return qHashMulti(seed,int(key.kind),key.ownerId,key.id,key.sceneId);
 }
 QString kindName(QuickFindEntry::Kind kind){
     if(kind==QuickFindEntry::Scene)return "Scene";
     if(kind==QuickFindEntry::Filter)return "Filter";
     return "Source";
 }
-}
-
-QList<QuickFindEntry> QuickFind::search(const QList<QuickFindEntry> &all,
-                                      const QString &query,int limit,const QuickFindFilter &filter){
+template<typename Scorer>
+QList<QuickFindEntry> searchRanked(const QList<QuickFindEntry> &all,const QString &query,
+                                   int limit,const QuickFindFilter &filter,Scorer scoreAt){
     if(limit<=0)return {};
     const QStringList terms=query.simplified().toCaseFolded().split(' ',Qt::SkipEmptyParts);
     struct Ranked {int score;int index;};
     QList<Ranked> ranked;
+    ranked.reserve(all.size());
     for(int i=0;i<all.size();++i){
-        const auto &e=all[i];
+        const auto &e=all.at(i);
         if((filter.scope==QuickFindFilter::Sources&&e.kind!=QuickFindEntry::Source)||
            (filter.scope==QuickFindFilter::Filters&&e.kind!=QuickFindEntry::Filter)||
            (filter.scope==QuickFindFilter::Scenes&&e.kind!=QuickFindEntry::Scene)||
            (filter.scope==QuickFindFilter::Unplaced&&!e.unplaced)||
            (!filter.type.isEmpty()&&e.type!=filter.type)||
            (!filter.canvas.isEmpty()&&!e.canvasIds.contains(filter.canvas)))continue;
-        const int match=terms.isEmpty()?0:score(e,terms);
+        const int match=terms.isEmpty()?0:scoreAt(i,e,terms);
         if(match>=0)ranked.append({match,i});
     }
-    std::sort(ranked.begin(),ranked.end(),[&](const Ranked &a,const Ranked &b){
+    const auto less=[&](const Ranked &a,const Ranked &b){
         if(a.score!=b.score)return a.score>b.score;
-        const int cmp=QString::compare(all[a.index].name,all[b.index].name,Qt::CaseInsensitive);
+        const int cmp=QString::compare(all.at(a.index).name,all.at(b.index).name,Qt::CaseInsensitive);
         if(cmp)return cmp<0;
         return a.index<b.index;
-    });
+    };
+    const int keep=qMin(limit,int(ranked.size()));
+    if(keep<ranked.size())std::partial_sort(ranked.begin(),ranked.begin()+keep,ranked.end(),less);
+    else std::sort(ranked.begin(),ranked.end(),less);
     QList<QuickFindEntry> matches;
-    for(int i=0;i<ranked.size()&&i<limit;++i)matches.append(all[ranked[i].index]);
+    matches.reserve(keep);
+    for(int i=0;i<keep;++i)matches.append(all.at(ranked.at(i).index));
     return matches;
+}
+}
+
+QList<QuickFindEntry> QuickFind::search(const QList<QuickFindEntry> &all,
+                                      const QString &query,int limit,const QuickFindFilter &filter){
+    return searchRanked(all,query,limit,filter,[](int,const QuickFindEntry &entry,const QStringList &terms){
+        return score(entry,terms);
+    });
+}
+
+QList<QuickFindEntry> QuickFind::searchPrepared(const QString &query,int limit,const QuickFindFilter &filter) const {
+    if(prepared_.size()!=cached_.size())return search(cached_,query,limit,filter);
+    const auto &cached=cached_;
+    const auto &prepared=prepared_;
+    return searchRanked(cached,query,limit,filter,[&](int i,const QuickFindEntry &entry,const QStringList &terms){
+        const auto &p=prepared.at(i);
+        return scoreWith(entry,p.name,terms,
+            [&]() -> const QString& {return p.type;},
+            [&]() -> const QString& {return p.location;},
+            [&]() -> const QString& {return p.detail;});
+    });
 }
 
 QuickFind::QuickFind(QWidget *parent,Provider provider,Performer perform,bool pinAvailable,bool notesAvailable)
@@ -216,6 +268,15 @@ void QuickFind::updateFacets(){
 void QuickFind::refreshCatalog(){
     generation_=changeProvider_?changeProvider_():0;
     cached_=provider_?provider_():QList<QuickFindEntry>{};
+    prepared_.clear();prepared_.reserve(cached_.size());
+    for(const auto &entry:cached_){
+        PreparedEntry p;
+        p.name=entry.name.toCaseFolded();
+        p.type=(entry.type+" "+entry.typeName).toCaseFolded();
+        p.location=(entry.location+" "+entry.canvasNames.join(" ")).toCaseFolded();
+        p.detail=entry.detail.toCaseFolded();
+        prepared_.append(std::move(p));
+    }
     updateFacets();updateResults();
 }
 void QuickFind::setChangeProvider(std::function<quint64()> provider,std::function<void(bool)> watch){
@@ -228,7 +289,7 @@ void QuickFind::refreshIfChanged(){
     if(!isVisible()||!changeProvider_||QApplication::activePopupWidget()!=this)return;
     if(generation_!=changeProvider_())refreshCatalog();
 }
-void QuickFind::invalidateCollection(){hide();cached_.clear();results_->clear();}
+void QuickFind::invalidateCollection(){hide();cached_.clear();prepared_.clear();results_->clear();}
 void QuickFind::open() {
     if(watch_)watch_(true);
     if(changeProvider_)refreshTimer_.start();
@@ -254,7 +315,15 @@ void QuickFind::appendUsage(QMenu &menu,const QuickFindEntry &entry){
     }
 }
 void QuickFind::updateResults(){
-    const auto filtered=search(cached_,input_->text(),cached_.size(),filter());
+    const auto filtered=searchPrepared(input_->text(),cached_.size(),filter());
+    QHash<EntryIdentity,int> cachedIndex;
+    cachedIndex.reserve(cached_.size());
+    const QList<QuickFindEntry> &cached=cached_;
+    for(int j=0;j<cached.size();++j){
+        const auto &c=cached.at(j);
+        const EntryIdentity identity{c.kind,c.ownerId,c.id,c.sceneId};
+        if(!cachedIndex.contains(identity))cachedIndex.insert(identity,j);
+    }
     QString previous;
     if(auto *item=results_->currentItem())previous=item->data(Qt::UserRole+10).toString();
     count_->setText(QString("%1 result(s)%2").arg(filtered.size()).arg(filtered.size()>80?" · Showing first 80":""));
@@ -296,12 +365,9 @@ void QuickFind::updateResults(){
         item->setData(Qt::UserRole+10,identity);if(identity==previous)selected=i;
         item->setData(NoteTextRole,entry.note);
         // Rows refer to the current catalog by their stable identities.
-        for(int j=0;j<cached_.size();++j)
-            if(cached_[j].kind==entry.kind && cached_[j].id==entry.id &&
-               cached_[j].ownerId==entry.ownerId && cached_[j].sceneId==entry.sceneId){
-                item->setData(Qt::UserRole,j);
-                break;
-            }
+        const EntryIdentity rowIdentity{entry.kind,entry.ownerId,entry.id,entry.sceneId};
+        const auto cachedIt=cachedIndex.constFind(rowIdentity);
+        if(cachedIt!=cachedIndex.cend())item->setData(Qt::UserRole,cachedIt.value());
     }
     if(results_->count())results_->setCurrentRow(selected);
     else {used_->setEnabled(false);pin_->setEnabled(false);properties_->setEnabled(false);filters_->setEnabled(false);jump_->setEnabled(false);}

@@ -64,7 +64,19 @@ private:
         if(!widget_||!entry.index.isValid())return;
         auto *model=const_cast<QAbstractItemModel*>(entry.index.model());
         const auto group=widget_->isEnabled()?(widget_->isActiveWindow()?QPalette::Active:QPalette::Inactive):QPalette::Disabled;
-        auto icon=entry.glyph.itemIcon(widget_->palette(),entry.role,group,widget_->devicePixelRatioF());
+        QIcon icon;
+        if(!entry.glyph.light.isEmpty()){
+            const auto palette=widget_->palette();
+            const auto dpr=widget_->devicePixelRatioF();
+            const auto key=entry.glyph.iconCacheKey(palette,entry.role,group,dpr);
+            const auto cached=iconCache_.constFind(key);
+            if(cached!=iconCache_.cend())icon=cached.value();
+            else{
+                icon=entry.glyph.itemIcon(palette,entry.role,group,dpr);
+                if(iconCache_.size()>=32)iconCache_.clear();
+                iconCache_.insert(key,icon);
+            }
+        }
         if(icon.isNull()&&!entry.categoryFallback.isNull()){
             const auto palette=widget_->palette();
             QList<qreal> ratios{1.,2.};
@@ -91,6 +103,7 @@ private:
     }
     QPointer<QWidget> widget_;
     QList<Entry> entries_;
+    QHash<QString,QIcon> iconCache_;
     bool queued_=false;
 };
 

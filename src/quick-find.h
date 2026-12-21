@@ -65,6 +65,8 @@ private:
     void updateFacets();
     void refreshIfChanged();
     void appendUsage(QMenu &menu,const QuickFindEntry &entry);
+    struct PreparedEntry {QString name,type,location,detail;};
+    QList<QuickFindEntry> searchPrepared(const QString &query,int limit,const QuickFindFilter &filter) const;
     QuickFindFilter filter()const;
     void performEntry(const QuickFindEntry&,Action);
     QComboBox *scope_=nullptr,*type_=nullptr,*canvas_=nullptr;
@@ -76,6 +78,7 @@ private:
     quint64 generation_=0;
     bool revealAvailable_=false;
     QList<QuickFindEntry> cached_;
+    QList<PreparedEntry> prepared_;
     Provider provider_;
     Performer perform_;
     QLineEdit *input_=nullptr;

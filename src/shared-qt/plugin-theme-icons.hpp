@@ -7,6 +7,7 @@
 #include <QDateTime>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QIcon>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -21,30 +22,55 @@ namespace loam::qt {
 class PluginThemeIcons {
 public:
     struct Glyph {
+        struct FileStamp {bool exists=false;qint64 modified=0,size=0;};
         QString light;
         QString dark;
         bool operator==(const Glyph &other) const {
             return light == other.light && dark == other.dark;
         }
+        static FileStamp fileStamp(const QString &path) {
+            if(path.isEmpty())return {};
+            const QFileInfo info(path);
+            if(!info.isFile())return {};
+            return {true,info.lastModified().toMSecsSinceEpoch(),info.size()};
+        }
+        static QString stampKey(const QString &path,const FileStamp &stamp) {
+            return path+":"+QString(stamp.exists?'1':'0')+":"+
+                QString::number(stamp.modified)+":"+QString::number(stamp.size);
+        }
+        static bool validate(const QString &light,const QString &dark,
+                             const FileStamp &lightStamp,const FileStamp &darkStamp) {
+            if(light.isEmpty()||dark.isEmpty())return false;
+            const auto key=stampKey(light,lightStamp)+"\n"+stampKey(dark,darkStamp);
+            static thread_local QHash<QString,bool> cache;
+            const auto known=cache.constFind(key);
+            if(known!=cache.cend())return known.value();
+            const bool ok=QSvgRenderer(light).isValid()&&QSvgRenderer(dark).isValid();
+            if(cache.size()>=256)cache.clear();
+            cache.insert(key,ok);
+            return ok;
+        }
         bool valid() const {
-            return !light.isEmpty() && !dark.isEmpty()
-                && QSvgRenderer(light).isValid() && QSvgRenderer(dark).isValid();
+            return validate(light,dark,fileStamp(light),fileStamp(dark));
         }
         // Use the monochrome light SVG as an alpha mask. Colorway's
         // fixed-ink assets remain usable by stock OBS and older consumers.
         QPixmap tinted(const QColor &foreground,QSize size,qreal dpr=1.0) const {
+            return tintedWithStamp(foreground,size,dpr,fileStamp(light));
+        }
+        QPixmap tintedWithStamp(const QColor &foreground,QSize size,qreal dpr,const FileStamp &stamp) const {
             if(light.isEmpty()||!foreground.isValid()||size.isEmpty()||!qIsFinite(dpr)||dpr<=0||dpr>16)return {};
             const qreal width=size.width()*dpr,height=size.height()*dpr;
             if(width>512.5||height>512.5)return {};
             const QSize physical(qRound(width),qRound(height));
             if(physical.isEmpty()||physical.width()>512||physical.height()>512)return {};
-            const QFileInfo info(light);
             const auto key=QStringLiteral("loam:plugin-icon:v1:")+light+":"+
-                QString::number(info.lastModified().toMSecsSinceEpoch())+":"+QString::number(info.size())+":"+
+                QString::number(stamp.modified)+":"+QString::number(stamp.size)+":"+
                 foreground.name(QColor::HexArgb)+":"+QString::number(physical.width())+"x"+
                 QString::number(physical.height())+":"+QString::number(dpr,'g',12);
             QPixmap cached;
             if(QPixmapCache::find(key,&cached))return cached;
+            if(!stamp.exists)return {};
             QSvgRenderer svg(light);
             if(!svg.isValid())return {};
             QPixmap pix(physical);pix.fill(Qt::transparent);
@@ -59,7 +85,8 @@ public:
         }
         QIcon itemIcon(const QPalette &palette,QPalette::ColorRole role=QPalette::Text,
                        QPalette::ColorGroup group=QPalette::Active,qreal deviceRatio=1.0) const {
-            if(!valid())return {};
+            const auto lightStamp=fileStamp(light),darkStamp=fileStamp(dark);
+            if(!validate(light,dark,lightStamp,darkStamp))return {};
             QIcon icon;
             const auto normal=palette.color(group,role);
             const auto selected=palette.color(group,QPalette::HighlightedText);
@@ -71,13 +98,26 @@ public:
             for(qreal dpr : ratios){
                 for(int n:{16,24,32}){
                     const QSize size(n,n);
-                    icon.addPixmap(tinted(normal,size,dpr),QIcon::Normal);
-                    icon.addPixmap(tinted(normal,size,dpr),QIcon::Active);
-                    icon.addPixmap(tinted(selected,size,dpr),QIcon::Selected);
-                    icon.addPixmap(tinted(disabled,size,dpr),QIcon::Disabled);
+                    const auto normalPix=tintedWithStamp(normal,size,dpr,lightStamp);
+                    const auto selectedPix=tintedWithStamp(selected,size,dpr,lightStamp);
+                    const auto disabledPix=tintedWithStamp(disabled,size,dpr,lightStamp);
+                    icon.addPixmap(normalPix,QIcon::Normal);
+                    icon.addPixmap(normalPix,QIcon::Active);
+                    icon.addPixmap(selectedPix,QIcon::Selected);
+                    icon.addPixmap(disabledPix,QIcon::Disabled);
                 }
             }
             return icon;
+        }
+        QString iconCacheKey(const QPalette &palette,QPalette::ColorRole role,
+                             QPalette::ColorGroup group,qreal deviceRatio) const {
+            const auto normal=palette.color(group,role);
+            const auto selected=palette.color(group,QPalette::HighlightedText);
+            const auto disabled=palette.color(QPalette::Disabled,role);
+            return light+":"+stampKey(light,fileStamp(light))+"|"+
+                dark+":"+stampKey(dark,fileStamp(dark))+"|"+
+                QString::number(normal.rgba(),16)+","+QString::number(selected.rgba(),16)+","+
+                QString::number(disabled.rgba(),16)+","+QString::number(deviceRatio,'g',12);
         }
     };
 

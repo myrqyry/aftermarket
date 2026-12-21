@@ -93,6 +93,8 @@ class AudioPatchbay::Canvas final : public QWidget {
     PluginThemeIcons sourceIcons;
     QPushButton *monitorProbe=nullptr;
     QPixmap monitorGlyph;
+    bool monitorGlyphVisible=false;
+    mutable QHash<QString,QPixmap> paintGlyphs;
     static QPixmap recolor(QPixmap pix,const QColor &ink){
         if(!pix.isNull()){
             QPainter tint(&pix);tint.setCompositionMode(QPainter::CompositionMode_SourceIn);
@@ -102,8 +104,12 @@ class AudioPatchbay::Canvas final : public QWidget {
     }
     QPixmap sourceGlyph(const RouteSource &src,const QColor &ink)const{
         const QSize size(12,12);
+        const QString cacheKey=src.sourceType+QChar(0x1f)+QString::number(ink.rgba(),16)+QChar(0x1f)+
+            QString::number(devicePixelRatioF(),'g',12);
+        const auto cached=paintGlyphs.constFind(cacheKey);
+        if(cached!=paintGlyphs.constEnd())return cached.value();
         auto pix=sourceIcons.source(src.sourceType).tinted(ink,size,devicePixelRatioF());
-        if(!pix.isNull())return pix;
+        if(!pix.isNull()){paintGlyphs.insert(cacheKey,pix);return pix;}
         const char *property=nullptr;
         switch(AudioPatchbay::iconForType(src.sourceType)){
         case SourceIcon::Browser:property="browserIcon";break;
@@ -115,8 +121,13 @@ class AudioPatchbay::Canvas final : public QWidget {
         for(auto *w:QApplication::topLevelWidgets()){
             if(w->metaObject()->indexOfProperty(property)<0)continue;
             const auto icon=qvariant_cast<QIcon>(w->property(property));
-            if(!icon.isNull())return recolor(icon.pixmap(size,devicePixelRatioF()),ink);
+            if(!icon.isNull()){
+                auto result=recolor(icon.pixmap(size,devicePixelRatioF()),ink);
+                paintGlyphs.insert(cacheKey,result);
+                return result;
+            }
         }
+        paintGlyphs.insert(cacheKey,QPixmap{});
         return {};
     }
     QPixmap themedMonitor(const QColor &ink){
@@ -128,10 +139,13 @@ class AudioPatchbay::Canvas final : public QWidget {
             option.rect=QRect(0,0,side,side);option.state|=QStyle::State_On;
             option.state&=~QStyle::State_Off;option.icon=monitorProbe->icon();option.iconSize=QSize(side,side);
             {QPainter p(&monitorGlyph);monitorProbe->style()->drawControl(QStyle::CE_PushButtonLabel,&option,&p,monitorProbe);}
+            const auto im=monitorGlyph.toImage();
+            for(int y=0;y<im.height()&&!monitorGlyphVisible;++y)
+                for(int x=0;x<im.width();++x)
+                    if(qAlpha(im.pixel(x,y))>48){monitorGlyphVisible=true;break;}
         }
-        const auto im=monitorGlyph.toImage();bool visible=false;
-        for(int y=0;y<im.height()&&!visible;++y)for(int x=0;x<im.width();++x)if(qAlpha(im.pixel(x,y))>48){visible=true;break;}
-        return visible?recolor(monitorGlyph,ink):QPixmap{};
+        if(!monitorGlyphVisible)return {};
+        return recolor(monitorGlyph,ink);
     }
     static constexpr int firstY=43;
     static constexpr int monitorTarget=7;
@@ -359,10 +373,11 @@ protected:
     void changeEvent(QEvent *event) override{
         QWidget::changeEvent(event);
         if(event->type()==QEvent::StyleChange||event->type()==QEvent::PaletteChange||event->type()==QEvent::ApplicationPaletteChange){
-            monitorGlyph=QPixmap{};update();
+            monitorGlyph=QPixmap{};monitorGlyphVisible=false;update();
         }
     }
     void paintEvent(QPaintEvent *) override {
+        paintGlyphs.clear();
         QPainter p(this);
         p.setRenderHint(QPainter::Antialiasing);
         const auto fg=palette().color(QPalette::Text);
@@ -384,16 +399,18 @@ protected:
         p.setPen(caption);
         p.drawText(QRect(7,3,120,23),Qt::AlignVCenter,"Sources");
 
+        const auto selectedIt=std::find_if(routes.begin(),routes.end(),
+            [this](const RouteSource &src){return src.id==selected;});
+        QVector<ActivityState> targetActivity(targetCount()+1,ActivityState::Unknown);
+        for(int t=1;t<=targetCount();++t)targetActivity[t]=outputActivity(t);
         for(int t=1;t<=targetCount();++t){
             const auto rect=trackRect(t);
-            const auto selectedIt=std::find_if(routes.begin(),routes.end(),
-                [this](const RouteSource &src){return src.id==selected;});
             const bool connected=selectedIt!=routes.end()&&hasConnection(*selectedIt,t);
             // Signal state is the output circle's OWN outline. Connected
             // routing remains a subtle fill, never a false "active" border.
             // The hover ring uses a neutral emphasis so a hovered/silent
             // output cannot masquerade as one carrying measured audio.
-            const bool live=outputActivity(t)==ActivityState::Active;
+            const bool live=targetActivity.at(t)==ActivityState::Active;
             const QColor inactive=paletteBlend(muted,fg,43);
             const QColor hovered=paletteBlend(muted,fg,68);
             const qreal emphasis=hoveredTarget==t?feedback:0.;
