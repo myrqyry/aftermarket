@@ -4,6 +4,7 @@
 #include <obs-frontend-api.h>
 #include <util/config-file.h>
 #include <graphics/matrix4.h>
+#include <graphics/vec4.h>
 #include <QApplication>
 #include <QAction>
 #include <QPolygonF>
@@ -17,8 +18,9 @@ namespace augment {
 namespace {
 const char *const keys[]={"OverrideColors","SelectRed","SelectGreen","SelectBlue"};
 int64_t packColor(const QColor &color){
-    return (int64_t(0xff)<<24)|(int64_t(color.blue())<<16)|
-           (int64_t(color.green())<<8)|int64_t(color.red());
+    struct vec4 components;
+    vec4_set(&components,float(color.redF()),float(color.greenF()),float(color.blueF()),1.f);
+    return int64_t(vec4_to_rgba(&components));
 }
 QColor readable(const QColor &color,const QColor &fallback){
     return color.isValid()?color:fallback;

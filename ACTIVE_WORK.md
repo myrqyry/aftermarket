@@ -1,5 +1,21 @@
 # Active work
 
+## 2026-12-20 — Native plugin hardening pass
+
+Spatial live ink now declares `OBS_SOURCE_SRGB`, implements
+`video_get_color_space` as `GS_CS_SRGB`, and draws through the supplied
+effect with sRGB framebuffer/texture binding. Filter graph and transform
+colors use canonical `vec4_from_rgba`/`vec4_to_rgba` helpers instead of
+manual packed shifts. Off-air frame limiting now null-checks settings,
+verifies attachment through filter enumeration, and distinguishes stored
+settings from deferred runtime update. CMake verifies the libobs API
+against the tested 32.2/33.0 matrix from `obs-config.h` unless explicitly
+overridden; module load refusals log their specific cause, and README
+records that strings are English-only. 62/62 CTests, 37/37 isolated
+spatial-tools checks and 99/99 native-window graph checks pass on Linux
+X11. No install, restart or push; the installed module remains the prior
+verified build.
+
 ## 2026-12-20 — Filter graph visual summaries and compact forms
 
 Expanded forms over twelve controls are bounded in a scrollable settings area with a scrollbar-aware width budget; wheel over the form scrolls it instead of zooming. Narrow hosts below roughly 90% fit scale switch cards from 278 to 220 logical pixels and reflow property rows into stacked captions/controls. Primary toolbars insert a subtle divider between the zoom cluster and fit/view controls in both graph hosts. Node subtitles show `Node N of M`; collapsed and overview cards show an elided one-line summary of up to three readable scalar values (non-auxiliary nodes, bounded to chains of 64). 62/62 CTests, isolated OBS native-window 99/99 and default filter-graph 115/115. Linux X11 only; no install or restart. Independent detached property inspector and further navigation additions remain open.

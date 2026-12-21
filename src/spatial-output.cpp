@@ -83,7 +83,10 @@ uint32_t height(void *opaque){
     auto f=std::atomic_load(&static_cast<Render*>(opaque)->shared->frame);
     return f?uint32_t(f->canvas.height()):0;
 }
-void draw(void *opaque,gs_effect_t *){
+enum gs_color_space colorSpace(void*,size_t,const enum gs_color_space*){
+    return GS_CS_SRGB;
+}
+void draw(void *opaque,gs_effect_t *effect){
     auto *r=static_cast<Render*>(opaque);
     if(!r->shared->enabled.load(std::memory_order_acquire))return;
     auto frame=std::atomic_load(&r->shared->frame);
@@ -98,18 +101,25 @@ void draw(void *opaque,gs_effect_t *){
         gs_texture_set_image(r->texture,im.constBits(),im.bytesPerLine(),false);
         r->uploaded=frame;
     }
+    gs_eparam_t *image=effect?gs_effect_get_param_by_name(effect,"image"):nullptr;
+    if(!image){obs_source_draw(r->texture,0,0,frame->canvas.width(),frame->canvas.height(),false);return;}
+    const bool previous=gs_framebuffer_srgb_enabled();
+    gs_enable_framebuffer_srgb(true);
     gs_blend_state_push();
     gs_blend_function_separate(GS_BLEND_SRCALPHA,GS_BLEND_INVSRCALPHA,GS_BLEND_ONE,GS_BLEND_INVSRCALPHA);
-    obs_source_draw(r->texture,0,0,frame->canvas.width(),frame->canvas.height(),false);
+    gs_effect_set_texture_srgb(image,r->texture);
+    gs_draw_sprite(r->texture,0,uint32_t(frame->canvas.width()),uint32_t(frame->canvas.height()));
     gs_blend_state_pop();
+    gs_enable_framebuffer_srgb(previous);
 }
 }
 void registerSpatialOutput(){
     obs_source_info info{};
     info.id=sourceId;info.type=OBS_SOURCE_TYPE_INPUT;
-    info.output_flags=OBS_SOURCE_VIDEO|OBS_SOURCE_CAP_DISABLED|OBS_SOURCE_DO_NOT_DUPLICATE;
+    info.output_flags=OBS_SOURCE_VIDEO|OBS_SOURCE_SRGB|OBS_SOURCE_CAP_DISABLED|OBS_SOURCE_DO_NOT_DUPLICATE;
     info.get_name=[](void*){return "Aftermarket Live Ink";};
     info.create=create;info.destroy=destroy;info.get_width=width;info.get_height=height;info.video_render=draw;
+    info.video_get_color_space=colorSpace;
     obs_register_source(&info);
 }
 struct SpatialOutput::State{

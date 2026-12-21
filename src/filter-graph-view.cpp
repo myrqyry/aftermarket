@@ -80,8 +80,15 @@ bool inlineValue(const FilterGraphProperty &p){
         p.kind==OBS_PROPERTY_LIST||p.kind==OBS_PROPERTY_TEXT||p.kind==OBS_PROPERTY_BUTTON||modalValue(p);
 }
 QColor graphColor(const QVariant &value,bool alpha){
- const quint32 abgr=quint32(value.toLongLong());
- return QColor(abgr&255,(abgr>>8)&255,(abgr>>16)&255,alpha?(abgr>>24)&255:255);
+ struct vec4 components;
+ vec4_from_rgba(&components,uint32_t(value.toLongLong()));
+ auto channel=[](float v){return std::clamp(int(std::lround(v*255.f)),0,255);};
+ return QColor(channel(components.x),channel(components.y),channel(components.z),alpha?channel(components.w):255);
+}
+QVariant graphPackedColor(const QColor &color,bool alpha){
+ struct vec4 components;
+ vec4_set(&components,float(color.redF()),float(color.greenF()),float(color.blueF()),alpha?float(color.alphaF()):1.f);
+ return QVariant::fromValue<qlonglong>(qlonglong(vec4_to_rgba(&components)));
 }
 QFont graphFont(const QVariant &value){
  const auto m=value.toMap();QFont font;
@@ -893,8 +900,7 @@ QWidget *FilterGraphView::makePropertyForm(QWidget *parent,const QString &id,con
        dialog->setCurrentColor(current);
        dialog->setWindowTitle("Filter color");
        connect(dialog,&QColorDialog::colorSelected,this,[commit,k,alpha](const QColor&color){
-        quint32 packed=quint32(color.red())|(quint32(color.green())<<8)|(quint32(color.blue())<<16)|(quint32(alpha?color.alpha():255)<<24);
-        commit(k,QVariant::fromValue<qlonglong>(packed));
+        commit(k,graphPackedColor(color,alpha));
        });
        dialog->open();
       });

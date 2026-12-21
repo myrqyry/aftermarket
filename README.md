@@ -580,6 +580,9 @@ OBS 32.2.0 and Qt 6.4.2. The native column layout adapter targets Qt
 matching Qt private development headers (qt6-base-private-dev on Debian/Ubuntu)
 and runtime; other versions retain compact native rows. Other platforms,
 DPI configurations, and OBS versions need additional verification.
+The CMake configure step verifies the selected libobs API version against
+the tested 32.2/33.0 matrix. User-facing strings are currently English-only;
+OBS default-locale loading is not enabled.
 
 ## Build and verification
 

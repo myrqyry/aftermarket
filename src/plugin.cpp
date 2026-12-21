@@ -1339,9 +1339,19 @@ static QString nativeCueDispatch(const QString &groupFile,const augment::CueStep
 }
 MODULE_EXPORT bool obs_module_load(void) {
     auto *app = qobject_cast<QApplication *>(QCoreApplication::instance());
-    if (!app || app->thread() != QThread::currentThread()) return false;
+    if (!app) {
+        blog(LOG_ERROR, "[aftermarket] requires the OBS Qt application instance");
+        return false;
+    }
+    if (app->thread() != QThread::currentThread()) {
+        blog(LOG_ERROR, "[aftermarket] module load must run on the GUI thread");
+        return false;
+    }
     char *raw = obs_module_config_path("rules.json");
-    if (!raw) return false;
+    if (!raw) {
+        blog(LOG_ERROR, "[aftermarket] could not resolve the module configuration directory");
+        return false;
+    }
     const QString file = QString::fromUtf8(raw);
     bfree(raw);
     const QString folder=QFileInfo(file).absolutePath();
