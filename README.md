@@ -592,6 +592,10 @@ The later [run 49517356517](https://github.com/myrqyry/aftermarket/actions/runs/
 at `6815779` stopped in macOS ARM64 shared-engine runner setup before
 any native target compiled. This is not a native test failure or a
 qualification of the later source. See the [CI checkpoint](docs/ci.md#december-15-hosted-and-local-checkpoint).
+The December 20 checkpoint `c2dc2a9` passed all eight native caller
+jobs and four engine producers in [shared run 50711507499](https://github.com/myrqyry/aftermarket/actions/runs/50711507499);
+the collector was skipped. This supersedes the earlier incomplete matrix
+for that newer revision, but is not interactive runtime certification.
 
 The local Linux/X11 checkpoint `fc2603e` (OBS 32.2.0 / Qt 6.4.2)
 passes **61/61 CTests**, **88/88 native Filters checks** and **113/113
